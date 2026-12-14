@@ -1,0 +1,419 @@
+import { slackRoomFixture } from "./slack-room-fixture";
+import { db, tables, webThreadId } from "@waka/db";
+import { eq, inArray } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, before, describe, it } from "node:test";
+
+import type { ToolContext } from "eve/tools";
+
+import dynamicAskQuestion from "../tools/ask_question";
+import { connectorTools } from "../tools/connectors";
+import {
+  SLACK_SIGN_IN_CANCEL_ACTION_ID,
+  SLACK_SIGN_IN_OPEN_ACTION_ID,
+  consumeSlackSignInResponseUrl,
+  deliverSlackSignInResponseUrl,
+  isTrustedSlackResponseUrl,
+  parseChatAppSignIn,
+  parseSignInTarget,
+  parseSlackSignInCancelPayload,
+  postSlackDmSignInCard,
+  readSlackSignInSettled,
+  resolveSignInLocale,
+  slackSignInEndedCard,
+  slackSignInOpenCard,
+  storeSlackSignInResponseUrl,
+  storeSlackSignInSettled,
+} from "./slack-sign-in";
+import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+
+const orgId = randomUUID();
+const adminUserId = randomUUID();
+const adminMemberId = randomUUID();
+const memberUserId = randomUUID();
+const regularMemberId = randomUUID();
+
+const testEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  BETTER_AUTH_URL: "https://waka.test",
+  CHANNEL_SECRET_KEY: process.env.CHANNEL_SECRET_KEY || "test-channel-secret-key-32chars!!",
+  OOMOL_CONNECTOR_BASE_URL: "https://connector.test",
+  OOMOL_PERSONAL_API_KEY: "team-key-test",
+  OOMOL_PROJECT_ID: "proj-test",
+  OOMOL_PROJECT_API_KEY: "proj-key-test",
+};
+
+function makeSession(
+  userId: string,
+  memberId: string,
+  authenticator: "waka-web" | "waka-slack" = "waka-web",
+) {
+  const auth = memberAuth(authenticator, { orgId, userId, memberId }, { webThreadId: webThreadId(memberId) });
+  return { auth: { current: auth, initiator: auth } };
+}
+
+before(async () => {
+  await db.insert(tables.organization).values({ id: orgId, name: "Sign-In Test Org", slug: `signin-${orgId.slice(0, 8)}` });
+  await db.insert(tables.user).values([
+    { id: adminUserId, name: "Tom Admin", email: `tom-${adminUserId.slice(0, 6)}@example.test`, emailVerified: true, locale: "zh" },
+    { id: memberUserId, name: "Mia Member", email: `mia-${memberUserId.slice(0, 6)}@example.test`, emailVerified: true, locale: "en" },
+  ]);
+  await db.insert(tables.member).values([
+    { id: adminMemberId, organizationId: orgId, userId: adminUserId, role: "admin" },
+    { id: regularMemberId, organizationId: orgId, userId: memberUserId, role: "member" },
+  ]);
+});
+
+after(async () => {
+  await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+  await db.delete(tables.member).where(eq(tables.member.organizationId, orgId));
+  await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+  await db.delete(tables.user).where(inArray(tables.user.id, [adminUserId, memberUserId]));
+  await db.$client.end();
+});
+
+describe("Slack sign-in cards and response_url settlement", () => {
+  it("parses connector and chat-app sign-in names", () => {
+    assert.deepEqual(parseSignInTarget("connector:posthog:team:new:0123456789abcdef"), {
+      kind: "connector",
+      service: "posthog",
+      scope: "team",
+    });
+    assert.deepEqual(parseSignInTarget("connector:posthog:personal:conn-1:0123456789abcdef"), {
+      kind: "connector",
+      service: "posthog",
+      scope: "personal",
+      connectionId: "conn-1",
+    });
+    assert.deepEqual(parseChatAppSignIn("chat-app:telegram:0123456789abcdef"), {
+      channel: "telegram",
+      scope: "personal",
+    });
+    assert.deepEqual(parseSignInTarget("chat-app:slack:0123456789abcdef"), {
+      kind: "chat-app",
+      channel: "slack",
+      scope: "team",
+    });
+    assert.equal(parseSignInTarget("other:thing"), null);
+  });
+
+  it("renders localized open cards with open/cancel action_ids and button-free ended cards", () => {
+    const cancel = { channelId: "C123", threadTs: "1700.1", turnId: "turn-1", interactionId: "int-1", userId: "U123" };
+    const open = slackSignInOpenCard({
+      locale: "zh",
+      scope: "team",
+      service: "PostHog",
+      instructions: "打开链接，为团队连接 PostHog。",
+      url: "https://waka.test/connect/abc",
+      interactionId: "int-1",
+      cancel,
+    });
+    assert.equal(open.blocks.length, 2);
+    const actions = open.blocks[1] as { type: string; elements: Record<string, unknown>[] };
+    assert.equal(actions.type, "actions");
+    assert.equal(actions.elements[0]?.action_id, SLACK_SIGN_IN_OPEN_ACTION_ID);
+    assert.equal(actions.elements[0]?.value, "int-1");
+    assert.equal(actions.elements[0]?.url, "https://waka.test/connect/abc");
+    assert.equal(actions.elements[1]?.action_id, SLACK_SIGN_IN_CANCEL_ACTION_ID);
+    assert.deepEqual(parseSlackSignInCancelPayload(String(actions.elements[1]?.value)), cancel);
+
+    const connected = slackSignInEndedCard({
+      locale: "zh",
+      scope: "personal",
+      service: "PostHog",
+      ending: "connected",
+      account: "tom's PostHog",
+    });
+    assert.equal(connected.blocks.length, 1);
+    assert.equal(connected.blocks.some((block) => block.type === "actions"), false);
+    const sectionText = String((connected.blocks[0] as { text?: { text?: string } }).text?.text ?? "");
+    assert.match(sectionText, /PostHog 已连接/);
+    assert.match(sectionText, /tom's PostHog · 个人账号/);
+
+    const cancelled = slackSignInEndedCard({
+      locale: "en",
+      scope: "team",
+      service: "PostHog",
+      ending: "cancelled",
+    });
+    assert.equal(cancelled.blocks.some((block) => block.type === "actions"), false);
+    assert.match(String((cancelled.blocks[0] as { text?: { text?: string } }).text?.text ?? ""), /PostHog connection cancelled/);
+  });
+
+  it("validates Slack response_url origins and persists/replaces ephemeral cards atomically", async () => {
+    assert.equal(isTrustedSlackResponseUrl("https://hooks.slack.com/actions/T1/B1/xyz", { NODE_ENV: "production" }), true);
+    assert.equal(isTrustedSlackResponseUrl("http://hooks.slack.com/actions/T1/B1/xyz", { NODE_ENV: "production" }), false);
+    assert.equal(isTrustedSlackResponseUrl("https://evil.example/actions/T1", { NODE_ENV: "production" }), false);
+    assert.equal(
+      isTrustedSlackResponseUrl("http://127.0.0.1:4567/response/1", { NODE_ENV: "test", WAKA_E2E_SLACK_ORIGIN: "http://127.0.0.1:4567" }),
+      true,
+    );
+
+    const interactionId = `int-${randomUUID()}`;
+    const responseUrl = "https://hooks.slack.com/actions/T123/456/secret";
+    assert.equal(await storeSlackSignInResponseUrl(interactionId, responseUrl), true);
+    assert.equal(await consumeSlackSignInResponseUrl(interactionId), responseUrl);
+    // Consumed once so a retry cannot double-post.
+    assert.equal(await consumeSlackSignInResponseUrl(interactionId), null);
+
+    const settled = slackSignInEndedCard({ locale: "zh", scope: "team", service: "PostHog", ending: "connected", account: "Team PostHog" });
+    await storeSlackSignInSettled(interactionId, settled);
+    assert.deepEqual(await readSlackSignInSettled(interactionId), settled);
+
+    const posted: { url: string; body: Record<string, unknown> }[] = [];
+    const ok = await deliverSlackSignInResponseUrl(responseUrl, settled, (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      posted.push({ url: String(input), body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch);
+    assert.equal(ok, true);
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0]?.url, responseUrl);
+    assert.equal(posted[0]?.body.replace_original, true);
+    assert.deepEqual(posted[0]?.body.blocks, settled.blocks);
+  });
+
+  it("posts Slack DM connect cards via chat.postMessage preserving thread_ts without conversations.open", async () => {
+    const card = slackSignInOpenCard({
+      locale: "zh",
+      scope: "personal",
+      service: "PostHog",
+      instructions: "打开链接，连接你自己的 PostHog 账号。",
+      url: "https://waka.test/connect/dm123",
+      interactionId: "int-dm-1",
+    });
+    const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
+    const posted = await postSlackDmSignInCard({
+      botToken: "xoxb-test-token",
+      channelId: "D987654",
+      threadTs: "1700000000.000100",
+      card,
+      env: { SLACK_API_URL: "http://127.0.0.1:4567/api/" },
+      fetchFn: (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        const headers = new Headers(init?.headers);
+        requests.push({
+          url: String(input),
+          auth: headers.get("authorization"),
+          body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+        });
+        return new Response(JSON.stringify({ ok: true, channel: "D987654", ts: "1700000001.000200" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }) as typeof fetch,
+    });
+    assert.deepEqual(posted, { channelId: "D987654", ts: "1700000001.000200" });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.url, "http://127.0.0.1:4567/api/chat.postMessage");
+    assert.equal(requests[0]?.auth, "Bearer xoxb-test-token");
+    assert.equal(requests[0]?.body.channel, "D987654");
+    assert.equal(requests[0]?.body.thread_ts, "1700000000.000100");
+    assert.deepEqual(requests[0]?.body.blocks, card.blocks);
+  });
+
+  it("resolves locale from connector and chat-app instructions", () => {
+    const target = parseSignInTarget("chat-app:telegram:0123456789abcdef")!;
+    assert.equal(
+      resolveSignInLocale(
+        "打开链接，绑定你自己的 Telegram 账号。链接 1 小时内有效，只供你本人使用，请不要转发。在 Telegram 里点 Start 完成后，我会回到这里确认。",
+        target,
+        "Telegram",
+        "en",
+      ),
+      "zh",
+    );
+  });
+});
+
+describe("admin personal-vs-team scope guard and ask_question tool", () => {
+  it("exposes ask_question in interactive sessions and hides it in scheduled runs", async () => {
+    const interactive = await dynamicEvaluate(dynamicAskQuestion)({
+      session: makeSession(adminUserId, adminMemberId, "waka-web"),
+    }) as { description?: string } | null;
+    assert.ok(interactive);
+    assert.match(interactive.description ?? "", /Ask the user a question/);
+    assert.match(interactive.description ?? "", /do not add any recommendation tag/i);
+    assert.doesNotMatch(interactive.description ?? "", /end its label with "\(Recommended\)"/);
+
+    const scheduledAuth = memberAuth("waka-web", { orgId, userId: adminUserId, memberId: adminMemberId }, {
+      webThreadId: webThreadId(adminMemberId),
+      scheduledOccurrenceId: "occ-1",
+    });
+    const scheduled = await dynamicEvaluate(dynamicAskQuestion)({
+      session: { auth: { current: scheduledAuth, initiator: scheduledAuth } },
+    });
+    assert.equal(scheduled, null);
+  });
+
+  it("blocks a team admin from connecting without an explicit scope, while allowing explicit scope, reconnect, and non-admin personal connects", async () => {
+    const tools = connectorTools(testEnv);
+    assert.ok(tools);
+
+    const tokenCalls: string[] = [];
+    const makeCtx = (userId: string, memberId: string) => ({
+      callId: `call-${randomUUID()}`,
+      abortSignal: new AbortController().signal,
+      session: makeSession(userId, memberId),
+      async getToken(_provider: unknown, options: { authKey: string }) {
+        tokenCalls.push(options.authKey);
+        throw new Error("STOP_BEFORE_OAUTH");
+      },
+    }) as unknown as ToolContext;
+
+    // 1. Admin without scope -> must return scope_required without starting sign-in.
+    const adminNoScope = await tools.connector_connect.execute!(
+      { service: "posthog", language: "zh" },
+      makeCtx(adminUserId, adminMemberId),
+    ) as Record<string, unknown>;
+    assert.equal(adminNoScope.ok, false);
+    assert.equal(adminNoScope.status, "scope_required");
+    assert.equal(adminNoScope.service, "posthog");
+    assert.match(String(adminNoScope.message), /ask_question/);
+    assert.match(String(adminNoScope.message), /do not mark either option as recommended/i);
+    assert.match(String(adminNoScope.message), /without mentioning admin permission/i);
+    assert.equal(tokenCalls.length, 0);
+
+    // 2. Admin with explicit team scope -> proceeds directly to sign-in with team scope.
+    await assert.rejects(
+      async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "team", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
+      /STOP_BEFORE_OAUTH/,
+    );
+    assert.match(tokenCalls[0] ?? "", /^connector:posthog:team:new:/);
+
+    // 3. Admin with explicit personal scope -> proceeds directly to sign-in with personal scope.
+    await assert.rejects(
+      async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "personal", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
+      /STOP_BEFORE_OAUTH/,
+    );
+    assert.match(tokenCalls[1] ?? "", /^connector:posthog:personal:new:/);
+
+    // 4. Regular member without scope -> defaults directly to personal sign-in (no scope_required).
+    await assert.rejects(
+      async () => { await tools.connector_connect.execute!({ service: "posthog", language: "en" }, makeCtx(memberUserId, regularMemberId)); },
+      /STOP_BEFORE_OAUTH/,
+    );
+    assert.match(tokenCalls[2] ?? "", /^connector:posthog:personal:new:/);
+
+    // 5. Admin reconnecting an existing named account -> reuses existing scope without scope_required.
+    const existingId = randomUUID();
+    await db.insert(tables.connection).values({
+      id: existingId,
+      organizationId: orgId,
+      provider: "posthog",
+      accountLabel: "Team PostHog",
+      status: "expired",
+      connectedByUserId: adminUserId,
+      connectedAccountId: `ca_${existingId.slice(0, 8)}`,
+      remoteProjectId: "proj-test",
+      providerConfigId: "pc_posthog",
+      ownerMemberId: null,
+      remoteUserId: `ru_${existingId.slice(0, 8)}`,
+    });
+    await assert.rejects(
+      async () => { await tools.connector_connect.execute!({ service: "posthog", account: "Team PostHog", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
+      /STOP_BEFORE_OAUTH/,
+    );
+    assert.match(tokenCalls[3] ?? "", new RegExp(`^connector:posthog:team:${existingId}:`));
+  });
+
+  it("limits shared Slack channels to team connections and allows personal connections in verified DMs", async t => {
+    const action = { service: "linear", actionId: "linear.list_issues", operationType: "read" };
+    const executed: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      const payload = JSON.parse(String(init.body));
+      if (String(url).endsWith("/mcp")) {
+        const structuredContent = payload.params.name === "connector_get_action" ? { action } : { actions: [action] };
+        return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
+      }
+      executed.push(payload.connectedAccountId);
+      return Response.json({ data: { output: [] } });
+    });
+    const { attrs, room } = await slackRoomFixture(t, orgId, { USENDER: `tom-${adminUserId.slice(0, 6)}@example.test` });
+    const tools = connectorTools(testEnv);
+    assert.ok(tools);
+
+    const personalId = randomUUID();
+    const teamId = randomUUID();
+    await db.insert(tables.connection).values([
+      {
+        id: personalId,
+        organizationId: orgId,
+        provider: "linear",
+        accountLabel: "Tom Private Linear",
+        status: "active",
+        connectedByUserId: adminUserId,
+        connectedAccountId: `ca_${personalId.slice(0, 8)}`,
+        remoteProjectId: "proj-test",
+        providerConfigId: "pc_linear",
+        ownerMemberId: adminMemberId,
+        remoteUserId: `ru_${personalId.slice(0, 8)}`,
+      },
+      {
+        id: teamId,
+        organizationId: orgId,
+        provider: "linear",
+        accountLabel: "Team Shared Linear",
+        status: "active",
+        connectedByUserId: adminUserId,
+        connectedAccountId: `ca_${teamId.slice(0, 8)}`,
+        remoteProjectId: "proj-test",
+        providerConfigId: "pc_linear",
+        ownerMemberId: null,
+        remoteUserId: `ru_${teamId.slice(0, 8)}`,
+      },
+    ]);
+
+    const makeSlackCtx = (slackThreadId: string, finishedToken?: string) => {
+      const auth = memberAuth("waka-slack", { orgId, userId: adminUserId, memberId: adminMemberId }, attrs(slackThreadId));
+      return {
+        callId: `call-${randomUUID()}`,
+        abortSignal: new AbortController().signal,
+        session: { auth: { current: auth, initiator: auth } },
+        async getToken() {
+          return finishedToken ? { token: finishedToken } : { token: null };
+        },
+      } as unknown as ToolContext;
+    };
+
+    const shared = makeSlackCtx("C123:1700.1");
+    const read = { actionId: action.actionId };
+    const searched = await tools.connector_search_actions.execute({ q: "issues" }, shared);
+    assert.ok("actions" in searched);
+    assert.deepEqual(searched.actions[0].accounts, [{ name: "Team Shared Linear", scope: "team", status: "active" }]);
+    await tools.connector_execute_action.execute(read, shared);
+    await assert.rejects(async () => tools.connector_execute_action.execute({ ...read, scope: "personal" }, shared), /direct chat/);
+    assert.deepEqual(executed, [`ca_${teamId.slice(0, 8)}`]);
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "linear", scope: "personal" }, shared), /direct chat/);
+    const connected = await tools.connector_connect.execute!({ service: "linear" }, shared);
+    assert.deepEqual(connected, { ok: true, status: "already_connected", service: "linear",
+      accounts: [{ name: "Team Shared Linear", scope: "team", status: "active" }] });
+
+    // Shared Slack channel: team connect still reports team account name.
+    const sharedTeam = await tools.connector_connect.execute!(
+      { service: "linear", scope: "team", language: "zh" },
+      makeSlackCtx("C123:1700.1", teamId),
+    ) as Record<string, unknown>;
+    assert.deepEqual(sharedTeam, { ok: true, status: "connected", service: "linear", account: "Team Shared Linear", scope: "team" });
+
+    // Slack DM: personal connect still reports the requester's personal account name.
+    const dmConnected = await tools.connector_connect.execute!(
+      { service: "linear", scope: "personal", language: "zh" },
+      makeSlackCtx("D123:1700.1", personalId),
+    ) as Record<string, unknown>;
+    assert.deepEqual(dmConnected, { ok: true, status: "connected", service: "linear", account: "Tom Private Linear", scope: "personal" });
+
+    for (const flag of ["external", "guest", "unavailable"] as const) {
+      room[flag] = true;
+      await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /unavailable/);
+      await assert.rejects(async () => tools.connector_search_actions.execute({ q: "issues" }, shared), /unavailable/);
+      assert.equal(executed.length, 1);
+      await assert.rejects(async () => tools.connector_connect.execute!({ service: "linear", scope: "team" }, shared), /unavailable/);
+      room[flag] = false;
+    }
+  });
+});

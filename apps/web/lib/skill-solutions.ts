@@ -1,0 +1,132 @@
+import bundle from "@/lib/generated/skill-solutions.json";
+import { loginHref } from "@/lib/auth/post-auth-destination";
+import type { SolutionPageId } from "@/lib/landing-path";
+import type { Locale } from "@/lib/locale";
+import type { PlaybookCategory } from "@/lib/skill-categories";
+
+type SkillSolutionSetup = "aisa" | "ready";
+
+type SkillSolutionPoint = {
+  h: string;
+  b: string;
+};
+
+type SkillSolutionStep = {
+  title: string;
+  body: string;
+};
+
+type SkillSolutionTable = {
+  columns: readonly string[];
+  rows: readonly (readonly string[])[];
+};
+
+type SkillSolutionImage = {
+  src: string;
+  alt: string;
+  caption?: string;
+};
+
+type SkillSolutionFaq = {
+  q: string;
+  a: string;
+};
+
+type SkillSolutionLocale = {
+  title: string;
+  tagline: string;
+  /** One short line for menus; `tagline` is the longer search description. */
+  blurb: string;
+  deliverable: string;
+  cover?: { src: string; alt: string };
+  ogImage?: string;
+  prompts: readonly string[];
+  problem: {
+    heading: string;
+    paragraphs: readonly string[];
+    points: readonly SkillSolutionPoint[];
+  };
+  howItWorks: {
+    heading: string;
+    steps: readonly SkillSolutionStep[];
+  };
+  whatYouGet: {
+    heading: string;
+    paragraphs: readonly string[];
+    bullets: readonly string[];
+    table: SkillSolutionTable | null;
+    images: readonly SkillSolutionImage[];
+  };
+  faq: readonly SkillSolutionFaq[];
+  cta: {
+    label: string;
+    heading: string;
+    body: string;
+  };
+};
+
+export type SkillSolution = {
+  slug: string;
+  category: PlaybookCategory;
+  setup: SkillSolutionSetup;
+  featured: boolean;
+  order: number;
+  audiences: readonly SolutionPageId[];
+  locales: Record<Locale, SkillSolutionLocale>;
+};
+
+type CompiledBundle = {
+  schemaVersion: number;
+  skills: Record<string, SkillSolution>;
+};
+
+const compiled = bundle as unknown as CompiledBundle;
+const solutionsBySlug: Record<string, SkillSolution> = compiled.skills;
+
+/** Every skill with a compiled `skills/<slug>/solution.md`, ordered by `order` then slug. */
+export const SKILL_SOLUTIONS: readonly SkillSolution[] = Object.values(solutionsBySlug).sort((a, b) =>
+  a.order !== b.order ? a.order - b.order : a.slug.localeCompare(b.slug),
+);
+
+/** Slugs routed under `/solutions/<slug>` alongside the audience pages. */
+export const SKILL_SOLUTION_SLUGS: readonly string[] = SKILL_SOLUTIONS.map((solution) => solution.slug);
+
+export function isSkillSolutionPage(value: unknown): value is string {
+  return typeof value === "string" && Object.hasOwn(solutionsBySlug, value);
+}
+
+export function skillSolutionOf(slug: string): SkillSolution | undefined {
+  return Object.hasOwn(solutionsBySlug, slug) ? solutionsBySlug[slug] : undefined;
+}
+
+/** Skill solution articles tagged for a given audience solution page (`/solutions/<audience>`). */
+export function skillSolutionsForAudience(audience: SolutionPageId): readonly SkillSolution[] {
+  return SKILL_SOLUTIONS.filter((solution) => solution.audiences.includes(audience));
+}
+
+/** English (unprefixed) public path for a skill solution article. */
+export function skillSolutionHref(slug: string): `/solutions/${string}` {
+  return `/solutions/${slug}`;
+}
+
+/** Localized public path for a skill solution article (safe to call from client workbench components). */
+export function skillSolutionLocalePath(slug: string, locale: Locale): string {
+  const prefix = locale === "en" ? "" : locale === "pt-BR" ? "/pt-br" : `/${locale}`;
+  return `${prefix}/solutions/${slug}`;
+}
+
+/** SEO title for a skill solution article page. */
+export function skillSolutionMetaTitle(solution: SkillSolution, locale: Locale): string {
+  return `${solution.locales[locale].title} · Waka`;
+}
+
+/**
+ * Target href for a skill solution CTA ("Try it in OpenWaka") or clickable example prompt.
+ * Signed-in users land directly in `/chat?prompt=/<slug> <prompt>`; logged-out visitors go through
+ * `/login?next=...` so the prefilled skill prompt survives sign-in.
+ */
+export function skillSolutionCtaHref(slug: string, prompt: string | undefined, signedIn: boolean): string {
+  const text = prompt?.trim() ? `/${slug} ${prompt.trim()}` : `/${slug} `;
+  const chatTarget = `/chat?${new URLSearchParams({ prompt: text }).toString()}`;
+  return signedIn ? chatTarget : loginHref(chatTarget);
+}

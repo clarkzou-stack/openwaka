@@ -1,0 +1,138 @@
+import { billingEnabled, db, ensureStarterCredits, readCreditBalance, tables } from "@waka/db";
+import { and, eq } from "drizzle-orm";
+
+import { call } from "eve/events";
+import { defineHook, type HookContext } from "eve/hooks";
+
+import { logEvent } from "../../lib/event-log";
+import { memberScope, record, requireMember } from "../lib/tool-support";
+import { turnDimensions } from "../lib/turn-events";
+import {
+  acquireOrRenewLowBalanceLease,
+  costMicros,
+  LOW_BALANCE_BUSY_MESSAGE,
+  LOW_BALANCE_LEASE_THRESHOLD_MICROS,
+  recordAisaCallCharge,
+  recordTurnCharge,
+  releaseLowBalanceLease,
+} from "../lib/turn-credits";
+
+async function cancelForCredits(ctx: HookContext) {
+  const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
+  if (typeof segmentId === "string") {
+    // Channel settlement records the failure and lets only the winning update send the notice.
+    await db.update(tables.message).set({ error: "credits_exhausted" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
+  }
+  logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
+  ctx.cancel("The team has run out of credits.");
+}
+
+async function cancelForLowBalanceContention(ctx: HookContext) {
+  const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
+  if (typeof segmentId === "string") {
+    await db.update(tables.message).set({ error: "low_balance_busy" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
+  }
+  logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "low_balance_busy" }, "WARN");
+  ctx.cancel(LOW_BALANCE_BUSY_MESSAGE);
+}
+
+export default defineHook({
+  events: {
+    async "turn.started"(event, ctx) {
+      const scope = memberScope(ctx.session.auth);
+      if (!scope) return;
+      try {
+        await requireMember(ctx.session.auth);
+      } catch (error) {
+        logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "membership_revoked" }, "ERROR");
+        ctx.cancel(error instanceof Error ? error.message : "A current workspace member is required.");
+        return;
+      }
+      if (!billingEnabled()) return;
+      await ensureStarterCredits(scope.orgId);
+      const turnId = event?.data?.turnId;
+      if (turnId) {
+        const lease = await acquireOrRenewLowBalanceLease({
+          orgId: scope.orgId,
+          sessionId: ctx.session.id,
+          turnId,
+        });
+        if (lease.status === "exhausted") {
+          await cancelForCredits(ctx);
+          return;
+        }
+        if (lease.status === "busy") {
+          await cancelForLowBalanceContention(ctx);
+          return;
+        }
+        return;
+      }
+      if (await readCreditBalance(scope.orgId) > BigInt(0)) return;
+
+      await cancelForCredits(ctx);
+    },
+    async "model.requested"({ data }, ctx) {
+      if (!billingEnabled() || !("turnId" in data.owner)) return;
+      const scope = memberScope(ctx.session.auth);
+      if (!scope) return;
+      const lease = await acquireOrRenewLowBalanceLease({
+        orgId: scope.orgId,
+        sessionId: ctx.session.id,
+        turnId: data.owner.turnId,
+      });
+      if (lease.status === "exhausted") await cancelForCredits(ctx);
+      else if (lease.status === "busy") await cancelForLowBalanceContention(ctx);
+    },
+    async "usage.recorded"({ data, scope }, ctx) {
+      const turnId = scope?.turnId;
+      if (!billingEnabled() || data.kind !== "model" || !turnId || !data.owner || !("runId" in data.owner)) return;
+      const charge = await recordTurnCharge({
+        auth: ctx.session.auth, sessionId: ctx.session.id, turnId,
+        chargeId: "model:" + data.owner.runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
+      });
+      if (!charge) return;
+      if (charge.after <= BigInt(0)) {
+        await cancelForCredits(ctx);
+        return;
+      }
+      if (charge.after <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
+        const member = memberScope(ctx.session.auth);
+        if (!member) return;
+        const lease = await acquireOrRenewLowBalanceLease({
+          orgId: member.orgId,
+          sessionId: ctx.session.id,
+          turnId,
+        });
+        if (lease.status === "exhausted") await cancelForCredits(ctx);
+        else if (lease.status === "busy") await cancelForLowBalanceContention(ctx);
+      }
+    },
+    async "call.settled"({ data }, ctx) {
+      if (!billingEnabled() || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
+      const observed = call(ctx.view, data.callId);
+      if (observed?.name !== "aisa_run" || !observed.turnId) return;
+      const output = record(observed.output);
+      const billedMicros = output && "billedMicros" in output ? output.billedMicros : output?.spentMicros;
+      const { exhausted } = await recordAisaCallCharge({
+        auth: ctx.session.auth,
+        sessionId: ctx.session.id,
+        turnId: observed.turnId,
+        callId: data.callId,
+        billedMicros,
+      });
+      if (exhausted && data.outcome === "completed") await cancelForCredits(ctx);
+    },
+    async "turn.paused"(event, ctx) {
+      const scope = memberScope(ctx.session.auth);
+      const turnId = event?.data?.turnId;
+      if (!billingEnabled() || !scope || !turnId) return;
+      await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
+    },
+    async "turn.settled"(event, ctx) {
+      const scope = memberScope(ctx.session.auth);
+      const turnId = event?.data?.turnId;
+      if (!billingEnabled() || !scope || !turnId) return;
+      await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
+    },
+  },
+});

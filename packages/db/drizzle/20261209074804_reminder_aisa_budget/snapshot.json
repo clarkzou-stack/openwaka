@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3d206331-f52d-4c27-bc4c-a7a2bf868837",
+  "prevIds": [
+    "d842cc48-d80c-4e61-8da5-1e8f0087a2c2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reminder",
+        "aisaBudgetMicros"
+      ],
+      "writes": [
+        "s|col|public.reminder.aisaBudgetMicros",
+        "n|col|public.reminder.aisaBudgetMicros",
+        "e|col|public.reminder.aisaBudgetMicros"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder"
+      ],
+      "writes": [
+        "s|ck|public.reminder.reminder_aisa_budget_check",
+        "n|ck|public.reminder.reminder_aisa_budget_check",
+        "e|ck|public.reminder.reminder_aisa_budget_check",
+        "n|con|public.reminder.reminder_aisa_budget_check"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.aisaBudgetMicros",
+        "n|col|public.reminder.executionMode"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "aisaBudgetMicros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "reminder_aisa_budget_check",
+        "value": "((\"aisaBudgetMicros\" IS NULL) OR ((\"executionMode\" = 'turn'::text) AND (\"aisaBudgetMicros\" >= 0)))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

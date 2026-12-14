@@ -1,0 +1,77 @@
+import {
+  listConnectionAccounts, type ConnectionAccount, listSkillFolders, ObjectFileSystem, SKILLS_DIR, SKILL_FILE, validateSkillFile, type BlobStore,
+} from "@waka/db";
+
+export function requiredToolGuidance(tools: string[]): string {
+  return tools.length ? "\n\nThis skill requires: " + tools.join(", ") + ". If a required tool is unavailable, explain the gap." : "";
+}
+
+export function connectorGuidance(providers: string[], accounts: Pick<ConnectionAccount, "provider" | "status">[]): string {
+  const messages: string[] = [];
+  for (const provider of providers) {
+    const matches = accounts.filter((account) => account.provider === provider);
+    if (matches.some(({ status }) => status === "active")) continue;
+    if (matches.some(({ status }) => status === "reconnecting")) messages.push("Finish reconnecting " + provider + " in Integrations.");
+    else if (matches.length) messages.push(provider + " authorization expired. connector_connect sends the user a link to reconnect it.");
+    else messages.push("This skill needs " + provider + ". connector_connect sends the user a link to add it.");
+  }
+  return messages.length ? "\n\n" + messages.join("\n") : "";
+}
+
+type SkillIndex = Array<{
+  name: string;
+  description: string;
+  content: string;
+  files: Array<{ path: string; etag?: string }>;
+}>;
+
+async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: string | null): Promise<SkillIndex> {
+  let accounts: ConnectionAccount[] | undefined;
+  const skills: SkillIndex = [];
+  for (const folder of await listSkillFolders(fs, { includeEtags: true })) {
+    if (!folder.valid || !folder.enabled) continue;
+    try {
+      const manifest = folder.files.find((file) => file.path === SKILL_FILE)!;
+      const bytes = await fs.readListedFile(`${SKILLS_DIR}/${folder.name}/${SKILL_FILE}`, manifest.etag);
+      if (!bytes) continue;
+      const skill = validateSkillFile(Buffer.from(bytes).toString("utf8"), folder.name);
+      if (!skill.ok) continue;
+      if (skill.connectors.length) accounts ??= await listConnectionAccounts(orgId, undefined, userId);
+      skills.push({
+        name: skill.name,
+        description: skill.description,
+        content: skill.body + requiredToolGuidance(skill.allowedTools) + connectorGuidance(skill.connectors, accounts ?? []),
+        files: folder.files.filter((file) => file.path !== SKILL_FILE).map(({ path, etag }) => ({ path, etag })),
+      });
+    } catch (error) {
+      if (!(error instanceof Error && /^(ENOENT|ENOTDIR)/.test(error.message))) throw error;
+    }
+  }
+  return skills;
+}
+
+type MemoizeIndex = (load: () => Promise<SkillIndex | null>) => Promise<SkillIndex | null>;
+
+export async function teamSkillPackages(blobs: BlobStore, orgId: string, userId: string | null = null, memoize?: MemoizeIndex) {
+  const fs = new ObjectFileSystem({ blobs, scope: { kind: "org", organizationId: orgId } });
+  let fresh: SkillIndex | undefined;
+  const index = memoize && await memoize(async () => {
+    fresh = await readSkillIndex(fs, orgId, userId);
+    // Very large indexes stay outside Eve's 1 MB serialized memo, just like file bytes.
+    return Buffer.byteLength(JSON.stringify(fresh)) < 256 * 1024 ? fresh : null;
+  });
+  const skills = [];
+  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId)) {
+    try {
+      const assets = await Promise.all(files.map(async ({ path, etag }) => {
+        const bytes = await fs.readListedFile(`${SKILLS_DIR}/${skill.name}/${path}`, etag);
+        return [path, bytes] as const;
+      }));
+      const present = assets.filter((entry): entry is readonly [string, Uint8Array] => entry[1] !== null);
+      if (present.length === assets.length) skills.push({ ...skill, files: Object.fromEntries(present) });
+    } catch (error) {
+      if (!(error instanceof Error && /^(ENOENT|ENOTDIR)/.test(error.message))) throw error;
+    }
+  }
+  return skills;
+}

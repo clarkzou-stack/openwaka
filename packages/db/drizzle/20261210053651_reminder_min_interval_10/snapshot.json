@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9728471e-cda4-4e16-9102-ef69c1e1b916",
+  "prevIds": [
+    "3d206331-f52d-4c27-bc4c-a7a2bf868837"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder"
+      ],
+      "writes": [
+        "s|ck|public.reminder.reminder_schedule_check"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.weekdays",
+        "n|col|public.reminder.kind",
+        "n|col|public.reminder.localStart",
+        "n|col|public.reminder.minuteOfDay",
+        "n|col|public.reminder.dayOfMonth",
+        "n|col|public.reminder.everyMinutes",
+        "e|col|public.reminder.weekdays",
+        "e|col|public.reminder.kind",
+        "e|col|public.reminder.localStart",
+        "e|col|public.reminder.minuteOfDay",
+        "e|col|public.reminder.dayOfMonth",
+        "e|col|public.reminder.everyMinutes"
+      ],
+      "sqlHash": "1dd769c9d77a87f4"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"reminder\",\"reminder_schedule_check\"]",
+      "set": {
+        "value": "((weekdays IS NOT NULL) AND (((kind = 'once'::text) AND (\"localStart\" IS NOT NULL) AND (\"minuteOfDay\" IS NULL) AND (cardinality(weekdays) = 0) AND (\"dayOfMonth\" IS NULL) AND (\"everyMinutes\" IS NULL)) OR ((kind = 'weekly'::text) AND (\"localStart\" IS NULL) AND ((\"minuteOfDay\" >= 0) AND (\"minuteOfDay\" <= 1439)) AND ((cardinality(weekdays) >= 1) AND (cardinality(weekdays) <= 7)) AND (weekdays <@ ARRAY[1, 2, 3, 4, 5, 6, 7]) AND (\"dayOfMonth\" IS NULL) AND (\"everyMinutes\" IS NULL)) OR ((kind = 'monthly'::text) AND (\"localStart\" IS NULL) AND ((\"minuteOfDay\" >= 0) AND (\"minuteOfDay\" <= 1439)) AND (cardinality(weekdays) = 0) AND ((\"dayOfMonth\" >= 1) AND (\"dayOfMonth\" <= 31)) AND (\"everyMinutes\" IS NULL)) OR ((kind = 'interval'::text) AND (\"localStart\" IS NOT NULL) AND (\"minuteOfDay\" IS NULL) AND (cardinality(weekdays) = 0) AND (\"dayOfMonth\" IS NULL) AND (\"everyMinutes\" >= 10))))"
+      }
+    }
+  ]
+}

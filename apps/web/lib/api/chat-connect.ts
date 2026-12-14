@@ -1,0 +1,320 @@
+import { db, startTelegramBinding } from "@waka/db";
+import { sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+
+import { appBaseURL } from "../auth/origin";
+import { canLinkChat, isSlackPlaceholderEmail } from "../auth/placeholder-email";
+import { resolveRequestUserId } from "../auth/session-user";
+import { slackConfigured } from "../chat-apps";
+import {
+  deliverChatConnectCallback,
+  setConnectCallbackDeliveryForTests,
+  storeTelegramConnectCallback,
+} from "../chat-connect-callback";
+import {
+  CONNECT_COOKIE_PREFIX,
+  CONNECT_LINK_TTL_MS,
+  connectCookieName,
+  isChatAppChannel,
+  openConnectAttempt,
+  openConnectLink,
+  sealConnectAttempt,
+  type CallbackDelivery,
+  type ConnectLink,
+} from "../connect-link";
+import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
+import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
+import { isOrgAdminRole } from "./org-role";
+import { startSlackOAuth } from "./slack-oauth";
+
+/**
+ * The two server steps of a chat sign-in link. GET /connect/<token> only shows what the link is for (link previews
+ * fetch it). POST /api/connect/start starts the sign-in, and GET /connect/callback settles it and resumes the chat.
+ * When the browser is signed in as the person the link is for, the page skips itself through GET /api/connect/start.
+ */
+
+type DoneState =
+  | "connected" | "used" | "processing" | "failed" | "expired" | "admin_required" | "unavailable" | "unsupported" | "error";
+
+export { setConnectCallbackDeliveryForTests };
+
+function deliver(link: ConnectLink, params: Record<string, string>): Promise<CallbackDelivery> {
+  return deliverChatConnectCallback(link.callbackUrl, params);
+}
+
+const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
+
+function donePath(state: DoneState, extra: Record<string, string> = {}): string {
+  const params = new URLSearchParams({ state, ...extra });
+  return `/connect/done?${params.toString()}`;
+}
+
+function redirect(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({ Location: location, ...NO_STORE });
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}
+
+function secureCookies(): boolean {
+  return process.env.NODE_ENV === "production" || (appBaseURL() ?? "").startsWith("https:");
+}
+
+function attemptCookie(name: string, value: string, maxAgeSeconds: number): string {
+  return [`${name}=${value}`, "Path=/connect", `Max-Age=${maxAgeSeconds}`, "HttpOnly", "SameSite=Lax", ...(secureCookies() ? ["Secure"] : [])].join("; ");
+}
+
+/** A cross-site page must not start a sign-in in this browser. Browsers send Origin on form posts. */
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  const allowed = new Set([new URL(request.url).origin]);
+  const base = appBaseURL();
+  if (base) allowed.add(new URL(base).origin);
+  return allowed.has(origin);
+}
+
+/**
+ * A link is used once: the first start or account choice claims it until it expires, so a second click can neither
+ * add another account nor restart (and revoke) a reconnect that just finished. Keyed by eve's callback, one per sign-in.
+ */
+const LINK_PREFIX = "connect-link";
+
+function linkKey(link: ConnectLink): string {
+  return createHash("sha256").update(link.callbackUrl).digest("hex");
+}
+
+async function linkUsed(link: ConnectLink): Promise<boolean> {
+  const rows = await db.execute<{ used: number }>(sql`
+    SELECT 1 AS used FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${linkKey(link)}
+  `, "objects");
+  return rows.length > 0;
+}
+
+async function claimLink(link: ConnectLink): Promise<boolean> {
+  // Claims of expired links are no longer needed: an expired link is refused before it is read here.
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND expires_at <= now()`);
+  const rows = await db.execute<{ claimed: number }>(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${LINK_PREFIX}, ${linkKey(link)}, 'used', ${new Date(link.expiresAt).toISOString()})
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    RETURNING 1 AS claimed
+  `, "objects");
+  return rows.length > 0;
+}
+
+/** The sign-in could not start: let the person try the same link again. */
+async function releaseLink(link: ConnectLink): Promise<void> {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${linkKey(link)}`);
+}
+
+type ChatConnectRead = { ok: true; link: ConnectLink; summary: ChatConnectSummary; adminRequired: boolean };
+
+async function channelConnectSummary(link: ConnectLink, token: string): Promise<ChatConnectSummary | null> {
+  if (!isChatAppChannel(link.service)) return null;
+  const member = await db.query.member.findFirst({
+    where: { id: link.memberId, organizationId: link.orgId, userId: link.userId },
+    columns: { role: true },
+    with: {
+      user: { columns: { name: true, email: true, emailVerified: true } },
+      organization: { columns: { name: true } },
+    },
+  }).then((row) => row ?? null);
+  if (!member) return null;
+  if (link.service === "telegram" && (isSlackPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
+  const configured = link.service === "telegram" ? Boolean(telegramBotToken()) : slackConfigured();
+  return {
+    actor: { organizationId: link.orgId, userId: link.userId, role: member.role },
+    memberName: member.user.name,
+    orgName: member.organization.name,
+    serviceName: link.service === "telegram" ? "Telegram" : "Slack",
+    iconUrl: `/connect/${token}/icon`,
+    mode: configured ? "oauth" : "unsupported",
+    account: null,
+    usable: [],
+  };
+}
+
+/** What the page and the start step both check, read again each time. */
+export async function readChatConnect(token: string, sessionUserId: string | null): Promise<ChatConnectRead | { ok: false }> {
+  const link = openConnectLink(token);
+  if (!link || await linkUsed(link)) return { ok: false };
+  const summary = link.kind === "channel"
+    ? await channelConnectSummary(link, token)
+    : await chatConnectSummary(link);
+  if (!summary) return { ok: false };
+  // A team account is connected by an admin signed in to the web app as the person who asked.
+  const adminRequired = link.scope === "team" && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
+  return { ok: true, link, summary, adminRequired };
+}
+
+/**
+ * The link's page can skip itself: the browser is signed in as the person the link is for, and there is only one thing
+ * to do (a sign-in, no account to choose, no admin to sign in). Link previews and a forwarded link have no such session,
+ * so they still get the read-only page and the link stays unused.
+ */
+export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
+  return sessionUserId === read.link.userId && !read.adminRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
+}
+
+/**
+ * Only the person opening the link themself may skip the page: a top-level GET of a document. Prefetches and prerenders
+ * (which carry the session cookie), HEAD requests, Next.js router prefetches and embedded or script requests stay on
+ * the page, so they never use the link up. Fetch Metadata headers are checked only when the browser sends them.
+ */
+export function isDirectNavigation(headers: Headers, method: string): boolean {
+  if (method !== "GET") return false;
+  const purpose = `${headers.get("sec-purpose") ?? ""} ${headers.get("purpose") ?? ""} ${headers.get("x-purpose") ?? ""}`.toLowerCase();
+  if (purpose.includes("prefetch") || purpose.includes("prerender") || purpose.includes("preview")) return false;
+  if (headers.has("next-router-prefetch") || headers.has("x-middleware-prefetch") || headers.has("rsc")) return false;
+  const mode = headers.get("sec-fetch-mode");
+  if (mode && mode !== "navigate") return false;
+  const dest = headers.get("sec-fetch-dest");
+  if (dest && dest !== "document") return false;
+  return true;
+}
+
+export function directStartPath(token: string): string {
+  return `/api/connect/start?${new URLSearchParams({ token }).toString()}`;
+}
+
+export async function startChatConnect(request: Request): Promise<Response> {
+  if (!sameOrigin(request)) return new Response("forbidden", { status: 403, headers: NO_STORE });
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return redirect(donePath("expired"));
+  }
+  const token = form.get("token");
+  const use = form.get("use");
+  if (typeof token !== "string") return redirect(donePath("expired"));
+  const read = await readChatConnect(token, await resolveRequestUserId(request));
+  if (!read.ok) return redirect(donePath("expired"));
+  return beginChatConnect(request, read, typeof use === "string" ? use : null);
+}
+
+/**
+ * The page sent the link's own signed-in person straight here. Checked again: anyone else, a link that needs a choice,
+ * or a request that is not the person opening it (a prefetch, HEAD, an embed) goes back to the page, which starts nothing.
+ */
+export async function startChatConnectDirect(request: Request): Promise<Response> {
+  const token = new URL(request.url).searchParams.get("token");
+  if (!token) return redirect(donePath("expired"));
+  const sessionUserId = await resolveRequestUserId(request);
+  const read = await readChatConnect(token, sessionUserId);
+  if (!read.ok) return redirect(donePath("expired"));
+  if (!isDirectNavigation(request.headers, request.method) || !connectsDirectly(read, sessionUserId)) {
+    return redirect(`/connect/${token}?stay=1`);
+  }
+  return beginChatConnect(request, read, null);
+}
+
+async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null): Promise<Response> {
+  const { link, summary } = read;
+  if (read.adminRequired) return redirect(donePath("admin_required"));
+
+  if (use) {
+    const account = summary.usable.find((item) => item.id === use);
+    if (!account || !await claimLink(link)) return redirect(donePath("expired"));
+    const delivery = await deliver(link, { outcome: "connected", connection: account.id });
+    return redirect(donePath("used", { delivery }));
+  }
+  if (summary.mode !== "oauth") return redirect(donePath(summary.mode === "web_only" ? "unavailable" : "unsupported"));
+  if (!await claimLink(link)) return redirect(donePath("expired"));
+
+  if (link.kind === "channel") {
+    if (link.service === "telegram") {
+      let username: string;
+      try {
+        username = await ensureTelegramWebhook();
+      } catch {
+        await releaseLink(link);
+        return redirect(donePath("error", { code: "telegram_setup_failed" }));
+      }
+      const { code, expiresAt } = await startTelegramBinding(link.memberId);
+      await storeTelegramConnectCallback(code, link.callbackUrl, link.memberId, expiresAt);
+      return redirect(`https://t.me/${username}?start=${code}`);
+    }
+    if (link.service === "slack") {
+      const response = await startSlackOAuth(request, link.orgId, { connectCallbackUrl: link.callbackUrl });
+      const location = response.headers.get("location") ?? "";
+      if (location.includes("/connect/done")) await releaseLink(link);
+      return response;
+    }
+    await releaseLink(link);
+    return redirect(donePath("unsupported"));
+  }
+
+  const started = await startCatalogOAuth(
+    summary.actor,
+    link.service,
+    link.connectionId ? { connectionId: link.connectionId, scope: link.scope } : { scope: link.scope },
+    { fromChat: true },
+  );
+  if (!started.ok) {
+    await releaseLink(link);
+    return redirect(donePath("error", { code: started.error }));
+  }
+  const sealed = sealConnectAttempt({
+    ...link,
+    connectionId: started.connectionId,
+    attemptId: started.attemptId,
+    requestId: started.connectionRequestId,
+    // The browser has the sign-in window to come back; the link's own expiry no longer matters.
+    expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
+  });
+  return redirect(started.authorizationUrl, [attemptCookie(connectCookieName(started.connectionId), sealed, CONNECT_LINK_TTL_MS / 1000)]);
+}
+
+function readCookies(request: Request): [string, string][] {
+  const header = request.headers.get("cookie") ?? "";
+  return header.split(";").flatMap((part) => {
+    const index = part.indexOf("=");
+    if (index < 0) return [];
+    const name = part.slice(0, index).trim();
+    return name.startsWith(CONNECT_COOKIE_PREFIX) ? [[name, part.slice(index + 1).trim()] as [string, string]] : [];
+  });
+}
+
+/**
+ * The browser came back from a sign-in started by a chat link. Settle each attempt this browser started, resume its
+ * chat turn once, and forget the attempt. An attempt still waiting for the provider stays for the page's next refresh.
+ */
+export async function finishChatConnect(request: Request): Promise<Response> {
+  const cleared: string[] = [];
+  let shown: { location: string; rank: number } | null = null;
+  const show = (rank: number, location: string) => {
+    if (!shown || rank > shown.rank) shown = { location, rank };
+  };
+  for (const [name, value] of readCookies(request)) {
+    const attempt = openConnectAttempt(value);
+    if (!attempt) {
+      cleared.push(attemptCookie(name, "", 0));
+      continue;
+    }
+    const result = await finishChatAttempt({
+      organizationId: attempt.orgId,
+      connectionId: attempt.connectionId,
+      attemptId: attempt.attemptId,
+      requestId: attempt.requestId,
+    });
+    if (result.state === "pending") {
+      show(1, donePath("processing"));
+      continue;
+    }
+    cleared.push(attemptCookie(name, "", 0));
+    if (result.state === "failed") {
+      await deliver(attempt, { outcome: "failed", error: "connect_failed" });
+      show(2, donePath("failed"));
+      continue;
+    }
+    const delivery = await deliver(attempt, { outcome: "connected", connection: attempt.connectionId });
+    show(3, donePath("connected", {
+      service: result.serviceName.slice(0, 80),
+      svc: attempt.service,
+      delivery,
+    }));
+  }
+  const final = shown as { location: string } | null;
+  return redirect(final?.location ?? donePath("expired"), cleared);
+}

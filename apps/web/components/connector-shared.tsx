@@ -1,0 +1,726 @@
+"use client";
+
+import * as React from "react";
+import { toast } from "sonner";
+
+import { authClient } from "@/lib/auth/client";
+import { suggestAccountName, ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
+import { errorCopyKey } from "@/lib/error-copy";
+import { WakaMark } from "@/components/waka-mark";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  fetchConnectorAccounts,
+  renameConnectorAccount,
+  saveConnectorApiKey,
+  saveConnectorCustom,
+  startConnectorOAuth,
+} from "@/lib/api/real-client";
+import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { visibleEmail } from "@/lib/utils";
+
+type CatalogMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
+export type ConnectionScope = "personal" | "team";
+type ConnectMethod = "oauth" | "api_key" | "custom";
+
+type CatalogField = {
+  key: string;
+  label: string | null;
+  required: boolean;
+  secret: boolean;
+  description?: string | null;
+};
+
+export type CatalogCard = {
+  service: string;
+  displayName: string;
+  iconUrl: string | null;
+  description?: string | null;
+  authTypes: string[];
+  modes: CatalogMode[];
+  apiKeyLabel: string | null;
+  apiKeyDescription?: string | null;
+  apiKeyFields: CatalogField[];
+  customFields: CatalogField[];
+  categories?: { id: string; displayName: string }[];
+  /** Reconnecting is counted apart so a card with only a sign-in in progress does not say Sign-in expired. */
+  accounts: { active: number; reconnecting: number; expired: number };
+  usage?: number;
+  oauthSetup?: { configurable: boolean; unavailable: boolean };
+};
+
+export type AccountRow = {
+  id: string;
+  scope: ConnectionScope;
+  canManage: boolean;
+  label: string;
+  /** reconnecting: a sign-in to reconnect it was started and is not finished. */
+  status: "active" | "reconnecting" | "expired";
+  addedBy: { id: string; name: string; email: string; image: string | null } | null;
+  addedAt: string;
+};
+
+export type ServiceAccountsBody = {
+  canManage: boolean;
+  service: CatalogCard;
+  accounts: AccountRow[];
+  oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;
+};
+
+function isServiceAccountsBody(value: unknown): value is ServiceAccountsBody {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return Array.isArray(row.accounts) && Boolean(row.service) && typeof row.canManage === "boolean";
+}
+
+export async function loadServiceAccounts(orgId: string, service: string): Promise<{ body: ServiceAccountsBody | null; error: string | null }> {
+  const res = await fetchConnectorAccounts(orgId, service);
+  if (res.status === 200 && isServiceAccountsBody(res.body)) return { body: res.body, error: null };
+  return { body: null, error: typeof res.body?.error === "string" ? res.body.error : "request_failed" };
+}
+
+async function findActiveAccount(orgId: string, service: string, connectionId: string): Promise<AccountRow | null> {
+  const { body } = await loadServiceAccounts(orgId, service);
+  return body?.accounts.find((account) => account.id === connectionId && account.status === "active") ?? null;
+}
+
+/**
+ * Rename a just-connected OAuth account to the name chosen before sign-in. The connection already works under its default
+ * name, so a failure (including a name taken in the meantime) is dropped and the default stays.
+ */
+async function applyChosenName(orgId: string, service: string, connectionId: string, label: string) {
+  try {
+    await renameConnectorAccount(orgId, service, connectionId, label);
+  } catch {
+    // Keep the default name.
+  }
+}
+
+/** Record the service and account row ID to confirm after full-page authorization. For a new account, also keep the chosen name. */
+export type OauthReturn = { service: string; connectionId: string; label?: string };
+
+function writeOauthReturn(value: OauthReturn) {
+  try {
+    window.sessionStorage.setItem(OAUTH_RETURN_KEY, JSON.stringify(value));
+  } catch {
+    // If storage is unavailable, the callback simply omits the notification.
+  }
+}
+
+/** Read and clear the full-page authorization record. Treat malformed records as missing. */
+export function takeOauthReturn(): OauthReturn | null {
+  try {
+    const raw = window.sessionStorage.getItem(OAUTH_RETURN_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(OAUTH_RETURN_KEY);
+    const parsed = JSON.parse(raw) as Partial<OauthReturn>;
+    if (typeof parsed.service !== "string" || typeof parsed.connectionId !== "string") return null;
+    return { service: parsed.service, connectionId: parsed.connectionId, ...(typeof parsed.label === "string" && parsed.label ? { label: parsed.label } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+/** Report success only if this full-page authorization attempt connected. Otherwise report it as incomplete. */
+export async function confirmOauthReturn(
+  orgId: string,
+  pending: OauthReturn,
+  name: string,
+  t: (key: TranslationKey, values?: Record<string, string | number>) => string,
+) {
+  const { body } = await loadServiceAccounts(orgId, pending.service);
+  const account = body?.accounts.find((row) => row.id === pending.connectionId && row.status === "active");
+  if (account && pending.label && pending.label !== account.label) await applyChosenName(orgId, pending.service, account.id, pending.label);
+  if (account) toast.success(t("connectorToastConnected", { name }));
+  else toast.error(t("connectorErrorConnect", { name }), { description: t("connectorOauthIncomplete") });
+  return account?.scope;
+}
+
+/** Authentication badges on cards and page headers show which connection methods the service supports. */
+export function authMarks(card: Pick<CatalogCard, "modes">): TranslationKey[] {
+  const marks: TranslationKey[] = [];
+  if (card.modes.includes("oauth")) marks.push("connectorAuthOAuth");
+  if (card.modes.includes("api_key")) marks.push("connectorAuthApiKey");
+  if (card.modes.includes("custom")) marks.push("connectorAuthCustom");
+  return marks;
+}
+
+export function ServiceIcon({ name, url, className = "size-[38px]" }: { name: string; url: string | null; className?: string }) {
+  const [failed, setFailed] = React.useState(false);
+  const letter = Array.from(name)[0]?.toUpperCase() ?? "?";
+  if (!url || failed) {
+    return (
+      <div aria-hidden className={`flex shrink-0 items-center justify-center bg-muted text-[15px] font-semibold text-muted-foreground ${className}`}>
+        {letter}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      className={`shrink-0 object-contain [color-scheme:light] ${className}`}
+      onError={() => setFailed(true)}
+      onLoad={(event) => {
+        const image = event.currentTarget;
+        if (image.naturalWidth < 1 || image.naturalHeight < 1) setFailed(true);
+      }}
+    />
+  );
+}
+
+/** The same scope choices appear in the workbench and in signed chat onboarding. */
+function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
+  value: ConnectionScope;
+  onChange: (scope: ConnectionScope) => void;
+  scopes: ConnectionScope[];
+  organizationName?: string;
+}) {
+  const { t } = useLocale();
+  return <fieldset className="space-y-3 text-left">
+    <legend className="sr-only">{t("connectorScopeLabel")}</legend>
+    {scopes.map((scope) => (
+      <label key={scope} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
+        <input type="radio" name="connector-scope" value={scope} checked={value === scope} onChange={() => onChange(scope)} className="mt-1 accent-primary" />
+        <span className="space-y-1">
+          <span className="block text-sm font-medium">{t(scope === "personal" ? "scopePrivate" : "scopeTeam")}{scope === "team" && organizationName ? ` · ${organizationName}` : ""}</span>
+          <span className="block text-[13px] text-muted-foreground">{t(scope === "personal" ? "connectorScopePersonalHint" : "connectorScopeTeamHint")}</span>
+        </span>
+      </label>
+    ))}
+  </fieldset>;
+}
+
+/** Add an account or reconnect the supplied target; narrow screens use a bottom sheet. */
+export function ConnectDialog({
+  organizationId,
+  organizationName,
+  canManageOrg,
+  card,
+  target,
+  takenNames,
+  canManage,
+  onClose,
+  onDone,
+  saveCredential,
+  onAuthorize,
+  onConfigureOAuth,
+}: {
+  organizationId: string | null;
+  organizationName?: string;
+  canManageOrg: boolean;
+  card: CatalogCard | null;
+  /** Names of the accounts this service already shows, so the proposed name for a new one is free. */
+  takenNames?: readonly string[];
+  target?: { connectionId: string; label: string; scope: ConnectionScope } | null;
+  canManage: boolean;
+  onClose: () => void;
+  onDone: (connectionId: string, scope: ConnectionScope) => void;
+  onAuthorize?: () => void;
+  onConfigureOAuth?: () => void;
+  saveCredential?: (input: { method: "api_key"; apiKey: string; fields: Record<string, string> } | { method: "custom"; fields: Record<string, string> }) => ReturnType<typeof saveConnectorApiKey>;
+}) {
+  const { t } = useLocale();
+  const user = authClient.useSession().data?.user;
+  const [scope, setScope] = React.useState<ConnectionScope | null>(target?.scope ?? null);
+  const [draftScope, setDraftScope] = React.useState<ConnectionScope>("personal");
+  /** What the person typed in the name field; null while it still follows the suggestion for the chosen scope. */
+  const [typedName, setTypedName] = React.useState<string | null>(null);
+  /** The name the server refused as already in use; shown under the field until the name changes. */
+  const [takenName, setTakenName] = React.useState<string | null>(null);
+  const narrow = useNarrow();
+  const methods = card ? connectableModes(card) : [];
+  // The parent uses a key to reset this state when the card changes.
+  const [method, setMethod] = React.useState<ConnectMethod>(() => methods[0] ?? "oauth");
+  const [apiKey, setApiKey] = React.useState("");
+  const [extra, setExtra] = React.useState<Record<string, string>>({});
+  const [values, setValues] = React.useState<Record<string, string>>({});
+  /** Use this for missing required fields. Surface API failures in a toast. */
+  const [missingRequired, setMissingRequired] = React.useState(false);
+  const [oauthPhase, setOauthPhase] = React.useState<"form" | "progress">("form");
+  const [busy, setBusy] = React.useState(false);
+  /** Remember which row holds this OAuth attempt so the popup callback can confirm the same attempt. */
+  const attemptRef = React.useRef<string | null>(target?.connectionId ?? null);
+  const stopOauth = React.useRef<(() => void) | null>(null);
+  const popupRef = React.useRef<Window | null>(null);
+
+  React.useEffect(
+    () => () => {
+      stopOauth.current?.();
+      popupRef.current?.close();
+    },
+    [],
+  );
+
+  if (!card) return null;
+  const suggestedName = suggestAccountName({
+    scope: draftScope,
+    userName: user?.name,
+    email: visibleEmail(user?.email),
+    service: card.displayName,
+    teamName: t("connectorSuggestTeamName", { name: card.displayName }),
+    taken: takenNames,
+  });
+  const accountName = (typedName ?? suggestedName).trim();
+  /** Only a new account is named here; a reconnect keeps its name. */
+  const newName = target ? {} : { label: accountName };
+  const connecting = oauthPhase === "progress";
+  const title = target ? `${t("connectorReconnectAction")} · ${target.label}` : t("connectorDialogConnect", { name: card.displayName });
+  const description = !scope ? t("connectorScopePrompt") : connecting ? t("connectorOauthProgress", { name: card.displayName }) : t(scope === "personal" ? "connectorPersonalNotice" : "connectorShareNotice");
+
+  const failed = (code: unknown) => {
+    toast.error(t("connectorErrorConnect", { name: card.displayName }), { description: t(errorCopyKey(code)) });
+  };
+  /** A name already in use goes back to the first step, under the name field; any other failure is a toast. */
+  const rejected = (code: unknown) => {
+    if (code === "label_taken" && !target) {
+      setTakenName(accountName);
+      setScope(null);
+      return;
+    }
+    failed(code);
+  };
+  const continueWithName = () => {
+    setScope(draftScope);
+  };
+  const connected = (connectionId: string) => {
+    toast.success(t("connectorToastConnected", { name: card.displayName }));
+    onDone(connectionId, scope ?? "personal");
+  };
+
+  const completeOauth = async (popup: Window | null) => {
+    const stop = stopOauth.current;
+    if (!stop) return;
+    stop();
+    popup?.close();
+    popupRef.current = null;
+    if (!organizationId) {
+      setOauthPhase("form");
+      failed("oauth_incomplete");
+      return;
+    }
+    const attempt = attemptRef.current;
+    const active = attempt ? await findActiveAccount(organizationId, card.service, attempt) : null;
+    if (attempt && active) {
+      if (!target && active.label !== accountName) await applyChosenName(organizationId, card.service, attempt, accountName);
+      connected(attempt);
+      return;
+    }
+    setOauthPhase("form");
+    failed("oauth_incomplete");
+  };
+
+  const connect = () => {
+    if (!organizationId || !canManage || !scope) return;
+    const popup = window.open("about:blank", "waka-connector-oauth", "popup,width=500,height=700");
+    popupRef.current = popup;
+    if (!popup) {
+      void connectFullPage();
+      return;
+    }
+    setOauthPhase("progress");
+    setMissingRequired(false);
+    let settled = false;
+    const stop = () => {
+      settled = true;
+      window.clearInterval(watch);
+      window.removeEventListener("message", onMessage);
+      if (stopOauth.current === stop) stopOauth.current = null;
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (settled || !receiveOauthPopupMessage(event, popup, window.location.origin)) return;
+      void completeOauth(popup);
+    };
+    const watch = window.setInterval(() => {
+      if (!settled && popup.closed) void completeOauth(popup);
+    }, 400);
+    stopOauth.current = stop;
+    window.addEventListener("message", onMessage);
+    void (async () => {
+      setBusy(true);
+      try {
+        const res = await startConnectorOAuth(organizationId, card.service, { scope, ...(target ? { connectionId: target.connectionId } : newName) });
+        setBusy(false);
+        if (typeof res.body?.connectionId === "string") attemptRef.current = res.body.connectionId;
+        if (settled) return;
+        if (popup.closed) {
+          await completeOauth(popup);
+          return;
+        }
+        if (res.status !== 200 || typeof res.body.authorizationUrl !== "string") {
+          stop();
+          popup.close();
+          setOauthPhase("form");
+          rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+          return;
+        }
+        let url: URL;
+        try {
+          url = new URL(res.body.authorizationUrl);
+        } catch {
+          stop();
+          popup.close();
+          setOauthPhase("form");
+          failed("invalid_response");
+          return;
+        }
+        if (url.protocol !== "https:") {
+          stop();
+          popup.close();
+          setOauthPhase("form");
+          failed("invalid_response");
+          return;
+        }
+        popup.location.href = url.toString();
+      } catch {
+        setBusy(false);
+        if (settled) return;
+        stop();
+        popup.close();
+        setOauthPhase("form");
+        failed("request_failed");
+      }
+    })();
+  };
+
+  const connectFullPage = async () => {
+    if (!organizationId || !canManage || !scope) return;
+    setBusy(true);
+    setMissingRequired(false);
+    const res = await startConnectorOAuth(organizationId, card.service, { scope, ...(target ? { connectionId: target.connectionId } : newName) });
+    setBusy(false);
+    if (res.status !== 200 || typeof res.body.authorizationUrl !== "string" || typeof res.body.connectionId !== "string") {
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      return;
+    }
+    let url: URL;
+    try {
+      url = new URL(res.body.authorizationUrl);
+    } catch {
+      failed("invalid_response");
+      return;
+    }
+    if (url.protocol !== "https:") {
+      failed("invalid_response");
+      return;
+    }
+    writeOauthReturn({ service: card.service, connectionId: res.body.connectionId, ...(target ? {} : { label: accountName }) });
+    window.location.assign(url.toString());
+  };
+
+  const saveKey = async () => {
+    if (!organizationId || !canManage || !scope || !apiKey.trim()) return;
+    const missing = card.apiKeyFields.some((field) => field.required && !(extra[field.key] ?? "").trim());
+    if (missing) {
+      setMissingRequired(true);
+      return;
+    }
+    setBusy(true);
+    setMissingRequired(false);
+    const res = saveCredential ? await saveCredential({ method: "api_key", apiKey: apiKey.trim(), fields: extra }) : await saveConnectorApiKey(organizationId, card.service, {
+      apiKey: apiKey.trim(),
+      extra,
+      scope,
+      ...(target ? { connectionId: target.connectionId } : newName),
+    });
+    // A refused name sends the person back to the first step; keep what they typed for when they return.
+    if (res.body?.error !== "label_taken" && res.body?.error !== "credential_rejected") {
+      setApiKey("");
+      setExtra({});
+    }
+    setBusy(false);
+    if (res.status !== 200) {
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      return;
+    }
+    connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
+  };
+
+  const saveCustom = async () => {
+    if (!organizationId || !canManage || !scope) return;
+    const missing = card.customFields.some((field) => field.required && !(values[field.key] ?? "").trim());
+    if (missing) {
+      setMissingRequired(true);
+      return;
+    }
+    setBusy(true);
+    setMissingRequired(false);
+    const res = saveCredential ? await saveCredential({ method: "custom", fields: values }) : await saveConnectorCustom(organizationId, card.service, values, { scope, ...(target ? { connectionId: target.connectionId } : newName) });
+    if (res.body?.error !== "label_taken" && res.body?.error !== "credential_rejected") setValues({});
+    setBusy(false);
+    if (res.status !== 200) {
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      return;
+    }
+    connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
+  };
+
+  const formBody = (
+    <div className="space-y-4">
+      {methods.length > 1 ? (
+        <Tabs value={method} onValueChange={(value) => setMethod(methods.find((item) => item === value) ?? method)}>
+          <TabsList aria-label={t("connectorDialogMethod")}>
+            {methods.map((item) => (
+              <TabsTrigger key={item} value={item}>
+                {t(item === "oauth" ? "connectorModeOAuth" : item === "api_key" ? "connectorModeApiKey" : "connectorModeCustom")}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      ) : null}
+      {!canManage ? <p className="text-[13px] text-muted-foreground">{t("connectorMemberHint")}</p> : null}
+      {method === "api_key" && methods.includes("api_key") ? (
+        <form
+          id="connector-credential-form"
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveKey();
+          }}
+        >
+          <SecretField
+            id={`apikey-${card.service}`}
+            label={card.apiKeyLabel ?? t("connectorApiKeyLabel")}
+            help={card.apiKeyDescription}
+            secret
+            required
+            autoFocus
+            value={apiKey}
+            onChange={setApiKey}
+          />
+          {card.apiKeyFields.map((field) => (
+            <SecretField
+              key={field.key}
+              id={`apikey-${card.service}-${field.key}`}
+              label={field.label ?? field.key}
+              help={field.description}
+              secret={field.secret}
+              required={field.required}
+              value={extra[field.key] ?? ""}
+              onChange={(value) => setExtra((current) => ({ ...current, [field.key]: value }))}
+            />
+          ))}
+        </form>
+      ) : null}
+      {method === "custom" && methods.includes("custom") ? (
+        <form
+          id="connector-credential-form"
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveCustom();
+          }}
+        >
+          {card.customFields.map((field, index) => (
+            <SecretField
+              key={field.key}
+              id={`custom-${card.service}-${field.key}`}
+              label={field.label ?? field.key}
+              help={field.description}
+              secret={field.secret}
+              required={field.required}
+              autoFocus={index === 0}
+              value={values[field.key] ?? ""}
+              onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
+            />
+          ))}
+        </form>
+      ) : null}
+      {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
+      {missingRequired ? <p className="text-[13px] text-destructive">{t("connectorErrorRequired")}</p> : null}
+    </div>
+  );
+
+  const body = !scope ? (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <label htmlFor="connector-new-account-name" className="text-sm font-medium text-foreground">
+          {t("connectorDialogAccountName")}
+        </label>
+        <Input
+          id="connector-new-account-name"
+          autoComplete="off"
+          required
+          autoFocus
+          maxLength={ACCOUNT_NAME_MAX}
+          aria-invalid={takenName !== null}
+          aria-describedby={takenName !== null ? "connector-new-account-name-error" : undefined}
+          value={typedName ?? suggestedName}
+          onChange={(event) => {
+            setTypedName(event.target.value);
+            setTakenName(null);
+          }}
+        />
+        {takenName !== null ? (
+          <p id="connector-new-account-name-error" role="alert" className="text-[13px] text-destructive">
+            {t("connectorErrorLabelTaken", { name: takenName })}
+          </p>
+        ) : null}
+      </div>
+      <ConnectorScopePicker value={draftScope} onChange={(next) => { setDraftScope(next); setTakenName(null); }}
+        scopes={canManageOrg ? ["personal", "team"] : ["personal"]} organizationName={organizationName} />
+    </div>
+  ) : connecting ? (
+    <div className="flex items-center justify-center gap-3 py-2">
+      <WakaMark className="h-10 w-10 shrink-0" />
+      <span aria-hidden className="text-muted-foreground">
+        ···
+      </span>
+      <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-10" />
+    </div>
+  ) : (
+    formBody
+  );
+
+  const footer = !scope ? (
+    // Keyed apart from the submit button below: reusing one element would turn this click into a form submit once the
+    // credential form already holds a key (after a refused name sent the person back here).
+    <Button key="continue" type="button" disabled={busy || accountName.length === 0} onClick={continueWithName}>{t("connectorScopeContinue")}</Button>
+  ) : connecting ? (
+    <Button type="button" variant="outline" onClick={() => void completeOauth(popupRef.current)}>
+      {t("connectorDismiss")}
+    </Button>
+  ) : method === "oauth" ? (
+    <Button type="button" className={narrow ? "w-full" : undefined} disabled={!canManage || busy} autoFocus onClick={onAuthorize ?? connect}>
+      {t("connectorAuthorizeAction", { name: card.displayName })}
+    </Button>
+  ) : (
+    <Button key="save" type="submit" form="connector-credential-form" disabled={!canManage || busy || (method === "api_key" && apiKey.trim().length === 0)}>
+      {t("connectorSaveCredential")}
+    </Button>
+  );
+
+  return (
+    <DialogShell
+      narrow={narrow}
+      title={title}
+      description={description}
+      icon={<ServiceIcon name={card.displayName} url={card.iconUrl} className="size-11" />}
+      body={body}
+      footer={footer}
+      onClose={() => {
+        if (connecting) {
+          void completeOauth(popupRef.current);
+          return;
+        }
+        onClose();
+      }}
+    />
+  );
+}
+
+function DialogShell({
+  narrow,
+  title,
+  description,
+  icon,
+  body,
+  footer,
+  onClose,
+}: {
+  narrow: boolean;
+  title: string;
+  description: React.ReactNode;
+  icon: React.ReactNode;
+  body: React.ReactNode;
+  footer: React.ReactNode;
+  onClose: () => void;
+}) {
+  const heading = (
+    <div className="flex items-center gap-3.5">
+      {icon}
+      <div className="min-w-0 space-y-1">
+        {narrow ? <SheetTitle>{title}</SheetTitle> : <DialogTitle>{title}</DialogTitle>}
+        {narrow ? <SheetDescription>{description}</SheetDescription> : <DialogDescription>{description}</DialogDescription>}
+      </div>
+    </div>
+  );
+  if (narrow) {
+    return (
+      <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
+        <SheetContent side="bottom" className="max-h-[85vh] gap-2 overflow-y-auto rounded-t-xl pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <SheetHeader>{heading}</SheetHeader>
+          <div className="px-4">{body}</div>
+          {footer ? <div className="px-4 pb-4">{footer}</div> : null}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[min(85vh,40rem)] overflow-y-auto sm:max-w-md">
+        <DialogHeader>{heading}</DialogHeader>
+        {body}
+        {footer ? <DialogFooter>{footer}</DialogFooter> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function SecretField({
+  id,
+  label,
+  help,
+  secret,
+  required,
+  value,
+  autoFocus,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  help?: string | null;
+  secret: boolean;
+  required: boolean;
+  value: string;
+  autoFocus?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const helpId = help ? `${id}-help` : undefined;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-foreground">
+        {label}
+      </label>
+      {help ? (
+        <p id={helpId} className="text-[13px] text-muted-foreground">
+          {help}
+        </p>
+      ) : null}
+      <Input
+        id={id}
+        type={secret ? "password" : "text"}
+        autoComplete="off"
+        required={required}
+        aria-describedby={helpId}
+        autoFocus={autoFocus}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
+function useNarrow() {
+  const [narrow, setNarrow] = React.useState(false);
+  React.useEffect(() => {
+    const query = window.matchMedia("(max-width: 640px)");
+    const apply = () => setNarrow(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
+  return narrow;
+}
+
+function connectableModes(service: CatalogCard): ConnectMethod[] {
+  const modes: ConnectMethod[] = [];
+  if (service.modes.includes("oauth")) modes.push("oauth");
+  if (service.modes.includes("api_key")) modes.push("api_key");
+  if (service.modes.includes("custom")) modes.push("custom");
+  return modes;
+}

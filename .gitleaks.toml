@@ -1,0 +1,35 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Slack unit-test signing input"
+condition = "AND"
+paths = ['(?:^|/)apps/web/agent/lib/slack\.test\.ts$']
+regexes = ['^abcdef123456$']
+
+[[rules.allowlists]]
+description = "Slack signing input used by both browser fixtures"
+condition = "AND"
+paths = ['(?:^|/)scripts/e2e/specs/web-slack\.spec\.mjs$', '(?:^|/)scripts/e2e/specs/web-chat-apps\.spec\.mjs$']
+regexes = ['^0123456789abcdef0123456789abcdef$']
+
+[[rules.allowlists]]
+description = "Chat apps form submission fixture"
+condition = "AND"
+paths = ['(?:^|/)scripts/e2e/specs/web-chat-apps\.spec\.mjs$']
+regexes = ['^xoxb-1234-5678-valid$']
+
+[[rules.allowlists]]
+description = "Local Stripe webhook fixture"
+condition = "AND"
+paths = ['(?:^|/)scripts/e2e/fake-stripe\.mjs$']
+regexes = ['^whsec_waka_e2e_fixture$']
+
+[[rules.allowlists]]
+description = "Historical Langfuse redaction fixture"
+condition = "AND"
+paths = ['(?:^|/)apps/gateway/src/telemetry-langfuse\.test\.ts$']
+regexes = ['^v1\.c2lnbmVkLXN0YXRl\.SIGNATURE$']

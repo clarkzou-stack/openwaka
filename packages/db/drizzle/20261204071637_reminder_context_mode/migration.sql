@@ -1,0 +1,2 @@
+ALTER TABLE "reminder" ADD COLUMN "contextMode" text;--> statement-breakpoint
+ALTER TABLE "reminder" ADD CONSTRAINT "reminder_context_mode_check" CHECK ((("contextMode" IS NULL) OR ("contextMode" = 'task'::text) OR (("contextMode" = 'conversation'::text) AND (visibility = 'personal'::text))));

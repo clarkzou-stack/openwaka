@@ -1,0 +1,98 @@
+import type { Locale } from "../../lib/locale";
+import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+
+type Block = Record<string, unknown>;
+const prefix = "waka_batch:";
+const picker = "waka_batch_pick";
+
+export function slackBatchControls(blocks: readonly Block[], prompt: string, id: string, locale: Locale) {
+  const card = batchRows(prompt);
+  if (!card) return blocks;
+  const copy = batchCopy[locale];
+  const options = card.rows.map((row, i) => ({
+    text: { type: "plain_text", text: ((i + 1) + ". " + row.split(" — ")[0]).slice(0, 75) }, value: String(i + 1),
+  }));
+  const groups: Block[] = [];
+  for (let start = 0; start < options.length; start += 10) {
+    const group = options.slice(start, start + 10);
+    groups.push({ type: "actions", block_id: prefix + id + ":" + start, elements: [
+      { type: "checkboxes", action_id: picker, options: group, initial_options: group },
+    ] });
+  }
+  return blocks.map(block => {
+    if (block.type !== "container" || !Array.isArray(block.child_blocks)) return block;
+    const children: Block[] = block.child_blocks.flatMap((child: Block) => {
+      if (child.type !== "actions" || !Array.isArray(child.elements)) return [child];
+      return [...groups, { ...child, elements: child.elements.map((button: Block) => ({
+        ...button, text: { type: "plain_text", text: button.value === "approve" ? copy.send : copy.deny },
+      })) }];
+    });
+    return { ...block, child_blocks: children };
+  });
+}
+
+/** Read Slack's signed, complete form state on the final button click. Missing groups fail closed. */
+export function slackBatchSelection(payload: {
+  actions?: { action_id?: string }[];
+  state?: { values?: Record<string, Record<string, { selected_options?: { value: string }[] }>> };
+  message?: { blocks?: readonly Block[] };
+}) {
+  const action = payload.actions?.[0]?.action_id;
+  if (!action?.startsWith("eve_input:")) return null;
+  const interaction = /:tool-approval:([^:]+):button:\d+$/.exec(action)?.[1];
+  if (!interaction) return null;
+  const groups = (payload.message?.blocks ?? []).flatMap(block =>
+    (Array.isArray(block.child_blocks) ? block.child_blocks as Block[] : [block])
+      .map(child => child.block_id).filter((id): id is string =>
+        typeof id === "string" && id.startsWith(prefix + interaction + ":")));
+  if (!groups.length) return null;
+  const values: string[] = [];
+  for (const group of groups) {
+    const selected = payload.state?.values?.[group]?.[picker]?.selected_options;
+    if (!Array.isArray(selected)) return null;
+    values.push(...selected.map(x => x.value));
+  }
+  return { batchInteraction: interaction, batchSelection: values.join(",") || "NONE" };
+}
+
+export function telegramBatchControls(prompt: string, id: string, locale: Locale, selected: readonly number[]) {
+  const card = batchRows(prompt);
+  if (!card) return null;
+  const mask = selected.reduce((value, n) => value | (1 << (n - 1)), 0).toString(36);
+  const data = (op: string) => "eve:b:" + id + ":" + mask + ":" + op;
+  const rows = card.rows.map((row, i) => [{
+    text: ((selected.includes(i + 1) ? "✓ " : "✗ ") + (i + 1) + ". " + row.split(" — ")[0]).slice(0, 64),
+    callback_data: data(String(i + 1)),
+  }]);
+  const copy = batchCopy[locale];
+  rows.push([...(selected.length ? [{ text: copy.send + " (" + selected.length + ")", callback_data: data("send") }] : []),
+    { text: copy.deny, callback_data: data("deny") }]);
+  return { text: prompt, reply_markup: { inline_keyboard: rows } };
+}
+
+export function telegramBatchClick(value: unknown) {
+  if (typeof value !== "string") return null;
+  const match = /^eve:b:([\w-]+):([0-9a-z]{1,4}):(send|deny|[1-9]\d?)$/.exec(value);
+  if (!match || value.length > 64) return null;
+  const mask = parseInt(match[2]!, 36);
+  if (mask >= 1 << 20) return null;
+  const selected = selectedIndices("ALL", 20)!.filter(i => mask & (1 << (i - 1)));
+  return { interactionId: match[1]!, op: match[3]!, selected };
+}
+
+/** Eve requires its original controls verbatim. Normalize the extra button only after Slack signature verification. */
+export function slackBudgetSelection(action?: { action_id?: string; value?: string }) {
+  const match = /^waka_budget:([1-9]\d*):(eve_input:.*?tool-approval:([^:]+):button:\d+)$/.exec(action?.action_id ?? "");
+  if (!match || action?.value !== "approve") return null;
+  return { actionId: match[2]!, attributes: { budgetInteraction: match[3]!, budgetMicros: match[1]! } };
+}
+
+export function telegramBudgetSelection(data: unknown) {
+  const match = typeof data === "string" && data.length <= 64 && /^eve:a:([\w-]+):([1-9]\d*)$/.exec(data);
+  return match ? { budgetInteraction: match[1]!, budgetMicros: match[2]! } : null;
+}
+
+export function whatsappBudgetSelection(actionId: string, value?: string) {
+  const match = /^eve_input:([\w-]+):budget-([1-9]\d*)$/.exec(actionId);
+  return match && value === "approve" ? { budgetInteraction: match[1]!, budgetMicros: match[2]! } : null;
+}

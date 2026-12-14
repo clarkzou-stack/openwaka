@@ -1,0 +1,80 @@
+import { db, openChannelSecret, tables } from "@waka/db";
+import { and, eq } from "drizzle-orm";
+
+import { clearSlackThreadCache } from "../agent/lib/slack-thread-cache";
+
+
+const TTL_MS = 60_000;
+const MAX_CONNECTIONS = 256;
+
+async function decryptSlackConnection(slackTeamId: string) {
+  const row = await db.query.slackConnection.findFirst({ where: { slackTeamId } }).then((row) => row ?? null);
+  return row && {
+    ...row,
+    botToken: openChannelSecret(row.botTokenSealed),
+  };
+}
+
+type Connection = NonNullable<Awaited<ReturnType<typeof decryptSlackConnection>>>;
+type Entry = { connection: Connection; expiresAt: number };
+
+// Next.js may bundle the console route and Eve handlers separately in one process.
+const globals = globalThis as typeof globalThis & {
+  wakaSlackConnections?: { entries: Map<string, Entry>; generation: number };
+};
+const cache = globals.wakaSlackConnections ??= { entries: new Map(), generation: 0 };
+
+export function invalidateSlackConnections() {
+  cache.generation++;
+  cache.entries.clear();
+}
+
+export async function slackConnectionForTeam(teamId: string | undefined, fresh = false): Promise<Connection | null> {
+  if (!teamId) return null;
+  const entry = cache.entries.get(teamId);
+  if (!fresh && entry && entry.expiresAt > Date.now()) return entry.connection;
+
+  const generation = cache.generation;
+  const connection = await decryptSlackConnection(teamId);
+  if (generation !== cache.generation) return slackConnectionForTeam(teamId);
+
+  cache.entries.delete(teamId);
+  if (connection) {
+    if (cache.entries.size >= MAX_CONNECTIONS) cache.entries.delete(cache.entries.keys().next().value!);
+    cache.entries.set(teamId, { connection, expiresAt: Date.now() + TTL_MS });
+  }
+  return connection;
+}
+
+export async function resolveSlackBotToken({ teamId }: { teamId?: string }) {
+  const connection = await slackConnectionForTeam(teamId);
+  if (!connection) throw new Error("slack_not_configured");
+  return connection.botToken;
+}
+
+export function cachedSlackConnectionForToken(botToken: string) {
+  for (const { connection } of cache.entries.values()) {
+    if (connection.botToken === botToken) return connection;
+  }
+}
+
+export function slackTokenRevoked(error: unknown) {
+  return error === "invalid_auth" || error === "account_inactive" || error === "token_revoked";
+}
+
+export async function removeRevokedSlackConnection(connection: Connection) {
+  // An old credential can fail while an administrator is saving its replacement.
+  const { count } = await db
+    .delete(tables.slackConnection)
+    .where(
+      and(
+        eq(tables.slackConnection.id, connection.id),
+        eq(tables.slackConnection.botTokenSealed, connection.botTokenSealed),
+      ),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (count) {
+    invalidateSlackConnections();
+    await clearSlackThreadCache(connection.id).catch(() => {});
+  }
+}

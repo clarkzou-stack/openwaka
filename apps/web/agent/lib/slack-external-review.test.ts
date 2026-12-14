@@ -1,0 +1,674 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { after, test, type TestContext } from "node:test";
+import { db, LocalDirBlobStore, readDoc, tables } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
+import type { RouteHandlerArgs } from "eve/channels";
+import type { SlackChannelState } from "eve/channels/slack";
+import type { ToolContext } from "eve/tools";
+
+import { deleteAccountForUser, setDeletionDepsForTests } from "../../lib/api/deletion";
+import slack from "../channels/slack";
+import { publishDocTool } from "../tools/docs";
+import {
+  clearOrgSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
+  SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
+} from "./slack-external-review";
+import { readSlackRoom } from "./slack-channel-meta";
+import { slackWorkspace } from "./slack-room-fixture";
+import { readWakaSlackPost } from "./slack-thread-cache";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+const { SessionKey } = requireEve("#context/keys.js");
+const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+const adapter = Reflect.get(slack, "adapter");
+const route = slack.routes.find(entry => entry.method === "POST");
+assert.ok(route && route.transport !== "websocket");
+const webhook = route.handler;
+const secret = "fixture-secret";
+after(() => db.$client.end());
+
+type Button = { action_id: string; value: string; style: string; text: { text: string } };
+type Block = { type: string; text?: string; elements?: Button[] };
+
+async function fixture(t: TestContext, locale = "en", external = true, channel = "CROOM", unavailable = false) {
+  const { makeContext, room, directory, orgId, memberId, userId } = await slackWorkspace(t);
+  await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+  process.env.SLACK_SIGNING_SECRET = secret;
+  process.env.WAKA_BILLING = "0";
+  room.external = external;
+  room.unavailable = unavailable;
+  const tool = makeContext(channel);
+  const { session, turn, channel: { metadata }, abortSignal } = tool;
+  const blobs = new LocalDirBlobStore(directory);
+  const publish = publishDocTool(() => blobs, "https://example.test");
+  async function doc(title = "Report") {
+    const result = await publish.execute({ title, markdown: "# Findings" }, tool as unknown as ToolContext);
+    assert.ok("url" in result);
+    const docId = new URL(result.url).pathname.split("/").at(-1)!;
+    const found = await readDoc({ userId, docId });
+    assert.equal(found.doc.visibility, "team");
+    await assert.rejects(readDoc({ docId }), /not_found/);
+    const prefix = orgId + "/docs/" + docId + "/";
+    assert.equal((await Array.fromAsync(blobs.objects().list(prefix))).length, 2);
+    return {
+      docId, url: result.url,
+      async removed() {
+        await assert.rejects(readDoc({ userId, docId }), /not_found/);
+        assert.equal(await db.query.doc.findFirst({ where: { id: docId } }), undefined);
+        assert.deepEqual(await Array.fromAsync(blobs.objects().list(prefix)), []);
+      },
+    };
+  }
+  const { channelId, threadTs, teamId } = metadata;
+  const turnId = turn.id;
+  const calls: { operation: string; fields: Record<string, string> }[] = [];
+  const uploads: string[] = [];
+  const publicAtPost: string[] = [];
+  const fallback = globalThis.fetch;
+  let serial = 0;
+  let fail = "";
+  let verification: Promise<void> | undefined;
+  t.mock.method(globalThis, "fetch", async (input: Request | URL | string, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const operation = url.pathname.split("/").at(-1)!;
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    calls.push({ operation, fields });
+    if (operation === "users.info") await verification;
+    if (operation.startsWith("users.") || operation.startsWith("conversations.")) return fallback(input, init);
+    if (fail === operation || (fail === "external" && fields.channel === channelId)) {
+      fail = "";
+      return Response.json({ ok: false, error: "channel_not_found" });
+    }
+    switch (operation) {
+      case "chat.postMessage":
+        if (fields.channel === channelId && channelId !== "DPREVIEW") {
+          for (const [, docId] of (fields.markdown_text ?? "").matchAll(/\/p\/([a-f0-9-]+)/g)) {
+            publicAtPost.push((await readDoc({ docId })).doc.id);
+          }
+        }
+        return Response.json({ ok: true, channel: fields.channel === "USENDER" ? "DPREVIEW" : fields.channel,
+          ts: Math.floor(Date.now() / 1000) + "." + String(++serial).padStart(6, "0") });
+      case "files.getUploadURLExternal":
+        return Response.json({ ok: true, upload_url: "https://files.slack.com/upload", file_id: "F" + ++serial });
+      case "upload":
+        uploads.push(Buffer.from(init?.body as Uint8Array).toString());
+        return new Response("OK");
+      case "files.completeUploadExternal": return Response.json({ ok: true, files: JSON.parse(fields.files) });
+      case "files.delete":
+      case "chat.delete": return Response.json({ ok: true });
+      default: throw new Error("Unexpected Slack request " + operation);
+    }
+  });
+  const posts: unknown[] = [];
+  const notices: { user: string; text: string }[] = [];
+  const status: (string | undefined)[] = [];
+  const context = new ContextContainer();
+  context.set(SessionKey, { sessionId: session.id, ...session });
+  const view = emptySessionView();
+  const ctx = {
+    session, view, state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, triggeringUserId: "USENDER" },
+    slack: { ...metadata, request: async () => ({ ok: true }) },
+    thread: {
+      async post(input: unknown) { posts.push(input); return { id: "message" }; },
+      async postEphemeral(user: string, input: { text: string }) { notices.push({ user, text: input.text }); return { id: "private" }; },
+      async startTyping(text?: string) { status.push(text); },
+    },
+  };
+  async function emit(type: string, data: object = {}) {
+    const event = { type, data: { turnId, ...data }, scope: { turnId } };
+    if (type === "interaction.opened") foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
+    await contextStorage.run(context, () => adapter[type](event, ctx));
+  }
+  await emit("turn.started");
+  const all = (name: string) => calls.filter(c => c.operation === name).map(c => c.fields);
+  const blocks = (): Block[] => all("chat.postMessage").flatMap(call => JSON.parse(call.blocks ?? "[]"));
+  const buttons = () => blocks().flatMap(b => b.elements ?? []);
+  const writes = () => calls.filter(c => (c.operation === "chat.postMessage" && c.fields.channel === channelId) ||
+    (c.operation === "files.completeUploadExternal" && c.fields.channel_id === channelId));
+  function privateOnly() {
+    assert.deepEqual(posts, []);
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(all("conversations.open"), []);
+    assert.ok(notices.every(n => n.user === "USENDER"));
+  }
+  async function click(action: string, opts: { user?: string; team?: string; sign?: string; app?: string } = {}) {
+    const value = buttons().find(b => b.action_id === action)?.value;
+    assert.ok(value, "review controls are available");
+    const body = new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: opts.app ?? "AAPP", team: { id: opts.team ?? teamId },
+      user: { id: opts.user ?? "USENDER" }, actions: [{ action_id: action, value }],
+    }) }).toString();
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const request = new Request("http://localhost/eve/v1/slack", { method: "POST", body, headers: {
+      "content-type": "application/x-www-form-urlencoded", "x-slack-request-timestamp": timestamp,
+      "x-slack-signature": "v0=" + createHmac("sha256", opts.sign ?? secret).update(`v0:${timestamp}:${body}`).digest("hex"),
+    } });
+    const tasks: Promise<unknown>[] = [];
+    const response = await webhook(request, { waitUntil: (p: Promise<unknown>) => tasks.push(p) } as unknown as RouteHandlerArgs<SlackChannelState>);
+    assert.equal(response.status, opts.sign ? 401 : 200);
+    if (!opts.sign && !opts.app && !opts.team) {
+      assert.equal(await response.text(), "ok");
+      assert.equal(tasks.length, 1);
+    } else assert.equal(tasks.length, 0);
+    return { finished: Promise.all(tasks) };
+  }
+  return {
+    emit, posts, status, notices, all, buttons, blocks, writes, uploads, privateOnly, click, orgId, memberId, room,
+    stage: (filename = "report.pdf", sessionId: string = session.id) => stageSlackFile(orgId, sessionId, turnId, { filename, data: Buffer.from(filename) }, abortSignal, userId),
+    reply: (value: string) => emit("content.completed", { kind: "text", phase: "reply", value }),
+    settle: (outcome = "completed") => emit("turn.settled", { outcome }),
+    files: async () => (await readdir(directory)).filter(name => name !== "objects"),
+    doc, userId, tool, publicAtPost,
+    pending: () => db.query.chatStateCache.findFirst({ where: { cacheKey: buttons()[0].value } }),
+    failNext: (operation: string) => { fail = operation; },
+    delayVerification: (gate: Promise<void>) => { verification = gate; },
+  };
+}
+
+test("external Slack reviews show the entire draft and both previews, acknowledge before verification and post once", async t => {
+  const f = await fixture(t);
+  await f.emit("content.completed", { kind: "text", phase: "narration", value: "Working on it" });
+  await f.emit("content.completed", { kind: "text", phase: "reply", value: "partial", interrupted: true });
+  await f.emit("call.progress", { label: "confidential tool details" });
+  assert.deepEqual(f.status, ["Thinking..."]);
+  assert.equal(f.all("chat.postMessage").length, 0);
+  await Promise.all([f.stage(), f.stage("metrics.xlsx")]);
+  const draft = "**Report**\n" + "x".repeat(11988) + "🚀" + "More results.\n".repeat(1200) + "The end.";
+  await f.reply(draft);
+  await f.settle();
+  f.privateOnly();
+  const messages = f.all("chat.postMessage");
+  assert.ok(messages.length >= 3 && messages.every(m => m.channel === "USENDER" && !m.thread_ts));
+  assert.match(messages[0].text, /<#CROOM>.*external/);
+  const markdown = f.blocks().filter(b => b.type === "markdown").map(b => b.text!);
+  assert.equal(markdown.join(""), draft);
+  assert.ok(markdown.every(text => text.length <= 12_000 && text.isWellFormed()));
+  assert.deepEqual(f.buttons().map(b => [b.action_id, b.style, b.text.text]), [[post, "primary", "Post here"], [reject, "danger", "Reject"]]);
+  const previews = f.all("files.completeUploadExternal");
+  assert.equal(previews.length, 2);
+  assert.ok(previews.every(p => p.channel_id === "DPREVIEW" && !p.thread_ts));
+  assert.deepEqual(f.uploads.slice().sort(), ["metrics.xlsx", "report.pdf"]);
+  assert.equal((await f.files()).length, 2);
+  const connection = await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } });
+  assert.equal(await readWakaSlackPost(connection!.id, "CROOM", "123.456"), null);
+  const gate = Promise.withResolvers<void>();
+  f.delayVerification(gate.promise);
+  const prior = f.all("users.info").length;
+  const clicks = await Promise.all([f.click(post), f.click(post)]);
+  f.privateOnly();
+  gate.resolve();
+  await Promise.all(clicks.map(c => c.finished));
+  assert.ok(f.all("users.info").length > prior);
+  assert.equal(f.writes().length, markdown.length + 2);
+  assert.ok(f.writes().every(w => w.fields.thread_ts === "123.456"));
+  assert.equal(f.writes().map(w => w.fields.markdown_text).join(""), draft);
+  assert.deepEqual(f.uploads.slice(2), f.uploads.slice(0, 2));
+  assert.ok(await readWakaSlackPost(connection!.id, "CROOM", "123.456"));
+  assert.deepEqual(f.all("files.delete").map(d => d.file), previews.map(p => JSON.parse(p.files)[0].id));
+  assert.equal(f.all("chat.delete").length, messages.length);
+  assert.ok(f.all("chat.delete").every(m => m.channel === "DPREVIEW" && m.ts));
+  assert.deepEqual(await f.files(), []);
+  assert.equal(await f.pending(), undefined);
+});
+
+for (const [locale, warning, approve, decline] of [
+  ["zh", "外部", "发送到群里", "拒绝"], ["pt-BR", "externas", "Publicar aqui", "Rejeitar"],
+]) {
+  test(`file-only Slack reviews localize controls and reject without posting (${locale})`, async t => {
+    const f = await fixture(t, locale);
+    await f.stage();
+    await f.settle();
+    assert.ok(f.all("chat.postMessage")[0].text.includes(warning));
+    assert.deepEqual(f.buttons().map(b => b.text.text), [approve, decline]);
+    await (await f.click(reject)).finished;
+    await (await f.click(post)).finished;
+    f.privateOnly();
+    assert.equal(f.all("files.delete").length, 1);
+    assert.equal(f.all("chat.delete").length, f.all("chat.postMessage").length);
+    assert.deepEqual(await f.files(), []);
+    assert.equal(await f.pending(), undefined);
+  });
+}
+
+test("Slack button signatures, installation, requester and live membership must all match before consuming a draft", async t => {
+  const f = await fixture(t);
+  const draft = await f.doc();
+  await f.reply("Sensitive draft");
+  await (await f.click(post, { sign: "invalid" })).finished;
+  await (await f.click(post, { app: "AOTHER" })).finished;
+  await (await f.click(post, { team: "TOTHER" })).finished;
+  await (await f.click(post, { user: "UOTHER" })).finished;
+  await (await f.click(reject, { user: "UOTHER" })).finished;
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await (await f.click(post)).finished;
+  f.privateOnly();
+  assert.ok(await f.pending());
+  await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
+  assert.equal(f.all("chat.delete").length, 0);
+});
+
+test("a failed first post keeps the same review expiry and previews for an explicit retry", async t => {
+  const f = await fixture(t);
+  await f.stage();
+  const draft = await f.doc();
+  process.env.WAKA_DOCS_PUBLIC_ORIGIN = "https://share.example.test";
+  await f.reply(`Please review ${draft.url}`);
+  const before = await f.pending();
+  f.failNext("external");
+  await (await f.click(post)).finished;
+  assert.deepEqual((await f.pending())?.expiresAt, before?.expiresAt);
+  const retry = JSON.parse((await f.pending())!.value);
+  assert.equal(retry.docs[0].url, draft.url);
+  assert.equal(retry.text, `Please review ${draft.url}`);
+  assert.equal((await f.files()).length, 1);
+  assert.equal(f.all("chat.delete").length, 0);
+  await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
+  assert.match(f.all("chat.postMessage").at(-1)!.text, /retry/);
+  await (await f.click(post)).finished;
+  assert.equal(f.writes().length, 3);
+  assert.equal(await f.pending(), undefined);
+  assert.deepEqual(await f.files(), []);
+});
+
+test("partial delivery never replays a successful message", async t => {
+  const f = await fixture(t);
+  await f.stage();
+  const draft = await f.doc();
+  await f.reply("Once");
+  f.failNext("files.getUploadURLExternal");
+  await (await f.click(post)).finished;
+  await (await f.click(post)).finished;
+  assert.equal(f.writes().length, 1);
+  assert.equal((await readDoc({ docId: draft.docId })).doc.visibility, "public");
+  assert.equal(await f.pending(), undefined);
+  assert.deepEqual(await f.files(), []);
+});
+
+test("failed or cancelled Slack turns and session errors keep notices private and remove files", async t => {
+  const f = await fixture(t, "en", false);
+  f.room.unavailable = true;
+  await f.stage();
+  const doc0 = await f.doc();
+  await f.settle("failed");
+  await doc0.removed();
+  assert.deepEqual(await f.files(), []);
+  assert.match(f.notices[0].text, /error/);
+  process.env.WAKA_BILLING = "1";
+  await f.stage();
+  const doc1 = await f.doc();
+  await f.settle("cancelled");
+  await doc1.removed();
+  assert.deepEqual(await f.files(), []);
+  assert.match(f.notices[1].text, /credits/);
+  await f.stage();
+  const doc2 = await f.doc();
+  await f.emit("session.ended", { outcome: "failed" });
+  await doc2.removed();
+  assert.match(f.notices[2].text, /session/);
+  f.privateOnly();
+  assert.deepEqual(await f.files(), []);
+});
+
+for (const operation of ["chat.postMessage", "files.completeUploadExternal"]) {
+  test(`a failed review DM (${operation}) rolls back and only warns the requester`, async t => {
+    const f = await fixture(t);
+    await f.stage();
+    const draft = await f.doc();
+    f.failNext(operation);
+    await f.reply("Private draft");
+    await f.settle();
+    f.privateOnly();
+    await draft.removed();
+    assert.equal(f.notices.length, 1);
+    assert.match(f.notices[0].text, /Nothing was posted/);
+    assert.equal(f.buttons().length, 0);
+    assert.deepEqual(await f.files(), []);
+    if (operation.startsWith("files")) assert.equal(f.all("chat.delete").length, 1);
+  });
+}
+
+test("verified internal Slack replies still use Eve's thread renderer", async t => {
+  const f = await fixture(t, "en", false);
+  await f.reply("Internal");
+  await f.settle();
+  assert.deepEqual(f.posts, ["Internal"]);
+  assert.equal(f.all("chat.postMessage").length, 0);
+});
+
+test("an external tool prompt is ephemeral and has no public waiting announcement", async t => {
+  const f = await fixture(t);
+  await f.emit("interaction.opened", {
+    interactionId: "confirmation", subject: { turnId: "turn" }, request: { kind: "approval", prompt: "Approve this lookup?" },
+  });
+  assert.equal(f.notices.length, 1);
+  f.privateOnly();
+});
+
+test("a cancelled turn withdraws its draft and invalidates an already displayed button", async t => {
+  const f = await fixture(t);
+  await f.stage();
+  const draft = await f.doc();
+  await f.reply("Discard this");
+  await f.settle("cancelled");
+  await draft.removed();
+  await (await f.click(post)).finished;
+  f.privateOnly();
+  assert.equal(await f.pending(), undefined);
+  assert.deepEqual(await f.files(), []);
+  assert.equal(f.all("files.delete").length, 1);
+  assert.equal(f.all("chat.delete").length, f.all("chat.postMessage").length);
+});
+
+test("an expired review cleans up previews without publishing", async t => {
+  const f = await fixture(t);
+  await f.stage();
+  const draft = await f.doc();
+  await f.settle();
+  const abandoned = await f.doc();
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.keyPrefix, "openwaka:slack-review-docs:" + f.orgId));
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, f.buttons()[0].value));
+  await (await f.click(post)).finished;
+  f.privateOnly();
+  await draft.removed();
+  await abandoned.removed();
+  assert.equal(await f.pending(), undefined);
+  assert.deepEqual(await f.files(), []);
+  assert.equal(f.all("files.delete").length, 1);
+});
+
+test("parallel sessions with the same turn ID cannot consume each other's files", async t => {
+  const f = await fixture(t);
+  await f.stage("private.pdf", "other-session");
+  await f.stage("mine.pdf");
+  await f.settle();
+  assert.deepEqual(f.uploads, ["mine.pdf"]);
+  await (await f.click(reject)).finished;
+  assert.equal((await f.files()).length, 1);
+  f.privateOnly();
+});
+
+test("organization deletion cleanup clears pending Slack reviews and staged file blobs", async t => {
+  const f = await fixture(t);
+  await f.stage("org-file.pdf");
+  assert.equal((await f.files()).length, 1);
+  const draft = await f.doc();
+  await f.reply("Pending org draft");
+  const staged = await f.doc();
+  assert.ok(await f.pending());
+  await clearOrgSlackReviews(f.orgId);
+  await draft.removed();
+  await staged.removed();
+  assert.equal(await f.pending(), undefined);
+  assert.deepEqual(await f.files(), []);
+});
+
+test("a turn marked external at turn.started stays marked for file staging until settled", async t => {
+  const f = await fixture(t);
+  assert.equal(await isExternalSlackTurn(f.orgId, "other-session", "other-turn"), false);
+  const rows = await db.query.chatStateCache.findMany({ where: { keyPrefix: `openwaka:slack-review-turn:${f.orgId}` } });
+  assert.equal(rows.length, 1);
+  const [sessionId, turnId] = JSON.parse(rows[0].cacheKey) as [string, string];
+  assert.equal(await isExternalSlackTurn(f.orgId, sessionId, turnId), true);
+  await f.settle();
+  assert.equal(await isExternalSlackTurn(f.orgId, sessionId, turnId), false);
+});
+
+test("Slack guests whose verified email matches a team member can approve and reject their own review", async t => {
+  const f = await fixture(t);
+  f.room.senderGuest = true;
+  await f.reply("Guest member draft");
+  await f.settle();
+  await (await f.click(post)).finished;
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.writes()[0].fields.markdown_text, "Guest member draft");
+  assert.equal(await f.pending(), undefined);
+});
+
+for (const [locale, warning] of [
+  ["en", /public.*Anyone with the link.*<#CROOM>/],
+  ["zh", /公开.*任何有链接的人.*<#CROOM>/],
+  ["pt-BR", /públicos.*Qualquer pessoa com o link.*<#CROOM>/],
+] as const) {
+  test(`Slack Doc previews warn about public access and reject removes the Doc and DM (${locale})`, async t => {
+    const f = await fixture(t, locale);
+    const draft = await f.doc();
+    await f.reply("Review my report");
+    await f.settle();
+    f.privateOnly();
+    const [dm] = f.all("chat.postMessage");
+    assert.equal(dm.channel, "USENDER");
+    assert.match(dm.text, warning);
+    assert.match(dm.blocks, warning);
+    assert.ok(dm.blocks.includes(`[Report](${draft.url})`));
+    assert.equal(JSON.parse((await f.pending())!.value).docs[0].id, draft.docId);
+    await (await f.click(reject)).finished;
+    await (await f.click(post)).finished;
+    f.privateOnly();
+    await draft.removed();
+    assert.equal(f.all("chat.delete").length, 1);
+    assert.equal(await f.pending(), undefined);
+  });
+}
+
+test("Slack publishes every Doc before one thread post, adding only missing links and preserving the Docs", async t => {
+  const f = await fixture(t);
+  f.room.external = false; // An external turn stays private even after a successful room lookup.
+  const [one, two] = await Promise.all([f.doc("First"), f.doc("Second"), f.stage()]);
+  await f.reply(`Read [First](${one.url})`);
+  await f.settle();
+  f.privateOnly();
+  const expected = `Read [First](${one.url})\n\n[Second](${two.url})`;
+  assert.equal(f.blocks().find(b => b.type === "markdown")?.text, expected);
+  const clicks = await Promise.all([f.click(post), f.click(post)]);
+  await Promise.all(clicks.map(c => c.finished));
+  assert.deepEqual(f.publicAtPost, [one.docId, two.docId]);
+  assert.equal(f.writes().length, 2);
+  assert.equal(f.writes()[0].fields.markdown_text, expected);
+  assert.ok(f.writes().every(w => w.fields.thread_ts === "123.456"));
+  assert.equal(f.all("chat.delete").length, 2);
+  assert.equal(f.all("files.delete").length, 1);
+  assert.deepEqual(await f.files(), []);
+  for (const { docId } of [one, two]) assert.equal((await readDoc({ docId })).doc.visibility, "public");
+});
+
+test("Slack keeps DM preview links on the app and switches inline and appended links only on approval", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_DOCS_PUBLIC_ORIGIN = "https://share.example.test/";
+  const first = await f.doc("First");
+  const second = await f.doc("Second");
+  assert.equal(first.url, `https://example.test/p/${first.docId}`);
+  await f.reply(`[First](${first.url}) and ${first.url}`);
+  await f.settle();
+  f.privateOnly();
+  const preview = `[First](${first.url}) and [${first.url}](${first.url})\n\n[Second](${second.url})`;
+  assert.equal(f.blocks().find(b => b.type === "markdown")?.text, preview);
+  await (await f.click(post)).finished;
+  assert.equal(f.writes()[0].fields.markdown_text, preview.replaceAll("https://example.test/", "https://share.example.test/"));
+});
+
+test("a Doc-only turn in an unverified Slack room is reviewed and posts the link on approval", async t => {
+  const f = await fixture(t, "en", false);
+  f.room.unavailable = true;
+  const draft = await f.doc();
+  await f.settle();
+  f.privateOnly();
+  const link = `[Report](${draft.url})`;
+  assert.equal(f.blocks().find(b => b.type === "markdown")?.text, link);
+  await (await f.click(post)).finished;
+  assert.deepEqual(f.publicAtPost, [draft.docId]);
+  assert.equal(f.writes()[0].fields.markdown_text, link);
+  assert.equal(f.all("chat.delete").length, 1);
+});
+
+test("Slack reviews the entire reply when only the Doc tool saw the room as unverified", async t => {
+  const f = await fixture(t, "en", false);
+  f.room.unavailable = true;
+  const draft = await f.doc();
+  f.room.unavailable = false;
+  await f.reply(draft.url);
+  await f.settle();
+  f.privateOnly();
+  assert.equal(f.blocks().find(b => b.type === "markdown")?.text, `[${draft.url}](${draft.url})`);
+  await (await f.click(reject)).finished;
+  await draft.removed();
+});
+
+test("a failed second visibility change rolls back the first Doc and keeps the same review for retry", async t => {
+  const f = await fixture(t);
+  const first = await f.doc("First");
+  const second = await f.doc("Second");
+  await f.settle();
+  const before = await f.pending();
+  // A Doc whose author no longer matches the member cannot be published.
+  await db.update(tables.doc).set({ createdByUserId: null }).where(eq(tables.doc.id, second.docId));
+  await (await f.click(post)).finished;
+  f.privateOnly();
+  assert.equal((await readDoc({ userId: f.userId, docId: first.docId })).doc.visibility, "team");
+  await assert.rejects(readDoc({ docId: first.docId }), /not_found/);
+  assert.deepEqual((await f.pending())?.expiresAt, before?.expiresAt);
+  assert.match(f.all("chat.postMessage").at(-1)!.text, /retry/);
+  assert.equal(f.all("chat.delete").length, 0);
+  await db.update(tables.doc).set({ createdByUserId: f.userId }).where(eq(tables.doc.id, second.docId));
+  await (await f.click(post)).finished;
+  assert.deepEqual(f.publicAtPost, [first.docId, second.docId]);
+  assert.equal(await f.pending(), undefined);
+});
+
+test("deleting an account discards only its pending and staged Slack work in a kept team", async t => {
+  const f = await fixture(t);
+  const peer = await makeTestUser();
+  t.after(() => dropTestUsers([peer]));
+  await makeTestMember(f.orgId, peer);
+  const draft = await f.doc();
+  await f.stage();
+  await f.reply("Pending");
+  const staged = await f.doc();
+  await f.stage("staged.pdf");
+  await stageSlackFile(f.orgId, "peer", "turn", { filename: "peer.pdf", data: Buffer.from("peer") }, f.tool.abortSignal, peer);
+  setDeletionDepsForTests({ emailSender: null });
+  t.after(() => setDeletionDepsForTests(null));
+  const result = await deleteAccountForUser({
+    session: { userId: f.userId, sessionCreatedAt: new Date() }, acknowledgeOrgsToDelete: [], confirmText: "DELETE",
+  });
+  assert.ok(result.ok);
+  await draft.removed();
+  await staged.removed();
+  assert.equal(await f.pending(), undefined);
+  assert.equal((await f.files()).length, 1);
+  assert.equal(f.all("files.delete").length, 1);
+  assert.equal(f.all("chat.delete").length, 2);
+  assert.ok(await db.query.member.findFirst({ where: { organizationId: f.orgId, userId: peer } }));
+  f.privateOnly();
+});
+
+test("expired Slack review still removes staged team Docs after the requester is removed from the team", async t => {
+  const f = await fixture(t);
+  const draft = await f.doc();
+  await f.reply("Expired member draft");
+  const reviewKey = f.buttons()[0].value;
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, reviewKey));
+  await (await f.click(post)).finished;
+  await draft.removed();
+  assert.equal(await f.pending(), undefined);
+  f.privateOnly();
+});
+
+test("readSlackRoom logs a sanitized error code when conversation metadata is unavailable", async t => {
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (msg: unknown) => warnings.push(String(msg)));
+  let mode: "scope" | "dirty" | "throw" = "scope";
+  t.mock.method(globalThis, "fetch", async () => {
+    if (mode === "throw") throw new Error("network down");
+    return Response.json({ ok: false, error: mode === "scope" ? "missing_scope" : "bad secret=xoxb" });
+  });
+  assert.deepEqual(await readSlackRoom("xoxb-test", "D123"), { audience: "unknown" });
+  mode = "dirty";
+  assert.deepEqual(await readSlackRoom("xoxb-test", "D123"), { audience: "unknown" });
+  mode = "throw";
+  assert.deepEqual(await readSlackRoom("xoxb-test", "D123"), { audience: "unknown" });
+  assert.deepEqual(warnings, [
+    "Slack conversation metadata unavailable (missing_scope)",
+    "Slack conversation metadata unavailable (invalid_response)",
+    "Slack conversation metadata unavailable (request_failed)",
+  ]);
+});
+
+test("unverified self-DM replies deliver directly to the DM thread without an external review card", async t => {
+  const f = await fixture(t, "en", false, "DPREVIEW", true);
+  await f.stage("notes.pdf");
+  const draft = await f.doc();
+  await f.reply("Direct DM answer");
+  await f.settle();
+  assert.deepEqual(f.buttons(), []);
+  assert.equal(f.all("chat.postMessage").length, 1);
+  assert.equal(f.all("chat.postMessage")[0].channel, "USENDER");
+  assert.equal(f.all("chat.postMessage")[0].thread_ts, "123.456");
+  assert.equal(f.all("chat.postMessage")[0].markdown_text, `Direct DM answer\n\n[Report](${draft.url})`);
+  assert.equal(f.all("files.completeUploadExternal").length, 1);
+  assert.equal(f.all("files.completeUploadExternal")[0].channel_id, "DPREVIEW");
+  assert.equal(f.all("files.completeUploadExternal")[0].thread_ts, "123.456");
+  assert.deepEqual(await f.files(), []);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: `openwaka:slack-review:${f.orgId}` } }), undefined);
+  assert.equal((await readDoc({ userId: f.userId, docId: draft.docId })).doc.visibility, "team");
+  await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
+});
+
+test("unverified self-DM file-only turns upload to the DM thread and clean up the probe message", async t => {
+  const f = await fixture(t, "en", false, "DPREVIEW", true);
+  await f.stage("summary.pdf");
+  await f.settle();
+  assert.deepEqual(f.buttons(), []);
+  assert.equal(f.all("chat.delete").length, 1);
+  assert.equal(f.all("files.completeUploadExternal").length, 1);
+  assert.equal(f.all("files.completeUploadExternal")[0].channel_id, "DPREVIEW");
+  assert.equal(f.all("files.completeUploadExternal")[0].thread_ts, "123.456");
+  assert.deepEqual(await f.files(), []);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: `openwaka:slack-review:${f.orgId}` } }), undefined);
+});
+
+test("an unverified D-channel that is not the requester's own DM still requires preview approval", async t => {
+  const f = await fixture(t, "en", false, "DOTHER", true);
+  await f.stage("report.pdf");
+  const draft = await f.doc();
+  await f.reply("Other DM draft");
+  await f.settle();
+  f.privateOnly();
+  assert.deepEqual(f.buttons().map(b => b.action_id), [post, reject]);
+  assert.ok(await f.pending());
+  await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
+  await (await f.click(post)).finished;
+  assert.deepEqual(f.publicAtPost, [draft.docId]);
+  assert.equal(f.writes().length, 2);
+  assert.equal(f.all("chat.delete").length, 2);
+  assert.equal(f.all("files.delete").length, 1);
+});
+
+test("verified internal Slack replies wrap bare URLs next to Chinese punctuation as Markdown links", async t => {
+  const url = "https://openwaka.ai/p/c9c087f6-f578-4bed-9a59-3de7e051a5ba";
+  const raw = `报告做好了：${url}，Excel 明细也发给你了。`;
+  const expected = `报告做好了：[${url}](${url})，Excel 明细也发给你了。`;
+
+  const f = await fixture(t, "zh", false);
+  await f.reply(raw);
+  await f.settle();
+  assert.deepEqual(f.posts, [expected]);
+});
+
+test("reviewed external Slack replies wrap bare URLs next to Chinese punctuation in preview and final post", async t => {
+  const url = "https://openwaka.ai/p/c9c087f6-f578-4bed-9a59-3de7e051a5ba";
+  const raw = `报告做好了：${url}，Excel 明细也发给你了。`;
+  const expected = `报告做好了：[${url}](${url})，Excel 明细也发给你了。`;
+
+  const f = await fixture(t, "zh", true);
+  await f.reply(raw);
+  await f.settle();
+  assert.equal(f.blocks().find(b => b.type === "markdown")?.text, expected);
+  await (await f.click(post)).finished;
+  assert.equal(f.writes()[0]?.fields.markdown_text, expected);
+});

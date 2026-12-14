@@ -1,0 +1,34 @@
+# Contributing
+
+Issues and pull requests are welcome. Contributors follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md), not in an issue.
+
+By contributing, you accept the contribution terms in [LICENSE](LICENSE): the producer may change the license, and may use your contributions commercially, including in its hosted service.
+
+## Set up
+
+Follow [Run locally](README.md#run-locally). Tests use the same local Postgres; they create and drop their own `waka_test_*` databases ([Testing](docs/testing.md)).
+
+## Before you open a pull request
+
+- Run `pnpm lint`, `pnpm typecheck` and `pnpm test`. CI runs the same checks on every pull request.
+- Every behavior change lands with a deterministic test: a unit or integration test, or an end-to-end spec with the fake model (`pnpm e2e <spec>`). See [verification levels](docs/testing.md#verification-levels).
+- When documented behavior changes, update the matching page under `docs/` in the same pull request.
+- Add every user-facing string in English, Simplified Chinese and Brazilian Portuguese ([`apps/web/messages/`](apps/web/messages)).
+- Keep changes small. Reuse existing code rather than adding layers.
+
+## Commits and pull requests
+
+- Write commit messages, pull request titles and descriptions, code comments and docs in English.
+- One topic per branch and pull request.
+- Fill in the pull request template: for each affected area, what triggers the change and the behavior before and after, with links to the docs page and the tests. For a refactor, say behavior is unchanged. List each check you ran, with its result, under **Validation**.
+- Maintainers review and merge.
+
+## Database schema changes
+
+A schema change is any edit to [`schema.ts`](packages/db/src/schema.ts) or a new migration. These are hard to reverse, so disclose them before writing them:
+
+1. Open an issue naming each table, column, index or constraint you want to add, change or drop. For each new table or column, say what reads and writes it, why an existing one cannot hold the data, and when its data is cleaned up.
+2. Wait for a maintainer to agree before adding a table or column. Dropping unused ones needs no prior approval.
+3. In the pull request, prefix the title with `[Schema change]`, start the description with a bold summary of the tables changed, and add a GitHub `IMPORTANT` alert listing every table and the migration name.
+
+The full rules are in [AGENTS.md](AGENTS.md#database-design), which also holds the repository's other conventions.

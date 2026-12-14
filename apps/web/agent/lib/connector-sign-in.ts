@@ -1,0 +1,145 @@
+import { db } from "@waka/db";
+import { createHash } from "node:crypto";
+import {
+  ConnectionAuthorizationFailedError,
+  ConnectionAuthorizationRequiredError,
+  defineInteractiveAuthorization,
+} from "eve/connections";
+
+import { connectLinkUrl, CONNECT_LINK_TTL_MS, type ConnectScope } from "../../lib/connect-link";
+import { isLocale, type Locale } from "../../lib/locale";
+
+/**
+ * Connecting a connector account from chat. eve's interactive sign-in carries the turn: the chat shows the requester a
+ * private link, the turn waits, and the /connect/callback page resumes it with the account the browser connected.
+ * Nothing here holds a credential: the "token" handed back to the tool is the connection row's ID, read again from the
+ * database before it is used.
+ */
+
+export type ConnectTarget = {
+  orgId: string;
+  userId: string;
+  memberId: string;
+  service: string;
+  serviceName: string;
+  scope: ConnectScope;
+  /** Reconnect this account instead of adding one. */
+  connectionId?: string;
+  locale: Locale;
+  /** The tool call that asked for the sign-in. */
+  callId: string;
+};
+
+/**
+ * One sign-in per tool call, service, scope and intent: a reconnect and a new account never share a pending sign-in, and
+ * a finished sign-in is found again only by the call that started it (eve keeps the call's ID when it resumes it).
+ */
+export function connectAuthKey(target: Pick<ConnectTarget, "service" | "scope" | "connectionId" | "callId">): string {
+  // Model call IDs may hold characters eve refuses in a key; a digest of the ID is just as unique.
+  const call = createHash("sha256").update(target.callId).digest("hex").slice(0, 16);
+  return `connector:${target.service}:${target.scope}:${target.connectionId ?? "new"}:${call}`;
+}
+
+const SIGN_IN_TEXT: Record<Locale, Record<ConnectScope, (service: string) => string>> = {
+  zh: {
+    personal: (service) => `打开链接，连接你自己的 ${service} 账号。链接 1 小时内有效，只供你本人使用，请不要转发。连接后我会接着把刚才的事做完。`,
+    team: (service) => `打开链接，为团队连接 ${service}。需要用团队管理员身份登录网页，链接 1 小时内有效。`,
+  },
+  en: {
+    personal: (service) => `Open the link to connect your own ${service} account. It works for 1 hour and only for you, so don't forward it. Once you connect, I'll pick up where we left off.`,
+    team: (service) => `Open the link to connect ${service} for the team. You need to sign in to the web app as a team admin. The link works for 1 hour.`,
+  },
+  "pt-BR": {
+    personal: (service) => `Abra o link para conectar sua própria conta ${service}. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de conectar, eu continuo de onde paramos.`,
+    team: (service) => `Abra o link para conectar ${service} para a equipe. É preciso entrar no app web como administrador da equipe. O link vale por 1 hora.`,
+  },
+};
+
+export function signInInstructions(target: Pick<ConnectTarget, "locale" | "scope" | "serviceName">): string {
+  return SIGN_IN_TEXT[target.locale][target.scope](target.serviceName);
+}
+
+/** The language a sign-in's instructions were written in (they follow the chat), or null for any other text. */
+export function instructionsLocale(instructions: string | undefined, service: string, scope: ConnectScope): Locale | null {
+  if (!instructions) return null;
+  const locales = Object.keys(SIGN_IN_TEXT) as Locale[];
+  return locales.find((locale) => SIGN_IN_TEXT[locale][scope](service) === instructions) ?? null;
+}
+
+export async function memberLocale(userId: string): Promise<Locale> {
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } }).then((row) => row ?? null);
+  return isLocale(user?.locale) ? user.locale : "en";
+}
+
+/**
+ * The sign-in for one connect request. It never has a token of its own: getToken always asks for a sign-in, and the tool
+ * calls ctx.getToken only after the database showed no usable account.
+ */
+export function connectorSignIn(target: ConnectTarget, env: Record<string, string | undefined> = process.env) {
+  const name = connectAuthKey(target);
+  return defineInteractiveAuthorization({
+    displayName: target.serviceName,
+    async getToken() {
+      throw new ConnectionAuthorizationRequiredError(name);
+    },
+    async startAuthorization({ principal, callbackUrl }) {
+      if (principal.type !== "user" || principal.id !== target.userId) {
+        throw new ConnectionAuthorizationFailedError(name, { reason: "identity_changed", retryable: false });
+      }
+      const url = connectLinkUrl({
+        orgId: target.orgId,
+        userId: target.userId,
+        memberId: target.memberId,
+        service: target.service,
+        scope: target.scope,
+        ...(target.connectionId ? { connectionId: target.connectionId } : {}),
+        callbackUrl,
+        expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
+      }, env);
+      if (!url) throw new ConnectionAuthorizationFailedError(name, { reason: "link_unavailable", retryable: false });
+      return { challenge: { url, displayName: target.serviceName, instructions: signInInstructions(target) } };
+    },
+    completeAuthorization: ({ callback }) => completeSignIn(name, callback.params),
+  });
+}
+
+async function completeSignIn(name: string, params: Record<string, string | undefined>) {
+  const { outcome, connection, error } = params;
+  if (outcome !== "connected" || !connection) {
+    throw new ConnectionAuthorizationFailedError(name, {
+      reason: error && /^[a-z_]{1,60}$/.test(error) ? error : "connect_failed",
+      retryable: false,
+    });
+  }
+  // Cached by eve for this step only; the tool reads the row again before using it.
+  return { token: connection, expiresAt: Date.now() + 60_000 };
+}
+
+class NoFinishedSignIn extends Error {}
+
+/**
+ * The connection ID a sign-in for this target finished with in this tool call, or null. When /connect/callback resumes
+ * the turn, eve runs the tool again; by then the account is already in the database, so the tool would pick it without
+ * asking eve. This hands eve the finished sign-in without ever starting a new one.
+ */
+export async function finishedSignIn(
+  getToken: (provider: ReturnType<typeof defineInteractiveAuthorization>, options: { authKey: string }) => Promise<{ token: string }>,
+  target: Pick<ConnectTarget, "service" | "scope" | "connectionId" | "callId">,
+): Promise<string | null> {
+  const name = connectAuthKey(target);
+  const probe = defineInteractiveAuthorization({
+    async getToken() {
+      throw new NoFinishedSignIn();
+    },
+    async startAuthorization() {
+      throw new NoFinishedSignIn();
+    },
+    completeAuthorization: ({ callback }) => completeSignIn(name, callback.params),
+  });
+  try {
+    return (await getToken(probe, { authKey: name })).token;
+  } catch (error) {
+    if (error instanceof NoFinishedSignIn) return null;
+    throw error;
+  }
+}

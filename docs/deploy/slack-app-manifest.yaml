@@ -1,0 +1,62 @@
+# Replace <your-deployment> in all three URLs. Bot scopes come from apps/web/lib/slack-app-manifest.ts.
+display_information:
+  name: Waka
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+    agent_tasks_enabled: false
+  bot_user:
+    display_name: Waka
+    always_online: true
+  agent_view:
+    agent_description: Your team's AI coworker in Slack. Ask questions, look things up, draft documents, and run scheduled tasks.
+    suggested_prompts:
+      - title: Summarize this conversation
+        message: Summarize the key points and action items from this conversation.
+      - title: Draft a document
+        message: Help me draft a structured document or summary based on our discussion.
+      - title: Research a topic
+        message: Look up the latest information and give me a concise brief.
+      - title: Schedule a recurring task
+        message: Help me set up a recurring summary or reminder in this channel.
+oauth_config:
+  redirect_urls:
+    - https://<your-deployment>/api/slack/oauth/callback
+  scopes:
+    bot:
+      - app_mentions:read
+      - assistant:write
+      - channels:history
+      - channels:read
+      - chat:write
+      - files:read
+      - files:write
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - mpim:history
+      - mpim:read
+      - users:read
+      - users:read.email
+settings:
+  event_subscriptions:
+    request_url: https://<your-deployment>/eve/v1/slack
+    bot_events:
+      - app_mention
+      - message.channels
+      - message.groups
+      - message.im
+      - message.mpim
+      - member_joined_channel
+      - agent_session_stopped
+      - app_uninstalled
+      - tokens_revoked
+  interactivity:
+    is_enabled: true
+    request_url: https://<your-deployment>/eve/v1/slack
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

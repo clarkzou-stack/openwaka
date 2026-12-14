@@ -1,0 +1,257 @@
+import { hasDatabaseError, requireRow } from "./client";
+import * as tables from "./schema";
+
+import { eq } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+
+import { db } from "./client.ts";
+import {
+  ATTEMPT_TTL_MS,
+  connectionAccountStatus,
+  listActiveManagedConnections,
+  listConnectionAccounts,
+  markConnectionExpired,
+  normalizeAccountLabel,
+  orgConnectionExternalName,
+} from "./connector.ts";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
+
+const orgIds: string[] = [];
+const owner = `user_${randomUUID()}`;
+
+before(async () => {
+  await makeTestUser(owner);
+});
+
+after(async () => {
+  // Deleting a team cascades to its connections.
+  await dropTestOrgs(orgIds);
+  await dropTestUsers([owner]);
+  await db.$client.end();
+});
+
+async function org(): Promise<string> {
+  const id = await makeTestOrg(`org_${randomUUID().slice(0, 8)}`);
+  orgIds.push(id);
+  return id;
+}
+
+function account(organizationId: string, provider: string, label: string | null, extra: Record<string, unknown> = {}) {
+  return db.insert(tables.connection).values({
+      organizationId, remoteUserId: typeof extra.ownerMemberId === "string" ? extra.ownerMemberId : organizationId,
+      provider,
+      accountLabel: label,
+      status: "active",
+      connectedByUserId: owner,
+      connectedAccountId: `ca_${randomUUID().slice(0, 8)}`,
+      providerConfigId: `pc_${provider}`,
+      remoteProjectId: "proj_waka",
+      ...extra,
+    }).returning().then(([row]) => requireRow(row));
+}
+
+describe("connection accounts", () => {
+  it("shares service label uniqueness across scopes, isolates subjects, and retires accounts on member deletion", async () => {
+    const organizationId = await org();
+    const otherOrg = await org();
+    const member = await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId: owner, role: "member" }).returning().then(([row]) => requireRow(row));
+    const otherMember = await db
+      .insert(tables.member)
+      .values({ id: randomUUID(), organizationId: otherOrg, userId: owner, role: "member" })
+      .returning()
+      .then(([row]) => requireRow(row));
+    const team = await account(organizationId, "github", "Main");
+    await assert.rejects(() => account(organizationId, "github", "Main", { ownerMemberId: member.id }));
+    const personal = await account(organizationId, "github", "Main 2", { ownerMemberId: member.id });
+    await assert.rejects(() => account(organizationId, "github", "Main 2", { ownerMemberId: member.id }));
+    await assert.rejects(() => account(organizationId, "github", "Other", { ownerMemberId: otherMember.id }));
+    assert.deepEqual((await listConnectionAccounts(organizationId)).map((row) => row.id), [team.id]);
+    const own = await listConnectionAccounts(organizationId, undefined, owner);
+    assert.equal(own.find((row) => row.id === personal.id)?.subjectId, member.id);
+    assert.equal(own.find((row) => row.id === team.id)?.subjectId, organizationId);
+    await db.delete(tables.member).where(eq(tables.member.id, member.id)).returning().then(([row]) => requireRow(row));
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.id, personal.id)), 0);
+    const queued = await db.query.connectorRevocation.findFirst({ where: { connectedAccountId: personal.connectedAccountId! } }).then(requireRow);
+    assert.equal(queued.userId, member.id);
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId: owner, role: "member" });
+    assert.deepEqual((await listConnectionAccounts(organizationId, undefined, owner)).map((row) => row.id), [team.id]);
+  });
+  it("changes local access while keeping a fixed subject even after the original member leaves", async () => {
+    const organizationId = await org();
+    const otherOrg = await org();
+    const member = await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId: owner, role: "admin" }).returning().then(([row]) => requireRow(row));
+    const outsider = await db
+      .insert(tables.member)
+      .values({ id: randomUUID(), organizationId: otherOrg, userId: owner, role: "admin" })
+      .returning()
+      .then(([row]) => requireRow(row));
+    const row = await account(organizationId, "github", "Scoped", { ownerMemberId: member.id });
+    await assert.rejects(() => db
+      .update(tables.connection)
+      .set({ remoteUserId: organizationId })
+      .where(eq(tables.connection.id, row.id))
+      .returning()
+      .then(([row]) => requireRow(row)));
+    await assert.rejects(() => db.update(tables.connection).set({ ownerMemberId: outsider.id }).where(eq(tables.connection.id, row.id)).returning().then(([row]) => requireRow(row)));
+    await assert.rejects(() => db
+      .update(tables.connection)
+      .set({ ownerMemberId: null, organizationId: otherOrg })
+      .where(eq(tables.connection.id, row.id))
+      .returning()
+      .then(([row]) => requireRow(row)));
+    await db.update(tables.connection).set({ ownerMemberId: null }).where(eq(tables.connection.id, row.id)).returning().then(([row]) => requireRow(row));
+    assert.equal(await db.$count(tables.connectorRevocation, eq(tables.connectorRevocation.connectedAccountId, row.connectedAccountId!)), 0);
+    await db.delete(tables.member).where(eq(tables.member.id, member.id)).returning().then(([row]) => requireRow(row));
+    const shared = await listConnectionAccounts(organizationId);
+    assert.equal(shared[0]?.subjectId, member.id);
+    assert.equal(shared[0]?.status, "active");
+    await db.delete(tables.connection).where(eq(tables.connection.id, row.id)).returning().then(([row]) => requireRow(row));
+    const queued = await db.query.connectorRevocation.findFirst({ where: { connectedAccountId: row.connectedAccountId! } }).then(requireRow);
+    assert.equal(queued.userId, member.id);
+  });
+  it("names the connection waka_{orgId}_{provider} without storing it", () => {
+    assert.equal(orgConnectionExternalName("org_1", "github"), "waka_org_1_github");
+  });
+
+  it("normalizes account labels", () => {
+    assert.equal(normalizeAccountLabel("  US   store "), "US store");
+    assert.equal(normalizeAccountLabel(""), null);
+    assert.equal(normalizeAccountLabel("   "), null);
+    assert.equal(normalizeAccountLabel("a\u0007b"), null);
+    assert.equal(normalizeAccountLabel("店".repeat(40)), "店".repeat(40));
+    assert.equal(normalizeAccountLabel("店".repeat(41)), null);
+    assert.equal(normalizeAccountLabel(42), null);
+  });
+
+  it("allows several accounts per service, unique by label within a team only", async () => {
+    const left = await org();
+    const right = await org();
+    await account(left, "shopee", "US store");
+    await account(left, "shopee", "EU store");
+    await account(left, "github", "US store");
+    // Another team can reuse the same account name.
+    await account(right, "shopee", "US store");
+    // A team can have multiple unnamed authorization attempts for new accounts.
+    await db.insert(tables.connection).values({ organizationId: left, remoteUserId: left, provider: "shopee", status: "pending" });
+    await db.insert(tables.connection).values({ organizationId: left, remoteUserId: left, provider: "shopee", status: "pending" });
+    await assert.rejects(
+      () => account(left, "shopee", "US store"),
+      (error: unknown) => hasDatabaseError(error, "23505"),
+    );
+    const labels = (await listConnectionAccounts(left, "shopee")).map((row) => row.label);
+    assert.deepEqual(labels.sort(), ["EU store", "US store"]);
+  });
+
+  it("orders accounts by provider, creation time, then id when timestamps tie", async () => {
+    const organizationId = await org();
+    const createdAt = new Date("2026-11-06T00:00:00.000Z");
+    const earlier = new Date(createdAt.getTime() - 1);
+    await account(organizationId, "shopee", "EU store", { id: `${organizationId}-2`, createdAt });
+    await account(organizationId, "shopee", "US store", { id: `${organizationId}-1`, createdAt });
+    await account(organizationId, "shopee", "First store", { id: `${organizationId}-3`, createdAt: earlier });
+    await account(organizationId, "github", "Code", { createdAt });
+    assert.deepEqual(
+      (await listConnectionAccounts(organizationId)).map((row) => row.label),
+      ["Code", "First store", "US store", "EU store"],
+    );
+  });
+});
+
+describe("listActiveManagedConnections", () => {
+  it("returns labeled active SaaS rows and skips attempts, expired and incomplete rows", async () => {
+    const organizationId = await org();
+    const us = await account(organizationId, "shopee", "US store");
+    const eu = await account(organizationId, "shopee", "EU store");
+    await account(organizationId, "shopee", "Old store", { status: "expired" });
+    await account(organizationId, "github", "octocat", { providerConfigId: null });
+    await db
+      .insert(tables.connection)
+      .values({
+        organizationId,
+        remoteUserId: organizationId,
+        provider: "slack",
+        status: "pending",
+        connectedAccountId: "ca_slack",
+        providerConfigId: "pc",
+        remoteProjectId: "p",
+      });
+    const found = await listActiveManagedConnections(organizationId);
+    assert.deepEqual(
+      found.map((row) => [row.id, row.label, row.connectedAccountId]).sort(),
+      [
+        [us.id, "US store", us.connectedAccountId],
+        [eu.id, "EU store", eu.connectedAccountId],
+      ].sort(),
+    );
+    const all = await listConnectionAccounts(organizationId);
+    assert.deepEqual(
+      all.map((row) => `${row.provider}:${row.label}:${row.status}`).sort(),
+      ["github:octocat:expired", "shopee:EU store:active", "shopee:Old store:expired", "shopee:US store:active"],
+    );
+  });
+});
+
+describe("connectionAccountStatus", () => {
+  const now = new Date("2026-11-09T12:00:00.000Z");
+  const row = (extra: Partial<Parameters<typeof connectionAccountStatus>[0]> = {}) => ({
+    status: "active",
+    accountLabel: "US store",
+    connectedAccountId: "ca_us",
+    providerConfigId: "pc_shopee",
+    remoteProjectId: "proj_waka",
+    updatedAt: now,
+    ...extra,
+  });
+  // What claimAttempt leaves while a reconnect runs: pending, label kept, SaaS fields cleared.
+  const reconnect = { status: "pending", connectedAccountId: null, providerConfigId: null, remoteProjectId: null };
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+
+  it("is active only with all three SaaS fields", () => {
+    assert.equal(connectionAccountStatus(row(), now), "active");
+    for (const missing of ["connectedAccountId", "providerConfigId", "remoteProjectId"] as const) {
+      assert.equal(connectionAccountStatus(row({ [missing]: null }), now), "expired", missing);
+    }
+  });
+
+  it("keeps expired rows expired", () => {
+    assert.equal(connectionAccountStatus(row({ status: "expired" }), now), "expired");
+  });
+
+  it("reports a fresh reconnect as reconnecting, up to the attempt TTL", () => {
+    assert.equal(connectionAccountStatus(row(reconnect), now), "reconnecting");
+    assert.equal(connectionAccountStatus(row({ ...reconnect, updatedAt: ago(ATTEMPT_TTL_MS) }), now), "reconnecting");
+  });
+
+  it("reports a reconnect older than the attempt TTL as expired", () => {
+    assert.equal(connectionAccountStatus(row({ ...reconnect, updatedAt: ago(ATTEMPT_TTL_MS + 1) }), now), "expired");
+  });
+
+  it("never reports a new-account attempt (no label) as reconnecting", () => {
+    assert.equal(connectionAccountStatus(row({ ...reconnect, accountLabel: null }), now), "expired");
+  });
+
+  it("is what listConnectionAccounts returns, so the agent sees a stale reconnect as expired without a web read", async () => {
+    const organizationId = await org();
+    await account(organizationId, "github", "Live", reconnect);
+    await account(organizationId, "github", "Abandoned", { ...reconnect, updatedAt: new Date(Date.now() - ATTEMPT_TTL_MS - 60_000) });
+    assert.deepEqual(
+      (await listConnectionAccounts(organizationId)).map((item) => [item.label, item.status]).sort(),
+      [["Abandoned", "expired"], ["Live", "reconnecting"]],
+    );
+    assert.deepEqual(await listActiveManagedConnections(organizationId), []);
+  });
+});
+
+describe("markConnectionExpired", () => {
+  it("only expires the active row that still holds the same remote account", async () => {
+    const organizationId = await org();
+    const row = await account(organizationId, "shopee", "US store");
+    assert.equal(await markConnectionExpired({ id: row.id, connectedAccountId: "ca_other" }), false);
+    assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow)).status, "active");
+    assert.equal(await markConnectionExpired({ id: row.id, connectedAccountId: row.connectedAccountId! }), true);
+    assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow)).status, "expired");
+    assert.equal(await markConnectionExpired({ id: row.id, connectedAccountId: row.connectedAccountId! }), false);
+  });
+});

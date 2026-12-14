@@ -1,0 +1,158 @@
+# See docs/testing.md for required checks and the docs-only path filter.
+# No secrets or root .env: tests get a throwaway database on the service Postgres.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          # The PR merge commit and both parents are enough to compare the merged tree to its base.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          docs_only=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+              git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/paths"
+            else
+              git diff --no-renames --name-only -z "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/paths"
+            fi
+            if [[ -s "$RUNNER_TEMP/paths" ]]; then
+              docs_only=true
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  docs/*|LICENSE) ;;
+                  */*) docs_only=false; break ;;
+                  *.md) ;;
+                  *) docs_only=false; break ;;
+                esac
+              done < "$RUNNER_TEMP/paths"
+            fi
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  static:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        if: needs.changes.outputs.docs_only != 'true'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: ${{ needs.changes.outputs.docs_only != 'true' && 'pnpm' || '' }}
+      - run: node --test scripts/check-migrations.test.mjs scripts/next-release-tag.test.mjs
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm audit --prod --audit-level high --registry=https://registry.npmjs.org
+          pnpm lint
+          pnpm typecheck
+          pnpm knip
+          pnpm --filter @waka/web evals:list
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: waka
+          POSTGRES_PASSWORD: waka
+          POSTGRES_DB: waka
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U waka -d waka"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # scripts/test-db.mjs takes the user, password and port from here and creates waka_test_<run>.
+      DATABASE_URL: postgresql://waka:waka@localhost:5432/waka
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/run-tests-shard.mjs ${{ matrix.shard }}/4
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Gitleaks CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz
+          echo '79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  gitleaks_8.30.0_linux_x64.tar.gz' | sha256sum -c -
+          tar -xzf gitleaks_8.30.0_linux_x64.tar.gz gitleaks
+      - name: Scan the checkout
+        run: '"$RUNNER_TEMP/gitleaks" dir --redact .'
+      - name: Scan PR commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --log-opts="$BASE_SHA..$GITHUB_SHA" .'
+      - name: Scan full history on main
+        if: github.event_name == 'push'
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --log-opts="--all --full-history -m" .'
+
+  ci-pass:
+    needs: [changes, static, test, gitleaks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          STATIC: ${{ needs.static.result }}
+          TEST: ${{ needs.test.result }}
+          GITLEAKS: ${{ needs.gitleaks.result }}
+        run: |
+          echo "changes=$CHANGES docs_only=$DOCS_ONLY static=$STATIC test=$TEST gitleaks=$GITLEAKS"
+          if [[ "$CHANGES" != success || "$STATIC" != success || "$GITLEAKS" != success ]]; then
+            exit 1
+          fi
+          if [[ "$DOCS_ONLY" == true ]]; then
+            [[ "$TEST" == skipped ]]
+          else
+            [[ "$TEST" == success ]]
+          fi

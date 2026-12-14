@@ -1,0 +1,73 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/.playwright-mcp/
+
+# next.js
+.next/
+/out/
+
+# production
+/build
+apps/web/public/docs-runtime/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# pnpm dev:all local workspace storage
+/.data/
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# python caches
+__pycache__/
+*.pyc
+
+# local UI walkthrough output
+.walkthrough/
+
+# pnpm e2e: next dev output and run records
+.next-e2e/
+.next-e2e-*/
+.e2e/
+
+
+# eve build and dev state (apps/web/agent)
+.eve/
+.output/
+
+/apps/web/lib/generated/managed-skills.json
+/apps/web/lib/generated/product-manual.json
+/apps/web/lib/generated/docs-locales.json
+/apps/web/lib/generated/docs-theme.json
+/apps/web/lib/generated/skill-solutions.json
+
+# Private eval cases (if mounted locally)
+apps/web/evals/private/

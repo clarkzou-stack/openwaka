@@ -1,0 +1,127 @@
+import { z } from "zod";
+import { API_VERSIONS } from "../api/versioning";
+
+export const PlatformErrorSchema = z.union([
+  z.object({
+    error: z.enum(["unauthorized", "not_found", "internal_error", "organization_not_found", "grant_not_found",
+      "invalid_grant_id", "grant_conflict", "grant_not_revocable"]),
+  }).strict(),
+  z.object({ error: z.literal("invalid_request"), message: z.string().optional() }).strict(),
+  z.object({
+    error: z.literal("unsupported_api_version"),
+    requested: z.string(),
+    supported: z.array(z.enum(API_VERSIONS)),
+    latest: z.enum(API_VERSIONS),
+  }).strict(),
+]);
+export type PlatformError = z.infer<typeof PlatformErrorSchema>;
+
+const timestamp = z.iso.datetime();
+const micros = z.string().regex(/^-?\d+$/);
+// wholeCredits can exceed Number.MAX_SAFE_INTEGER for a large stored balance.
+const wholeCredits = z.number().refine(Number.isInteger);
+
+export const PlatformOrganizationSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  createdAt: timestamp,
+  memberCount: z.int().nonnegative(),
+  plan: z.string(),
+  subscriptionStatus: z.string().nullable(),
+  balanceCredits: wholeCredits,
+  balanceMicros: micros,
+}).strict();
+export type PlatformOrganizationSummary = z.infer<typeof PlatformOrganizationSummarySchema>;
+
+export const PlatformMemberOrganizationSummarySchema = PlatformOrganizationSummarySchema.extend({ memberRole: z.string() });
+export type PlatformMemberOrganizationSummary = z.infer<typeof PlatformMemberOrganizationSummarySchema>;
+
+function decodeCursor(value: string) {
+  const decoded = Buffer.from(value, "base64url");
+  if (decoded.toString("base64url") !== value) return null;
+  const text = decoded.toString();
+  const separator = text.indexOf("\n");
+  if (separator === -1) return null;
+  const timestamp = text.slice(0, separator);
+  const id = text.slice(separator + 1);
+  const createdAt = new Date(timestamp);
+  if (!id || id.includes("\0") || !Number.isFinite(createdAt.getTime()) || createdAt.toISOString() !== timestamp) return null;
+  return { createdAt, id };
+}
+
+const paginatedOrganizationsQuery = z.object({
+  q: z.string().trim().min(1).max(100).optional(),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.int().min(1).max(100)).default(20),
+  cursor: z.string().transform((value, ctx) => {
+    const cursor = decodeCursor(value);
+    if (cursor) return cursor;
+    ctx.addIssue({ code: "custom", message: "Invalid organization cursor" });
+    return z.NEVER;
+  }).optional(),
+}).strict();
+// Email lookup returns every membership. Older callers can supply pagination fields that this mode ignores.
+const memberOrganizationsQuery = z.object({
+  email: z.string().trim().min(1),
+  limit: z.string().optional(),
+  cursor: z.string().optional(),
+}).strict();
+export const ListPlatformOrganizationsQuerySchema = z.union([memberOrganizationsQuery, paginatedOrganizationsQuery]);
+export type ListPlatformOrganizationsQuery = z.infer<typeof ListPlatformOrganizationsQuerySchema>;
+
+export const ListPlatformOrganizationsResponseSchema = z.union([
+  z.object({ organizations: z.array(PlatformOrganizationSummarySchema), nextCursor: z.string().nullable() }).strict(),
+  z.object({ organizations: z.array(PlatformMemberOrganizationSummarySchema), nextCursor: z.null() }).strict(),
+]);
+export type ListPlatformOrganizationsResponse = z.infer<typeof ListPlatformOrganizationsResponseSchema>;
+
+export const PlatformCreditGrantSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  source: z.string(),
+  credits: wholeCredits,
+  amountMicros: micros,
+  remainingMicros: micros,
+  remainingCredits: wholeCredits,
+  expiresAt: timestamp.nullable(),
+  createdAt: timestamp,
+  status: z.enum(["active", "spent", "expired"]),
+}).strict();
+export type PlatformCreditGrant = z.infer<typeof PlatformCreditGrantSchema>;
+
+export const GetPlatformOrganizationResponseSchema = z.object({
+  organization: PlatformOrganizationSummarySchema,
+  members: z.array(z.object({
+    userId: z.string(), email: z.string(), name: z.string(), role: z.string(), joinedAt: timestamp,
+  }).strict()),
+  recentGrants: z.array(PlatformCreditGrantSchema),
+}).strict();
+export type GetPlatformOrganizationResponse = z.infer<typeof GetPlatformOrganizationResponseSchema>;
+
+export const GetPlatformGrantResponseSchema = z.object({ grant: PlatformCreditGrantSchema }).strict();
+export type GetPlatformGrantResponse = z.infer<typeof GetPlatformGrantResponseSchema>;
+
+const zonedTimestamp = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/i;
+
+function isFutureCalendarTimestamp(value: string) {
+  if (!zonedTimestamp.test(value) || !(Date.parse(value) > Date.now())) return false;
+  // Date.parse rolls an impossible day into the next month. Compare the local calendar day before applying its offset.
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().slice(0, 10) === day;
+}
+
+export const PutPlatformGrantBodySchema = z.object({
+  organizationId: z.string().refine((id) => id.trim().length > 0, "Expected a non-empty organization ID"),
+  credits: z.int().min(1).max(1_000_000),
+  expiresAt: z.string().refine(isFutureCalendarTimestamp, "Expected a future timestamp with a valid date and time zone").nullable(),
+}).strict();
+export type PutPlatformGrantBody = z.infer<typeof PutPlatformGrantBodySchema>;
+export const PutPlatformGrantResponseSchema = GetPlatformGrantResponseSchema.extend({ created: z.boolean() });
+export type PutPlatformGrantResponse = z.infer<typeof PutPlatformGrantResponseSchema>;
+
+export const RevokePlatformGrantBodySchema = z.object({}).strict();
+export type RevokePlatformGrantBody = z.infer<typeof RevokePlatformGrantBodySchema>;
+export const RevokePlatformGrantResponseSchema = GetPlatformGrantResponseSchema.extend({
+  revoked: z.boolean(), revokedMicros: micros, revokedCredits: wholeCredits,
+});
+export type RevokePlatformGrantResponse = z.infer<typeof RevokePlatformGrantResponseSchema>;

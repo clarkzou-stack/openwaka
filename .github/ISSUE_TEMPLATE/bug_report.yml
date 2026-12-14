@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include secrets, tokens, phone numbers or other personal data. Report security problems through [SECURITY.md](https://github.com/openwaka/openwaka/blob/main/SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Console
+        - Web chat
+        - WhatsApp
+        - Telegram
+        - Slack
+        - Deploying on Vercel
+        - Local development
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or deployment date
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error messages
+      render: text

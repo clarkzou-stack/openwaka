@@ -1,0 +1,55 @@
+/*
+ * The product documentation's stylesheet (/docs, app/(product-docs)/[locale]/layout.tsx). It is the app's stylesheet plus
+ * Fumadocs UI, and only that root layout imports it: Fumadocs' base styles (body background, border colors) and the dark
+ * theme never reach the other pages, which load app/globals.css alone. Moving between the Docs and another page is a full
+ * page load (separate root layouts), so neither stylesheet nor the `dark` class carries over.
+ */
+@import "./globals.css";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+/* The site's palette (DESIGN.md): white page, #111111 text, #E5E5E5 rules, #1029D6 as the only accent. */
+@theme {
+  --color-fd-background: #ffffff;
+  --color-fd-foreground: #111111;
+  --color-fd-muted: #f4f4f4;
+  --color-fd-muted-foreground: #5e5e5e;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #111111;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #111111;
+  --color-fd-border: #e5e5e5;
+  --color-fd-primary: #1029d6;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f7f7f7;
+  --color-fd-secondary-foreground: #111111;
+  --color-fd-accent: #efefef;
+  --color-fd-accent-foreground: #111111;
+  --color-fd-ring: #1029d6;
+}
+
+/* Dark: the console's dark greys; the accent lightens to #8C9BFF so links and the current item stay readable (7:1 on #111). */
+.dark {
+  --color-fd-background: #111111;
+  --color-fd-foreground: #f4f4f4;
+  --color-fd-muted: #1f1f1f;
+  --color-fd-muted-foreground: #a3a3a3;
+  --color-fd-popover: #1a1a1a;
+  --color-fd-popover-foreground: #f4f4f4;
+  --color-fd-card: #161616;
+  --color-fd-card-foreground: #f4f4f4;
+  --color-fd-border: #2e2e2e;
+  --color-fd-primary: #8c9bff;
+  --color-fd-primary-foreground: #111111;
+  --color-fd-secondary: #1f1f1f;
+  --color-fd-secondary-foreground: #f4f4f4;
+  --color-fd-accent: #262626;
+  --color-fd-accent-foreground: #f4f4f4;
+  --color-fd-ring: #8c9bff;
+}
+
+.dark #nd-sidebar {
+  --color-fd-muted: #1f1f1f;
+  --color-fd-secondary: #1f1f1f;
+  --color-fd-muted-foreground: #a3a3a3;
+}

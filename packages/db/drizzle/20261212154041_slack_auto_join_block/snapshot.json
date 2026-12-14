@@ -1,0 +1,156 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7d4f6329-3633-4128-9868-c3392a67baaf",
+  "prevIds": [
+    "ad266dbb-6c62-454f-b0c6-755bccce5804"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "slack_auto_join_block"
+      ],
+      "writes": [
+        "s|tbl|public.slack_auto_join_block",
+        "n|tbl|public.slack_auto_join_block",
+        "e|tbl|public.slack_auto_join_block",
+        "n|rel|public.slack_auto_join_block",
+        "n|type|public.slack_auto_join_block",
+        "n|rel|public.slack_auto_join_block_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "slack_auto_join_block"
+      ],
+      "writes": [
+        "s|fk|public.slack_auto_join_block.slack_auto_join_block_organization_id_organization_id_fkey",
+        "n|fk|public.slack_auto_join_block.slack_auto_join_block_organization_id_organization_id_fkey",
+        "e|fk|public.slack_auto_join_block.slack_auto_join_block_organization_id_organization_id_fkey",
+        "n|con|public.slack_auto_join_block.slack_auto_join_block_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.slack_auto_join_block",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.slack_auto_join_block.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "slack_auto_join_block",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_auto_join_block",
+        "name": "organization_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_auto_join_block",
+        "name": "email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_auto_join_block",
+        "name": "revoked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_auto_join_block",
+        "name": "slack_auto_join_block_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_auto_join_block",
+        "name": "slack_auto_join_block_pkey",
+        "columns": [
+          "organization_id",
+          "email"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_auto_join_block",
+        "name": "slack_auto_join_block_email_lower",
+        "value": "\"email\" = lower(\"email\")",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

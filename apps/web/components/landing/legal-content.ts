@@ -1,0 +1,950 @@
+import { SECURITY } from "@/components/landing/security-content";
+import type { Locale } from "@/lib/locale";
+
+export type InfoPageId = "privacy" | "terms" | "support" | "security";
+
+type InfoTable = {
+  headers: readonly [string, string];
+  rows: readonly (readonly [string, string])[];
+};
+
+type InfoSection = {
+  id: string;
+  heading: string;
+  paragraphs?: readonly string[];
+  bullets?: readonly string[];
+  steps?: readonly { title: string; body: string }[];
+  table?: InfoTable;
+  qa?: readonly { q: string; a: string }[];
+};
+
+export type InfoDocument = {
+  kicker: string;
+  title: string;
+  subtitle: string;
+  updated?: string;
+  tocTitle: string;
+  contactCard?: {
+    title: string;
+    body: string;
+    emailLabel: string;
+    sla: string;
+    ctaLabel: string;
+    ctaHref: string;
+  };
+  sections: readonly InfoSection[];
+  relatedTitle: string;
+  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/bots"; label: string }[];
+};
+
+export const SUPPORT_EMAIL = "developer@aisa.one";
+export const AISA_CONTACT_URL = "https://aisa.one/contact";
+
+const PRIVACY: Record<Locale, InfoDocument> = {
+  en: {
+    kicker: "Legal",
+    title: "Privacy Policy",
+    subtitle:
+      "How AIPAY INC. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
+    updated: "Last updated: December 4, 2026",
+    tocTitle: "On this page",
+    sections: [
+      {
+        id: "scope",
+        heading: "1. Overview & Scope",
+        paragraphs: [
+          "This Privacy Policy applies to the hosted Waka service operated by AIPAY INC. (dba \"AIsa\", \"we\", \"us\", or \"our\") at openwaka.com, including the web console, the Waka Slack App, and connected messaging channels (WhatsApp and Telegram).",
+          "OpenWaka is also available as self-hosted software. If your organization runs its own self-hosted deployment, that deployment administrator—not AIPAY INC.—acts as the controller of your workspace data under their own privacy notice.",
+        ],
+      },
+      {
+        id: "information-we-collect",
+        heading: "2. Information We Collect",
+        bullets: [
+          "Account and team information: your email address, display name, language and time-zone preferences, team memberships, and role (owner, admin, or member).",
+          "Messages, files, and deliverables: prompts you send to Waka, files or voice notes you attach, files and documents Waka creates for your team, scheduled task definitions, and team/personal memory notes you ask Waka to remember.",
+          "Connected integrations and billing: OAuth connection state for tools you explicitly connect through the console, plus subscription and usage credit records processed through Stripe when billing is enabled.",
+          "Operational and security logs: request timestamps, webhook verification checks, error diagnostics, and usage telemetry needed to keep the service reliable and prevent abuse.",
+        ],
+      },
+      {
+        id: "slack-data-practices",
+        heading: "3. Slack App Data Practices",
+        paragraphs: [
+          "When a Slack workspace administrator installs the Waka Slack App via OAuth, Waka receives a workspace-scoped bot token and processes only the Slack events required to respond to your team.",
+          "Every incoming Slack webhook request is verified using Slack's v0 HMAC signature within a five-minute replay window. Requests without a valid signature or matching active installation are dropped.",
+          "We request only the Slack bot scopes listed below:",
+        ],
+        table: {
+          headers: ["Slack bot scope", "Why Waka uses it"],
+          rows: [
+            ["app_mentions:read, chat:write, assistant:write", "Receive @Waka mentions in channels, show turn status, and post replies or approval buttons back to the thread or DM."],
+            ["channels:history, groups:history, im:history, mpim:history", "Read context in the specific thread or DM where a team member messages or @mentions Waka so replies stay accurate across the conversation."],
+            ["channels:read, groups:read, im:read, mpim:read", "Read conversation details to determine who can see a reply and which memories Waka may use there."],
+            ["files:read, files:write", "Read files a member shares with Waka in a prompt and upload requested deliverables (spreadsheets, PDFs, documents) back to the thread."],
+            ["users:read, users:read.email", "Identify the Slack sender, block bot/external/deleted accounts, and match verified emails to your OpenWaka team membership."],
+          ],
+        },
+        bullets: [
+          "Encrypted token storage: Each workspace's Slack bot token is encrypted at rest in our PostgreSQL database before storage.",
+          "Strict team isolation: Slack workspace data, files, and sessions are scoped to the connected OpenWaka team and never shared with other teams.",
+          "No model training: We do not sell Slack workspace data and do not use your Slack messages or files to train foundation AI models.",
+          "Disconnect and uninstall cleanup: Clicking Disconnect in OpenWaka Chat apps immediately deletes the encrypted bot token stored by OpenWaka and attempts to uninstall the app from Slack; receiving a Slack uninstall (app_uninstalled) or revocation (tokens_revoked) event likewise deletes the stored token and disconnects the workspace immediately. To purge remaining Slack-created member records or workspace history after uninstall, email developer@aisa.one and we complete removal within 14 business days.",
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "4. WhatsApp, Telegram & Web Chat",
+        bullets: [
+          "Web chat: Private 1:1 conversations per signed-in member per team, authenticated by your console session cookie.",
+          "Telegram: Private 1:1 chats only, linked via a one-time hashed /start code that expires in 10 minutes. Unlinking immediately removes the binding and ends the channel session.",
+          "WhatsApp: Private 1:1 chats via Meta's WhatsApp Business Cloud API, linked via a one-time hashed code. Unlinking or switching teams clears stored WhatsApp thread history. In accordance with Meta's AI provider rules, WhatsApp AI chat is available to numbers in the EU, EEA, Brazil, and Türkiye, and scheduled notifications follow WhatsApp's 24-hour customer service window.",
+        ],
+      },
+      {
+        id: "how-we-use",
+        heading: "5. How We Use Information",
+        bullets: [
+          "Provide, operate, and maintain Waka's web console, chat apps, scheduled tasks, and connected tool executions.",
+          "Authenticate users, enforce team permissions, and require explicit human confirmation before high-impact or irreversible outward actions (such as sending emails or destructive changes in connected tools).",
+          "Meter credits and process subscriptions when billing is enabled.",
+          "Monitor reliability, prevent abuse, and respond to support or legal requests.",
+        ],
+      },
+      {
+        id: "subprocessors",
+        heading: "6. Service Providers & Sub-processors",
+        paragraphs: [
+          "We share data only with vetted infrastructure and service providers strictly necessary to run the hosted service, under contractual confidentiality and data protection obligations (optional analytics or trace tools such as PostHog or Langfuse are only active if explicitly configured on a deployment and are not enabled on openwaka.com):",
+        ],
+        table: {
+          headers: ["Provider", "Role"],
+          rows: [
+            ["Vercel", "Application hosting, serverless runtime, and edge delivery."],
+            ["Neon / PostgreSQL", "Primary relational database storing team records, channel state, and encrypted credentials."],
+            ["Amazon Web Services (S3)", "Encrypted private storage for workspace files, deliverables, and memory notes."],
+            ["Resend", "Transactional sign-in verification codes and team invitation emails."],
+            ["Stripe", "Subscription billing and payment processing (when billing is enabled)."],
+            ["AI model providers & AIsa API", "Model inference and structured business data queries requested during a turn."],
+            ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
+          ],
+        },
+      },
+      {
+        id: "retention",
+        heading: "7. Data Retention & Deletion",
+        bullets: [
+          "Slack data & tokens: Encrypted Slack bot tokens are deleted immediately when an admin disconnects Slack in Chat apps or uninstalls the app from Slack. Requests to purge remaining Slack-sourced workspace data are completed within 14 business days.",
+          "WhatsApp & Telegram bindings: Deleted immediately upon unlinking; WhatsApp thread state is automatically purged when unlinked or moved to another team.",
+          "Workspace files & chat records: Retained while your team account is active so Waka can reference prior deliverables, with automated pruning of temporary sandbox artifacts.",
+          "Full account or team deletion: You can immediately and permanently delete your own account from /account (after transferring or closing any multi-member teams where you are the sole admin and canceling any active subscription) or permanently delete a team you administer from /team. Self-service deletion immediately removes your OpenWaka database records, workspace files, AI memory, channel bindings, and triggers Slack uninstall and third-party connector revocation. If you cannot sign in, email developer@aisa.one and we will complete removal within 14 business days for Slack workspace data and within 30 days for all other records (except records required for legal or billing compliance). Messages already delivered to Slack, WhatsApp, or Telegram servers cannot be deleted retroactively by OpenWaka.",
+        ],
+      },
+      {
+        id: "security",
+        heading: "8. Security",
+        paragraphs: [
+          "We use TLS encryption in transit, encryption at rest for stored credentials and object storage, signed webhook verification for Slack, WhatsApp, and Telegram, short-lived hashed link codes, and per-team/per-member authorization checks before every model turn.",
+        ],
+      },
+      {
+        id: "rights",
+        heading: "9. Your Privacy Rights (GDPR, CCPA & LGPD)",
+        paragraphs: [
+          "Depending on where you live (including the European Economic Area, the UK, California, and Brazil), you may have the right to access, correct, export, or delete your personal data, or object to certain processing. We do not sell personal information.",
+          "To exercise any of these rights, use self-service deletion in /account or /team for immediate removal, or email developer@aisa.one. We respond to privacy requests within 30 days.",
+        ],
+      },
+      {
+        id: "contact",
+        heading: "10. Changes & Contact",
+        paragraphs: [
+          "We may update this Privacy Policy as Waka evolves and will revise the \"Last updated\" date at the top of this page when we do. For material changes, we will provide notice in the console or by email.",
+          "AIPAY INC. (dba AIsa) · Email: developer@aisa.one · Website: https://openwaka.com",
+        ],
+      },
+    ],
+    relatedTitle: "Related pages",
+    related: [
+      { href: "/terms", label: "Terms of Service" },
+      { href: "/support", label: "Help & Support" },
+      { href: "/bots", label: "Open Chat apps" },
+    ],
+  },
+  zh: {
+    kicker: "法律与隐私",
+    title: "隐私政策",
+    subtitle:
+      "说明 AIPAY INC.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
+    updated: "最后更新：2026 年 12 月 4 日",
+    tocTitle: "本页目录",
+    sections: [
+      {
+        id: "scope",
+        heading: "1. 适用范围",
+        paragraphs: [
+          "本隐私政策适用于由 AIPAY INC.（简称「AIsa」或「我们」）在 openwaka.com 上运营的托管版 Waka 服务，包括网页控制台、Waka Slack 应用以及接入的 WhatsApp、Telegram 等聊天渠道。",
+          "OpenWaka 也支持自托管部署。如果你使用的是团队自行部署的实例，由该部署的管理员而非 AIPAY INC. 负责控制和保护你的数据。",
+        ],
+      },
+      {
+        id: "information-we-collect",
+        heading: "2. 我们收集的信息",
+        bullets: [
+          "账号与团队信息：邮箱地址、显示名称、界面语言与时区偏好、团队成员关系与角色（所有者、管理员、成员）。",
+          "对话、文件与产物：你发给 Waka 的消息、上传的附件或语音、Waka 生成的文档/表格/PDF、定时任务配置，以及你要求记住的团队/个人记忆。",
+          "已连接的第三方集成与计费：你在控制台主动授权连接的工具状态，以及开启计费时通过 Stripe 处理的订阅与额度记录。",
+          "运行与安全日志：用于保障服务稳定、校验 webhook 签名和防止滥用的请求时间、错误诊断与用量记录。",
+        ],
+      },
+      {
+        id: "slack-data-practices",
+        heading: "3. Slack 应用数据处理说明",
+        paragraphs: [
+          "当 Slack 工作区管理员通过 OAuth 安装 Waka 应用时，Waka 会获得该工作区的 bot token，并仅处理响应团队提问所需的 Slack 事件。",
+          "每一条来自 Slack 的 webhook 请求都会使用 Slack v0 HMAC 签名校验（含 5 分钟防重放窗口）；签名无效或未匹配到有效安装记录的请求会被直接丢弃。",
+          "我们仅申请以下最小化 Slack 权限（bot scopes）：",
+        ],
+        table: {
+          headers: ["Slack 权限范围", "具体用途"],
+          rows: [
+            ["app_mentions:read, chat:write, assistant:write", "接收频道里的 @Waka 提及、展示执行进度，并把回复或确认按钮发回原话题或私聊。"],
+            ["channels:history, groups:history, im:history, mpim:history", "仅在成员私聊或 @Waka 时读取当前话题/私聊上下文，确保回复准确衔接讨论。"],
+            ["channels:read, groups:read, im:read, mpim:read", "读取会话信息，判断谁可以看到回复，以及 Waka 可以在该会话中使用哪些记忆。"],
+            ["files:read, files:write", "读取你在提问中附带的文件，并将你要求生成的表格、PDF 或文档上传回该话题。"],
+            ["users:read, users:read.email", "识别发送者身份、拦截机器人或已删账号，并通过已验证邮箱匹配 OpenWaka 团队成员。"],
+          ],
+        },
+        bullets: [
+          "Token 加密存储：每个工作区的 Slack bot token 在写入 PostgreSQL 数据库前都会加密。",
+          "严格团队隔离：Slack 工作区数据、文件与会话按团队隔离，绝不跨团队共享。",
+          "不用于模型训练：我们不出售 Slack 数据，也不使用你的 Slack 消息或文件训练基础大模型。",
+          "断开与卸载清理：在控制台「聊天应用」点击 Disconnect 会立即删除 OpenWaka 本地保存的加密 bot token 并尝试从 Slack 卸载应用；收到 Slack 卸载（app_uninstalled）或吊销（tokens_revoked）事件时同样立即删除本地 token 并断开连接。如需在卸载后一并清除 Slack 自动创建的成员记录或历史数据，发信至 developer@aisa.one，我们会在 14 个工作日内完成清理。",
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "4. WhatsApp、Telegram 与网页聊天",
+        bullets: [
+          "网页聊天：每位已登录成员在各自团队内拥有独立私聊，通过控制台登录会话鉴权。",
+          "Telegram：仅支持一对一私聊，通过 10 分钟有效的一次性哈希 /start 绑定码关联；解绑后立即移除关联并结束会话。",
+          "WhatsApp：通过 Meta 官方 WhatsApp Business Cloud API 提供一对一私聊；解绑或切换团队时自动清除 WhatsApp 线程历史。依据 Meta 的 AI 服务商条款，WhatsApp AI 对话面向欧盟、欧洲经济区、巴西和土耳其号码开放，定时结果遵循 WhatsApp 24 小时消息窗口规则。",
+        ],
+      },
+      {
+        id: "how-we-use",
+        heading: "5. 信息使用方式",
+        bullets: [
+          "提供并维护 Waka 网页控制台、各聊天渠道、定时任务与已授权的工具执行。",
+          "完成身份校验与权限控制，并在发邮件或已连接工具中的破坏性操作等高影响动作前请求人工确认。",
+          "在开启计费时计量额度并处理订阅账单。",
+          "排查故障、防范滥用，并响应你的支持与合规请求。",
+        ],
+      },
+      {
+        id: "subprocessors",
+        heading: "6. 基础设施与子处理方",
+        paragraphs: ["我们仅在运行托管服务所必需的范围内，与受保密和数据保护条款约束的服务商协作（PostHog、Langfuse 等可选分析/追踪服务仅在显式配置时启用，openwaka.com 当前未开启）："],
+        table: {
+          headers: ["服务商", "职责"],
+          rows: [
+            ["Vercel", "应用托管、无服务器运行与边缘分发。"],
+            ["Neon / PostgreSQL", "主关系数据库，存储团队数据、渠道状态与加密凭证。"],
+            ["Amazon Web Services (S3)", "工作区文件、产物与记忆笔记的加密私有存储。"],
+            ["Resend", "发送登录验证码与团队邀请邮件。"],
+            ["Stripe", "开启计费后的订阅与支付处理。"],
+            ["AI 模型提供商与 AIsa API", "响应单轮对话所需的模型推理与商业数据查询。"],
+            ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
+          ],
+        },
+      },
+      {
+        id: "retention",
+        heading: "7. 数据保留与删除",
+        bullets: [
+          "Slack 数据与 token：在控制台断开连接或从 Slack 卸载应用时立即删除本地加密 token；关于清除其余 Slack 来源工作区数据的请求在 14 个工作日内完成。",
+          "WhatsApp / Telegram 绑定：解绑时立即删除，WhatsApp 线程状态同步清除。",
+          "工作区文件与对话：在团队账号有效期内保留以便持续协作，临时沙箱产物会定期自动清理。",
+          "整账号或团队删除：你可直接在控制台「个人资料」（/account）自助立即永久删除个人账号（多人团队唯一管理员需先转交或删除团队，有活跃订阅需先取消），团队管理员也可在「团队设置」（/team）自助永久删除整个团队，系统会立即清除 OpenWaka 数据库记录、工作区文件、AI 记忆与渠道绑定并触发 Slack 卸载与第三方连接器吊销。若无法登录控制台，也可发信至 developer@aisa.one，我们会在 14 个工作日内完成 Slack 工作区数据清理、30 天内完成其余记录清理（法律法规或账单合规要求保留的除外）。已发往 Slack、WhatsApp、Telegram 外部服务器的历史消息无法由 OpenWaka 反向删除。",
+        ],
+      },
+      {
+        id: "security",
+        heading: "8. 安全措施",
+        paragraphs: [
+          "全站传输采用 TLS 加密，凭证与对象存储静态加密；Slack、WhatsApp 和 Telegram webhook 均做签名校验；绑定码单次有效且仅存哈希；每轮模型调用前均校验当前团队成员权限。",
+        ],
+      },
+      {
+        id: "rights",
+        heading: "9. 你的隐私权利（GDPR / CCPA / LGPD）",
+        paragraphs: [
+          "依据你所在地区的法律（包括欧洲经济区、英国、美国加州与巴西），你有权查询、更正、导出或删除个人数据，或对特定处理提出异议。我们不出售个人数据。",
+          "如需行使上述权利，可在控制台 /account 或 /team 直接自助立即删除，或发送邮件至 developer@aisa.one，我们会在 30 天内回复处理。",
+        ],
+      },
+      {
+        id: "contact",
+        heading: "10. 变更与联系我们",
+        paragraphs: [
+          "随着产品迭代我们可能更新本政策，并同步更新页面顶部的「最后更新」日期；若有重大变更，我们会在控制台或通过邮件告知。",
+          "AIPAY INC.（dba AIsa） · 邮箱：developer@aisa.one · 网站：https://openwaka.com",
+        ],
+      },
+    ],
+    relatedTitle: "相关页面",
+    related: [
+      { href: "/terms", label: "服务条款" },
+      { href: "/support", label: "帮助与支持" },
+      { href: "/bots", label: "打开聊天应用" },
+    ],
+  },
+  "pt-BR": {
+    kicker: "Legal",
+    title: "Política de Privacidade",
+    subtitle:
+      "Como a AIPAY INC. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
+    updated: "Última atualização: 4 de dezembro de 2026",
+    tocTitle: "Nesta página",
+    sections: [
+      {
+        id: "scope",
+        heading: "1. Visão geral e escopo",
+        paragraphs: [
+          "Esta Política de Privacidade aplica-se ao serviço hospedado da Waka operado pela AIPAY INC. (\"AIsa\", \"nós\") em openwaka.com, incluindo o console web, o app Waka para Slack e os canais WhatsApp e Telegram.",
+          "A OpenWaka também pode ser auto-hospedada. Em implantações próprias, o administrador da sua organização — e não a AIPAY INC. — controla os dados do workspace sob sua própria política.",
+        ],
+      },
+      {
+        id: "information-we-collect",
+        heading: "2. Informações que coletamos",
+        bullets: [
+          "Conta e equipe: e-mail, nome de exibição, idioma, fuso horário, associações de equipe e função (proprietário, admin ou membro).",
+          "Mensagens, arquivos e entregas: solicitações enviadas à Waka, arquivos ou áudios anexados, planilhas/PDFs/documentos gerados, tarefas agendadas e notas de memória salvas a seu pedido.",
+          "Integrações e cobrança: estado das conexões OAuth que você autorizar no console e registros de assinatura/créditos via Stripe quando a cobrança estiver ativa.",
+          "Logs operacionais e de segurança: registros de verificação de webhooks, diagnóstico de erros e métricas necessárias para manter o serviço confiável e seguro.",
+        ],
+      },
+      {
+        id: "slack-data-practices",
+        heading: "3. Práticas de dados do app para Slack",
+        paragraphs: [
+          "Quando um administrador instala o app Waka via OAuth, a Waka recebe um bot token restrito àquele workspace e processa apenas os eventos necessários para responder à sua equipe.",
+          "Todas as requisições de webhook do Slack passam por verificação de assinatura HMAC v0 com janela de cinco minutos. Requisições sem assinatura válida ou instalação ativa são descartadas.",
+          "Solicitamos apenas os escopos de bot listados abaixo:",
+        ],
+        table: {
+          headers: ["Escopo de bot do Slack", "Finalidade"],
+          rows: [
+            ["app_mentions:read, chat:write, assistant:write", "Receber menções @Waka, mostrar andamento e enviar respostas ou botões de confirmação no tópico ou DM."],
+            ["channels:history, groups:history, im:history, mpim:history", "Ler o contexto do tópico ou DM específico em que o membro conversa com a Waka para manter respostas precisas."],
+            ["channels:read, groups:read, im:read, mpim:read", "Consultar os dados da conversa para identificar quem pode ver a resposta e quais memórias a Waka pode usar ali."],
+            ["files:read, files:write", "Ler arquivos enviados ao pedir ajuda à Waka e anexar entregas solicitadas (planilhas, PDFs, documentos) de volta ao tópico."],
+            ["users:read, users:read.email", "Identificar o remetente, bloquear bots/contas externas ou excluídas e associar e-mails verificados à equipe na OpenWaka."],
+          ],
+        },
+        bullets: [
+          "Armazenamento criptografado: o bot token do Slack é criptografado em repouso no banco PostgreSQL.",
+          "Isolamento por equipe: dados, arquivos e sessões do Slack ficam restritos à equipe conectada e nunca são compartilhados com outras equipes.",
+          "Sem treino de modelos: não vendemos dados do Slack nem usamos suas mensagens ou arquivos para treinar modelos de IA fundamentais.",
+          "Desconexão e desinstalação: clicar em Disconnect em Apps de mensagem exclui imediatamente o bot token criptografado armazenado pela OpenWaka e tenta desinstalar o app no Slack; eventos de desinstalação (app_uninstalled) ou revogação (tokens_revoked) também excluem o token imediatamente. Para remover membros criados via Slack ou histórico restante após desinstalar, escreva para developer@aisa.one e concluímos a exclusão em até 14 dias úteis.",
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "4. WhatsApp, Telegram e chat na web",
+        bullets: [
+          "Chat na web: conversas privadas 1:1 por membro autenticado em cada equipe.",
+          "Telegram: apenas chats privados 1:1 vinculados por código /start único com hash válido por 10 minutos; desvincular encerra o vínculo e a sessão imediatamente.",
+          "WhatsApp: chats privados 1:1 pela API Cloud do WhatsApp Business (Meta), vinculados por código único. Desvincular ou mudar de equipe apaga o histórico salvo do WhatsApp. Seguindo as regras da Meta para provedores de IA, o chat de IA no WhatsApp atende números da UE, EEE, Brasil e Turquia, e envios agendados respeitam a janela de 24 horas do WhatsApp.",
+        ],
+      },
+      {
+        id: "how-we-use",
+        heading: "5. Como usamos as informações",
+        bullets: [
+          "Operar e manter o console web, os apps de mensagem, as tarefas agendadas e as ferramentas conectadas.",
+          "Autenticar usuários, aplicar permissões de equipe e exigir confirmação humana explícita antes de ações externas de alto impacto ou destrutivas (como enviar e-mails ou alterações destrutivas em ferramentas conectadas).",
+          "Medir créditos e processar assinaturas quando a cobrança estiver ativada.",
+          "Garantir confiabilidade, prevenir abuso e responder a solicitações de suporte ou legais.",
+        ],
+      },
+      {
+        id: "subprocessors",
+        heading: "6. Provedores e subprocessadores",
+        paragraphs: ["Compartilhamos dados apenas com provedores essenciais para operar o serviço hospedado, sob obrigações contratuais de confidencialidade e proteção de dados (ferramentas opcionais de analytics ou rastreamento, como PostHog ou Langfuse, só atuam se configuradas explicitamente e não estão ativas em openwaka.com):"],
+        table: {
+          headers: ["Provedor", "Função"],
+          rows: [
+            ["Vercel", "Hospedagem da aplicação, runtime serverless e entrega em borda."],
+            ["Neon / PostgreSQL", "Banco de dados relacional para contas, estado dos canais e credenciais criptografadas."],
+            ["Amazon Web Services (S3)", "Armazenamento privado criptografado de arquivos, entregas e notas de memória."],
+            ["Resend", "Envio de códigos de login e convites de equipe por e-mail."],
+            ["Stripe", "Cobrança de assinaturas e pagamentos (quando ativado)."],
+            ["Provedores de IA e API AIsa", "Inferência de modelos e consultas de dados comerciais solicitadas na conversa."],
+            ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
+          ],
+        },
+      },
+      {
+        id: "retention",
+        heading: "7. Retenção e exclusão de dados",
+        bullets: [
+          "Dados e tokens do Slack: o bot token criptografado é excluído imediatamente ao desconectar no console ou desinstalar no Slack; solicitações de exclusão de dados restantes originados do Slack são concluídas em até 14 dias úteis.",
+          "Vínculos de WhatsApp e Telegram: excluídos imediatamente ao desvincular; o histórico de tópicos do WhatsApp é limpo automaticamente.",
+          "Arquivos e conversas: mantidos enquanto a conta da equipe estiver ativa, com limpeza automática de artefatos temporários de sandbox.",
+          "Exclusão completa de conta ou equipe: você pode excluir imediatamente e de forma permanente sua conta em /account (após transferir ou encerrar equipes com outros membros onde seja o único administrador e cancelar assinaturas ativas) ou excluir uma equipe que administra em /team. A exclusão pelo console apaga imediatamente registros do OpenWaka, arquivos do workspace, memória de IA, vínculos de canais e aciona a desinstalação do Slack e revogação de conectores. Se não puder entrar na conta, envie um e-mail para developer@aisa.one e concluiremos em até 14 dias úteis para dados de workspaces do Slack e em até 30 dias para demais registros (salvo retenções legais ou fiscais). Mensagens já entregues aos servidores do Slack, WhatsApp ou Telegram não podem ser apagadas retroativamente pelo OpenWaka.",
+        ],
+      },
+      {
+        id: "security",
+        heading: "8. Segurança",
+        paragraphs: [
+          "Usamos criptografia TLS em trânsito, criptografia em repouso para credenciais e armazenamento de objetos, validação de assinatura em webhooks do Slack, WhatsApp e Telegram, códigos de vínculo com hash e verificação de permissão em cada turno.",
+        ],
+      },
+      {
+        id: "rights",
+        heading: "9. Seus direitos de privacidade (LGPD, GDPR e CCPA)",
+        paragraphs: [
+          "Conforme a legislação aplicável (incluindo LGPD no Brasil, GDPR na UE/Reino Unido e CCPA na Califórnia), você pode solicitar acesso, correção, portabilidade ou exclusão de seus dados pessoais. Não vendemos informações pessoais.",
+          "Para exercer seus direitos, use a exclusão imediata no console em /account ou /team, ou escreva para developer@aisa.one. Respondemos em até 30 dias.",
+        ],
+      },
+      {
+        id: "contact",
+        heading: "10. Alterações e contato",
+        paragraphs: [
+          "Podemos atualizar esta política conforme o produto evolui, atualizando a data no topo da página e avisando sobre mudanças relevantes.",
+          "AIPAY INC. (dba AIsa) · E-mail: developer@aisa.one · Site: https://openwaka.com",
+        ],
+      },
+    ],
+    relatedTitle: "Páginas relacionadas",
+    related: [
+      { href: "/terms", label: "Termos de Serviço" },
+      { href: "/support", label: "Ajuda e Suporte" },
+      { href: "/bots", label: "Abrir Apps de mensagem" },
+    ],
+  },
+};
+
+const TERMS: Record<Locale, InfoDocument> = {
+  en: {
+    kicker: "Legal",
+    title: "Terms of Service",
+    subtitle:
+      "Terms governing access to and use of the hosted Waka service at openwaka.com operated by AIPAY INC. (dba AIsa).",
+    updated: "Last updated: December 4, 2026",
+    tocTitle: "On this page",
+    sections: [
+      {
+        id: "acceptance",
+        heading: "1. Acceptance & Scope",
+        paragraphs: [
+          "These Terms of Service (\"Terms\") form an agreement between AIPAY INC. (dba \"AIsa\", \"we\", \"us\") and you or the organization you represent (\"you\") governing your use of the hosted Waka service at openwaka.com, including the web console and the Waka Slack App.",
+          "These Terms supplement the AIsa Services Agreement (available at https://aisa.one/legal/terms-of-service). If you self-host the open-source OpenWaka software on your own infrastructure, your use of the source code is governed by the repository license rather than these hosted service terms.",
+        ],
+      },
+      {
+        id: "accounts",
+        heading: "2. Accounts & Team Administration",
+        bullets: [
+          "You must provide an accurate, verified email address and keep your sign-in credentials secure.",
+          "If you create a team or connect a workspace channel (such as Slack), you represent that you have the authority to bind your organization and authorize Waka to access that workspace.",
+          "Team administrators are responsible for managing member invitations, roles, connected chat apps, and third-party integrations for their team.",
+        ],
+      },
+      {
+        id: "chat-apps",
+        heading: "3. Chat Apps & Third-Party Connectors",
+        paragraphs: [
+          "Waka integrates with third-party messaging platforms (Slack, WhatsApp, Telegram) and external tools you choose to connect. Your use of those third-party services remains subject to their respective terms and policies.",
+          "An administrator may disconnect Slack at any time from Chat apps (which immediately removes OpenWaka's stored bot token and attempts to uninstall the app from Slack) or directly from Slack workspace app settings to confirm removal and revoke workspace access.",
+        ],
+      },
+      {
+        id: "customer-data",
+        heading: "4. Your Data & Outputs",
+        bullets: [
+          "You retain all rights to the messages, files, and business data you submit to Waka, as well as the reports, spreadsheets, and deliverables generated for your team.",
+          "You grant us only the limited license necessary to host, process, and transmit your data to deliver the Waka service and fulfill your team's requests.",
+          "We do not use your workspace content or Slack messages to train foundation AI models.",
+        ],
+      },
+      {
+        id: "acceptable-use",
+        heading: "5. Acceptable Use",
+        bullets: [
+          "Do not use Waka to violate laws, infringe third-party rights, distribute malware or spam, or bypass security and rate-limit controls.",
+          "Do not submit payment card numbers, government IDs, or regulated health records unless explicitly authorized in a separate written agreement.",
+          "Review AI-generated outputs and external action confirmations before approving outward messages, emails, or changes to production systems.",
+        ],
+      },
+      {
+        id: "billing",
+        heading: "6. Credits & Billing",
+        paragraphs: [
+          "Where paid plans or usage credits apply, fees are displayed in the console and processed via Stripe. Credits are consumed by model turns and paid data tools executed on your team's behalf. You can manage or cancel subscriptions in Billing at any time.",
+        ],
+      },
+      {
+        id: "disclaimers",
+        heading: "7. Disclaimers & Limitation of Liability",
+        paragraphs: [
+          "The hosted Waka service is provided \"as is\" and \"as available.\" AI outputs may occasionally contain inaccuracies; you remain responsible for verifying important business, financial, or legal decisions.",
+          "To the maximum extent permitted by law, AIPAY INC. will not be liable for indirect, incidental, special, consequential, or lost-profit damages, and our total aggregate liability under these Terms will not exceed the fees you paid to us for the hosted Waka service in the twelve months preceding the claim (or USD $100 if you used the service free of charge).",
+        ],
+      },
+      {
+        id: "termination",
+        heading: "8. Suspension & Termination",
+        paragraphs: [
+          "You may stop using Waka and disconnect your chat apps at any time. We may suspend or terminate access if required by law, to protect the service from abuse, or for material breach of these Terms. Data deletion requests are handled per our Privacy Policy.",
+        ],
+      },
+      {
+        id: "contact",
+        heading: "9. Changes & Contact",
+        paragraphs: [
+          "We may update these Terms from time to time by posting a revised version on this page with an updated date. Continued use after changes take effect constitutes acceptance.",
+          "AIPAY INC. (dba AIsa) · Email: developer@aisa.one · Website: https://openwaka.com",
+        ],
+      },
+    ],
+    relatedTitle: "Related pages",
+    related: [
+      { href: "/privacy", label: "Privacy Policy" },
+      { href: "/support", label: "Help & Support" },
+      { href: "/bots", label: "Open Chat apps" },
+    ],
+  },
+  zh: {
+    kicker: "法律条款",
+    title: "服务条款",
+    subtitle: "规范你和团队使用由 AIPAY INC.（AIsa）在 openwaka.com 上运营的托管版 Waka 服务。",
+    updated: "最后更新：2026 年 12 月 4 日",
+    tocTitle: "本页目录",
+    sections: [
+      {
+        id: "acceptance",
+        heading: "1. 接受与适用范围",
+        paragraphs: [
+          "本服务条款（下称「本条款」）构成你或你所代表的组织与 AIPAY INC.（以「AIsa」名义运营）之间关于使用 openwaka.com 托管版 Waka 服务（含网页控制台与 Waka Slack 应用）的协议。",
+          "本条款补充《AIsa 服务协议》（https://aisa.one/legal/terms-of-service）。如果你自行托管开源版 OpenWaka，源代码的使用受仓库开源协议约束，不适用本托管服务条款。",
+        ],
+      },
+      {
+        id: "accounts",
+        heading: "2. 账号与团队管理",
+        bullets: [
+          "你需使用真实、已验证的邮箱并妥善保管登录凭证。",
+          "当你创建团队或接入 Slack 等工作区渠道时，你确认自己有权代表所属组织授权 Waka 访问该工作区。",
+          "团队管理员负责管理成员邀请、权限角色、已连接的聊天应用以及第三方工具授权。",
+        ],
+      },
+      {
+        id: "chat-apps",
+        heading: "3. 聊天应用与第三方集成",
+        paragraphs: [
+          "Waka 可连接 Slack、WhatsApp、Telegram 及你主动授权的第三方工具；你对这些第三方平台的使用同时受其各自条款约束。",
+          "管理员可随时在控制台「聊天应用」点击 Disconnect（立即删除 OpenWaka 保存的 bot token 并尝试从 Slack 卸载），或直接在 Slack 工作区应用设置中确认卸载并收回访问权限。",
+        ],
+      },
+      {
+        id: "customer-data",
+        heading: "4. 数据权属与产出",
+        bullets: [
+          "你保留对自己提交给 Waka 的消息、文件和业务数据，以及 Waka 为你生成的报告、表格和产物的全部权利。",
+          "你仅授予我们为托管、处理和传输数据以交付服务所必需的有限许可。",
+          "我们不会使用你的工作区内容或 Slack 消息来训练基础大模型。",
+        ],
+      },
+      {
+        id: "acceptable-use",
+        heading: "5. 合规使用规范",
+        bullets: [
+          "不得利用 Waka 违法违规、侵犯第三方权益、发送垃圾信息或恶意代码，或绕过安全与限流控制。",
+          "未经另行书面协议明确授权，请勿提交银行卡敏感数据、政府证件号或受监管的医疗隐私记录。",
+          "在批准 Waka 对外发邮件或改动外部业务系统前，请核对 AI 生成的内容与确认卡片。",
+        ],
+      },
+      {
+        id: "billing",
+        heading: "6. 额度与计费",
+        paragraphs: [
+          "涉及付费套餐或用量额度时，费用在控制台清晰展示并由 Stripe 结算。额度按实际对话轮次和付费数据工具消耗；你可随时在账单页面管理或取消订阅。",
+        ],
+      },
+      {
+        id: "disclaimers",
+        heading: "7. 免责声明与责任限制",
+        paragraphs: [
+          "托管版 Waka 按「现状」及「可用」基础提供。AI 输出可能偶有偏差，重要商业、财务或法律决策仍需由你复核确认。",
+          "在法律允许的最大范围内，AIPAY INC. 不对间接、附带、特殊或利润损失承担责任；我们在本条款下的累计赔偿上限不超过你在索赔前十二个月内为托管版 Waka 实际支付的费用（免费使用情形下不超过 100 美元）。",
+        ],
+      },
+      {
+        id: "termination",
+        heading: "8. 暂停与终止",
+        paragraphs: [
+          "你可随时停止使用并断开聊天应用。若因法律要求、防范滥用或严重违反本条款，我们可能暂停或终止访问。数据删除按《隐私政策》执行。",
+        ],
+      },
+      {
+        id: "contact",
+        heading: "9. 条款变更与联系方式",
+        paragraphs: [
+          "我们可能适时更新本条款并在页面顶部更新日期；变更生效后继续使用即视为同意。",
+          "AIPAY INC.（dba AIsa） · 邮箱：developer@aisa.one · 网站：https://openwaka.com",
+        ],
+      },
+    ],
+    relatedTitle: "相关页面",
+    related: [
+      { href: "/privacy", label: "隐私政策" },
+      { href: "/support", label: "帮助与支持" },
+      { href: "/bots", label: "打开聊天应用" },
+    ],
+  },
+  "pt-BR": {
+    kicker: "Legal",
+    title: "Termos de Serviço",
+    subtitle:
+      "Termos que regem o acesso e uso do serviço hospedado da Waka em openwaka.com, operado pela AIPAY INC. (AIsa).",
+    updated: "Última atualização: 4 de dezembro de 2026",
+    tocTitle: "Nesta página",
+    sections: [
+      {
+        id: "acceptance",
+        heading: "1. Aceitação e escopo",
+        paragraphs: [
+          "Estes Termos de Serviço (\"Termos\") constituem um acordo entre a AIPAY INC. (\"AIsa\", \"nós\") e você ou a organização que você representa (\"você\") para uso do serviço hospedado da Waka em openwaka.com, incluindo o console web e o app Waka para Slack.",
+          "Estes Termos complementam o AIsa Services Agreement (https://aisa.one/legal/terms-of-service). Caso você auto-hospede o código aberto da OpenWaka em sua própria infraestrutura, aplica-se a licença do repositório.",
+        ],
+      },
+      {
+        id: "accounts",
+        heading: "2. Contas e administração de equipe",
+        bullets: [
+          "Forneça um e-mail válido e verificado e mantenha seu acesso protegido.",
+          "Ao criar uma equipe ou conectar um canal de workspace (como o Slack), você declara ter autorização para vincular sua organização e aprovar o acesso da Waka.",
+          "Administradores são responsáveis por convites, permissões, apps de mensagem conectados e integrações de terceiros da equipe.",
+        ],
+      },
+      {
+        id: "chat-apps",
+        heading: "3. Apps de mensagem e integrações",
+        paragraphs: [
+          "A Waka conecta-se a plataformas de terceiros (Slack, WhatsApp, Telegram) e ferramentas externas autorizadas por você, sujeitas aos termos de cada provedor.",
+          "Um administrador pode desconectar o Slack a qualquer momento em Apps de mensagem (removendo imediatamente o bot token salvo pela OpenWaka e tentando desinstalar o app no Slack) ou diretamente nas configurações de apps do Slack para confirmar a remoção e revogar o acesso.",
+        ],
+      },
+      {
+        id: "customer-data",
+        heading: "4. Seus dados e entregas",
+        bullets: [
+          "Você mantém a titularidade sobre mensagens, arquivos e dados enviados à Waka, bem como sobre relatórios, planilhas e entregas geradas para sua equipe.",
+          "Você nos concede apenas a licença limitada necessária para hospedar, processar e entregar o serviço.",
+          "Não usamos o conteúdo do seu workspace nem mensagens do Slack para treinar modelos fundamentais de IA.",
+        ],
+      },
+      {
+        id: "acceptable-use",
+        heading: "5. Uso aceitável",
+        bullets: [
+          "Não utilize a Waka para atividades ilegais, violação de direitos de terceiros, envio de spam/malware ou tentativa de burlar limites e controles de segurança.",
+          "Não envie dados de cartão de pagamento, documentos governamentais sensíveis ou prontuários médicos regulados sem acordo escrito específico.",
+          "Revise as respostas geradas por IA e cartões de confirmação antes de aprovar envios externos ou alterações em sistemas.",
+        ],
+      },
+      {
+        id: "billing",
+        heading: "6. Créditos e cobrança",
+        paragraphs: [
+          "Quando planos pagos ou créditos estiverem ativos, os valores aparecem no console e são processados via Stripe. Você pode gerenciar ou cancelar sua assinatura na página de cobrança a qualquer momento.",
+        ],
+      },
+      {
+        id: "disclaimers",
+        heading: "7. Isenções e limitação de responsabilidade",
+        paragraphs: [
+          "O serviço hospedado é fornecido \"no estado em que se encontra\" e \"conforme disponível\". Respostas de IA podem conter imprecisões; você permanece responsável por validar decisões críticas de negócio.",
+          "Na extensão máxima permitida em lei, a AIPAY INC. não responde por danos indiretos ou lucros cessantes, e nossa responsabilidade total acumulada limita-se ao valor pago por você pelo serviço hospedado da Waka nos 12 meses anteriores ao evento (ou US$ 100 em uso gratuito).",
+        ],
+      },
+      {
+        id: "termination",
+        heading: "8. Suspensão e encerramento",
+        paragraphs: [
+          "Você pode deixar de usar a Waka e desconectar seus canais a qualquer momento. Podemos suspender ou encerrar o acesso por exigência legal, prevenção de abuso ou violação material destes Termos. Exclusões de dados seguem nossa Política de Privacidade.",
+        ],
+      },
+      {
+        id: "contact",
+        heading: "9. Alterações e contato",
+        paragraphs: [
+          "Podemos atualizar estes Termos periodicamente, atualizando a data no topo desta página. O uso contínuo após a vigência implica aceitação.",
+          "AIPAY INC. (dba AIsa) · E-mail: developer@aisa.one · Site: https://openwaka.com",
+        ],
+      },
+    ],
+    relatedTitle: "Páginas relacionadas",
+    related: [
+      { href: "/privacy", label: "Política de Privacidade" },
+      { href: "/support", label: "Ajuda e Suporte" },
+      { href: "/bots", label: "Abrir Apps de mensagem" },
+    ],
+  },
+};
+
+const SUPPORT: Record<Locale, InfoDocument> = {
+  en: {
+    kicker: "Support",
+    title: "Help & Support",
+    subtitle:
+      "Install Waka in Slack, Telegram, or WhatsApp, troubleshoot common issues, or reach our engineering support team directly—no account required.",
+    tocTitle: "On this page",
+    contactCard: {
+      title: "Direct support — no login required",
+      body: "Email us anytime with your workspace name, what happened, and any error ID shown in the message.",
+      emailLabel: SUPPORT_EMAIL,
+      sla: "Typical response time: within 1–2 business days (Mon–Fri).",
+      ctaLabel: "Open Chat apps",
+      ctaHref: "/bots",
+    },
+    sections: [
+      {
+        id: "install-slack",
+        heading: "1. Connect Waka to Slack",
+        paragraphs: [
+          "Each Slack workspace connects to one OpenWaka team. A team admin completes installation in under a minute:",
+        ],
+        steps: [
+          {
+            title: "Sign in to openwaka.com",
+            body: "Open the Waka console and create or select your team.",
+          },
+          {
+            title: "Open Chat apps and click Add to Slack",
+            body: "Go to Chat apps (/bots) and choose Add to Slack. Approve the requested bot permissions in your Slack workspace.",
+          },
+          {
+            title: "Start chatting",
+            body: "Click Open chat on the Slack card to jump straight into your Waka DM, or invite @Waka to any channel and @mention it.",
+          },
+        ],
+      },
+      {
+        id: "troubleshooting",
+        heading: "2. Slack Troubleshooting & FAQ",
+        qa: [
+          {
+            q: "Waka isn't replying when I mention @Waka in a channel.",
+            a: "Make sure @Waka has been invited to that channel (type /invite @Waka in the channel). Also confirm on openwaka.com/bots that your workspace is still shown as Connected.",
+          },
+          {
+            q: "How does Waka match Slack members to my OpenWaka team?",
+            a: "Waka checks your Slack account's verified email against existing members of the connected team. If you are not yet on the team, your first DM or @mention automatically creates a regular team membership for your Slack identity. Slack guests, bots, deleted users and people from other workspaces cannot use Waka and never become team members.",
+          },
+          {
+            q: "How do I disconnect Slack and remove stored tokens?",
+            a: "A team admin can click Disconnect on the Slack card in openwaka.com/bots—this immediately deletes OpenWaka's stored encrypted bot token and attempts to uninstall the app from Slack. You can also verify or remove Waka directly in your Slack workspace app settings. To purge remaining Slack-created member records or history, email developer@aisa.one (completed within 14 business days).",
+          },
+          {
+            q: "My workspace says it is already connected to another team.",
+            a: "One Slack workspace can connect to one OpenWaka team at a time. Disconnect it from the existing team first, or email developer@aisa.one if you need help locating the previous admin.",
+          },
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "3. Telegram & WhatsApp Help",
+        bullets: [
+          "Telegram: Open Chat apps (/bots), click Link Telegram, and tap Start in Telegram within 10 minutes. Once linked, click Open chat anytime or Unlink to disconnect.",
+          "WhatsApp: Open Chat apps (/bots), click Link WhatsApp, and send the one-time code to the business number. Unlinking immediately clears stored WhatsApp thread history. AI chat on WhatsApp is available for EU, EEA, Brazil, and Türkiye numbers under Meta's AI provider rules, and scheduled results arrive within WhatsApp's 24-hour window.",
+        ],
+      },
+      {
+        id: "data-and-security",
+        heading: "4. Security, Privacy & Data Deletion",
+        paragraphs: [
+          "Need to report a security issue or request deletion of your team's data? Email developer@aisa.one with your team name and verified admin email. We acknowledge security reports promptly and complete data deletion requests within 30 days.",
+          "You can also reach AIsa directly at https://aisa.one/contact.",
+        ],
+      },
+    ],
+    relatedTitle: "Related pages",
+    related: [
+      { href: "/privacy", label: "Privacy Policy" },
+      { href: "/terms", label: "Terms of Service" },
+      { href: "/bots", label: "Open Chat apps" },
+    ],
+  },
+  zh: {
+    kicker: "帮助与支持",
+    title: "帮助与支持",
+    subtitle: "无需登录即可查看 Slack、Telegram、WhatsApp 的接入步骤、常见问题排查，或直接联系我们的工程支持团队。",
+    tocTitle: "本页目录",
+    contactCard: {
+      title: "直接联系支持（无需注册账号）",
+      body: "遇到问题随时发邮件，附上你的工作区名称、现象描述以及消息里的错误编号即可。",
+      emailLabel: SUPPORT_EMAIL,
+      sla: "常规响应时间：1–2 个工作日内（周一至周五）。",
+      ctaLabel: "打开聊天应用",
+      ctaHref: "/bots",
+    },
+    sections: [
+      {
+        id: "install-slack",
+        heading: "1. 将 Waka 接入 Slack",
+        paragraphs: ["每个 Slack 工作区对应一个 OpenWaka 团队，团队管理员不到一分钟即可完成安装："],
+        steps: [
+          {
+            title: "登录 openwaka.com",
+            body: "进入 Waka 控制台，创建或选择你的团队。",
+          },
+          {
+            title: "打开「聊天应用」并点击 Add to Slack",
+            body: "前往「聊天应用」（/bots）点击 Add to Slack，在 Slack 授权页确认机器人权限。",
+          },
+          {
+            title: "开始对话",
+            body: "点击 Slack 卡片上的 Open chat 直达与 Waka 的私聊，或在任意频道邀请 @Waka 后通过 @ 提及提问。",
+          },
+        ],
+      },
+      {
+        id: "troubleshooting",
+        heading: "2. Slack 常见问题排查",
+        qa: [
+          {
+            q: "在频道里 @Waka 没有回复怎么办？",
+            a: "请先确认已把 @Waka 邀请进该频道（在频道内发送 /invite @Waka），并检查 openwaka.com/bots 上工作区是否仍处于已连接状态。",
+          },
+          {
+            q: "Waka 如何将 Slack 成员匹配到 OpenWaka 团队？",
+            a: "Waka 会用 Slack 账号的已验证邮箱匹配当前团队成员；首次私聊或 @ 提及未匹配的成员时，会自动为其创建普通团队成员身份。Slack 访客、机器人、已删账号及其他工作区的用户不能使用 Waka，也不会成为团队成员。",
+          },
+          {
+            q: "如何断开 Slack 并删除已保存的 token？",
+            a: "管理员可在 openwaka.com/bots 的 Slack 卡片点击 Disconnect，系统会立即删除 OpenWaka 保存的加密 bot token 并尝试从 Slack 卸载应用；你也可以直接在 Slack 工作区应用设置中确认或完成卸载。如需同步清除 Slack 自动创建的成员记录或历史数据，请发邮件至 developer@aisa.one（14 个工作日内完成）。",
+          },
+          {
+            q: "提示工作区已连接到其他团队怎么办？",
+            a: "一个 Slack 工作区同一时间只能绑定一个 OpenWaka 团队。请先在原团队断开连接，如需协助可发邮件至 developer@aisa.one。",
+          },
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "3. Telegram 与 WhatsApp 使用帮助",
+        bullets: [
+          "Telegram：在「聊天应用」（/bots）点击绑定并在 10 分钟内于 Telegram 点 Start 完成关联；绑定后可直接点 Open chat，或随时 Unlink 解绑。",
+          "WhatsApp：在「聊天应用」（/bots）生成一次性绑定码发给企业号即可完成关联；解绑会立即清空 WhatsApp 线程历史。依据 Meta 规则，WhatsApp AI 对话面向欧盟、欧洲经济区、巴西和土耳其号码开放，定时任务结果受 WhatsApp 24 小时窗口限制。",
+        ],
+      },
+      {
+        id: "data-and-security",
+        heading: "4. 安全报告与数据删除",
+        paragraphs: [
+          "如需报告安全漏洞或申请删除团队数据，请使用已验证的管理员邮箱发送至 developer@aisa.one（附团队名称）。安全问题会优先响应，数据删除请求在 30 天内完成。",
+          "你也可以通过 https://aisa.one/contact 联系 AIsa 团队。",
+        ],
+      },
+    ],
+    relatedTitle: "相关页面",
+    related: [
+      { href: "/privacy", label: "隐私政策" },
+      { href: "/terms", label: "服务条款" },
+      { href: "/bots", label: "打开聊天应用" },
+    ],
+  },
+  "pt-BR": {
+    kicker: "Suporte",
+    title: "Ajuda e Suporte",
+    subtitle:
+      "Configure a Waka no Slack, Telegram ou WhatsApp, resolva dúvidas comuns ou fale direto com nossa equipe de suporte — sem precisar criar uma conta.",
+    tocTitle: "Nesta página",
+    contactCard: {
+      title: "Suporte direto — sem login obrigatório",
+      body: "Envie um e-mail a qualquer momento com o nome do workspace, o que aconteceu e eventual código de erro exibido na mensagem.",
+      emailLabel: SUPPORT_EMAIL,
+      sla: "Prazo médio de resposta: em 1–2 dias úteis (seg–sex).",
+      ctaLabel: "Abrir Apps de mensagem",
+      ctaHref: "/bots",
+    },
+    sections: [
+      {
+        id: "install-slack",
+        heading: "1. Conectar a Waka ao Slack",
+        paragraphs: ["Cada workspace do Slack conecta-se a uma equipe na OpenWaka. Um administrador conclui a instalação em menos de um minuto:"],
+        steps: [
+          {
+            title: "Entre em openwaka.com",
+            body: "Abra o console da Waka e crie ou selecione sua equipe.",
+          },
+          {
+            title: "Abra Apps de mensagem e clique em Add to Slack",
+            body: "Vá para Apps de mensagem (/bots), clique em Add to Slack e aprove as permissões do bot no workspace.",
+          },
+          {
+            title: "Comece a conversar",
+            body: "Clique em Open chat no cartão do Slack para abrir a DM com a Waka, ou convide @Waka para qualquer canal e mencione-a.",
+          },
+        ],
+      },
+      {
+        id: "troubleshooting",
+        heading: "2. Solução de problemas no Slack",
+        qa: [
+          {
+            q: "A Waka não responde quando menciono @Waka em um canal.",
+            a: "Confirme se @Waka foi convidada para o canal (digite /invite @Waka) e verifique em openwaka.com/bots se o workspace continua marcado como conectado.",
+          },
+          {
+            q: "Como a Waka associa membros do Slack à minha equipe?",
+            a: "A Waka compara o e-mail verificado do Slack com os membros da equipe conectada. Na primeira DM ou menção, cria automaticamente um membro regular para aquela identidade do Slack. Convidados do Slack, bots, usuários excluídos e pessoas de outros workspaces não podem usar a Waka e nunca viram membros da equipe.",
+          },
+          {
+            q: "Como desconectar o Slack e remover os tokens salvos?",
+            a: "Um administrador pode clicar em Disconnect no cartão do Slack em openwaka.com/bots — isso exclui imediatamente o bot token criptografado armazenado pela OpenWaka e tenta desinstalar o app no Slack. Você também pode confirmar ou remover o app diretamente nas configurações do workspace do Slack. Para apagar membros criados via Slack ou histórico restante, escreva para developer@aisa.one (até 14 dias úteis).",
+          },
+          {
+            q: "Aparece que o workspace já está conectado a outra equipe.",
+            a: "Cada workspace do Slack pode ficar vinculado a uma equipe por vez. Desconecte-o na equipe anterior ou escreva para developer@aisa.one para ajuda.",
+          },
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "3. Ajuda para Telegram e WhatsApp",
+        bullets: [
+          "Telegram: abra Apps de mensagem (/bots), clique em vincular e toque em Start no Telegram em até 10 minutos. Depois, use Open chat ou desvincule quando quiser.",
+          "WhatsApp: abra Apps de mensagem (/bots), gere o código único e envie para o número comercial. Desvincular apaga imediatamente o histórico do WhatsApp. Seguindo as regras da Meta, o chat de IA no WhatsApp funciona para números da UE, EEE, Brasil e Turquia, e tarefas agendadas respeitam a janela de 24 horas do WhatsApp.",
+        ],
+      },
+      {
+        id: "data-and-security",
+        heading: "4. Segurança, privacidade e exclusão de dados",
+        paragraphs: [
+          "Para relatar uma vulnerabilidade ou pedir exclusão dos dados da sua equipe, escreva para developer@aisa.one usando o e-mail verificado do administrador com o nome da equipe. Relatos de segurança têm prioridade e exclusões são concluídas em até 30 dias.",
+          "Você também pode falar com a AIsa em https://aisa.one/contact.",
+        ],
+      },
+    ],
+    relatedTitle: "Páginas relacionadas",
+    related: [
+      { href: "/privacy", label: "Política de Privacidade" },
+      { href: "/terms", label: "Termos de Serviço" },
+      { href: "/bots", label: "Abrir Apps de mensagem" },
+    ],
+  },
+};
+
+export function getInfoDocument(page: InfoPageId, locale: Locale): InfoDocument {
+  if (page === "privacy") return PRIVACY[locale];
+  if (page === "terms") return TERMS[locale];
+  if (page === "security") return SECURITY[locale];
+  return SUPPORT[locale];
+}

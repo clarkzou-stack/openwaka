@@ -1,0 +1,92 @@
+{
+  "en": [
+    {
+      "id": "read:user",
+      "label": "Basic account information",
+      "description": "Read the connected GitHub account profile so OOMOL can identify this connection.",
+      "required": true,
+      "defaultSelected": true,
+      "risk": "standard"
+    },
+    {
+      "id": "repo",
+      "label": "Repository access",
+      "description": "Read and modify public and private repositories, issues, pull requests, statuses, and repository contents.",
+      "required": false,
+      "defaultSelected": true,
+      "risk": "sensitive"
+    },
+    {
+      "id": "user:email",
+      "label": "Email addresses",
+      "description": "Read email addresses associated with the connected GitHub account.",
+      "required": false,
+      "defaultSelected": false,
+      "risk": "sensitive"
+    },
+    {
+      "id": "workflow",
+      "label": "GitHub Actions workflows",
+      "description": "Create and update GitHub Actions workflow files.",
+      "required": false,
+      "defaultSelected": false,
+      "risk": "sensitive",
+      "requires": [
+        "repo"
+      ]
+    },
+    {
+      "id": "delete_repo",
+      "label": "Delete repositories",
+      "description": "Permanently delete repositories through GitHub.",
+      "required": false,
+      "defaultSelected": false,
+      "risk": "destructive"
+    }
+  ],
+  "zh": [
+    {
+      "id": "read:user",
+      "label": "基本账户信息",
+      "description": "读取已连接的 GitHub 账户资料，以便 OOMOL 识别此连接。",
+      "required": true,
+      "defaultSelected": true,
+      "risk": "standard"
+    },
+    {
+      "id": "repo",
+      "label": "仓库访问权限",
+      "description": "读取和修改公共及私有仓库、议题、拉取请求、状态和仓库内容。",
+      "required": false,
+      "defaultSelected": true,
+      "risk": "sensitive"
+    },
+    {
+      "id": "user:email",
+      "label": "电子邮件地址",
+      "description": "读取与已连接的 GitHub 账户关联的电子邮件地址。",
+      "required": false,
+      "defaultSelected": false,
+      "risk": "sensitive"
+    },
+    {
+      "id": "workflow",
+      "label": "GitHub Actions 工作流",
+      "description": "创建和更新 GitHub Actions 工作流文件。",
+      "required": false,
+      "defaultSelected": false,
+      "risk": "sensitive",
+      "requires": [
+        "repo"
+      ]
+    },
+    {
+      "id": "delete_repo",
+      "label": "删除仓库",
+      "description": "通过 GitHub 永久删除仓库。",
+      "required": false,
+      "defaultSelected": false,
+      "risk": "destructive"
+    }
+  ]
+}

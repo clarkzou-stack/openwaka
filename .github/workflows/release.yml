@@ -1,0 +1,55 @@
+name: release
+
+on:
+  workflow_run:
+    workflows: ["ci"]
+    branches: ["main"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+      queue: max
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - id: version
+        run: node scripts/next-release-tag.mjs --sha "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+      - name: Push annotated release tag
+        if: steps.version.outputs.already_tagged == 'false'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' tag -a "$TAG" "$HEAD_SHA" -m "$TAG"
+          git push origin "refs/tags/$TAG"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          ALREADY_TAGGED: ${{ steps.version.outputs.already_tagged }}
+        run: |
+          # A rerun can finish publishing if an earlier run stopped after the tag push.
+          if [[ "$ALREADY_TAGGED" == true ]] && gh release view "$TAG" >/dev/null; then
+            echo "Release $TAG already exists for $HEAD_SHA"
+          else
+            gh release create "$TAG" --target "$HEAD_SHA" --title "$TAG" --generate-notes --verify-tag
+          fi

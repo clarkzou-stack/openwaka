@@ -1,0 +1,536 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { X } from "lucide-react";
+import { toast } from "sonner";
+
+import { TaskChannelLogo, isPrivateChat, useReminderCopy } from "@/components/reminder-parts";
+import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  HIGH_FREQUENCY_RUNS_PER_DAY,
+  MIN_INTERVAL_MINUTES,
+  cadenceOf,
+  defaultOnceAt,
+  scheduleFromForm,
+  scheduleRunsPerDay,
+  weekdayLabel,
+  type ScheduleCadence,
+} from "@/lib/api/reminder-view-model";
+import { errorCopyKey } from "@/lib/error-copy";
+import type { TranslationKey } from "@/lib/i18n";
+import { useDemo, type ReminderItem, type ReminderTarget } from "@/lib/state";
+
+const CADENCES: ScheduleCadence[] = ["once", "daily", "workdays", "weekly", "monthly", "interval"];
+const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
+const FIELD_LABEL = "text-[13px] font-medium text-foreground";
+const WARNING_BOX = "bg-warning-bg px-3 py-2.5 text-[13px] text-warning";
+
+/** Only show the channel selector when creating or duplicating with at least two available delivery channels. */
+export function shouldShowReminderTargetSelector(mode: ReminderFormMode, targets: readonly ReminderTarget[]): boolean {
+  return mode.kind !== "edit" && targets.length >= 2;
+}
+
+/** Console creation and duplication always save a personal task running separately; edits keep existing settings. */
+export function reminderFormSubmissionMeta(mode: ReminderFormMode) {
+  if (mode.kind === "edit") {
+    return {
+      chatId: mode.item.chatId,
+      visibility: mode.item.visibility,
+      contextMode: mode.item.contextMode,
+    };
+  }
+  return {
+    chatId: null,
+    visibility: "personal" as const,
+    contextMode: "task" as const,
+  };
+}
+
+/** Create or edit a task, or duplicate it as a new task owned by the current user. */
+export type ReminderFormMode = { kind: "create" } | { kind: "edit"; item: ReminderItem } | { kind: "duplicate"; item: ReminderItem };
+
+type FormErrors = { title?: string; instruction?: string; schedule?: string; target?: string; aisaBudget?: string; save?: string };
+
+function formatBudgetInput(micros: number | null | undefined): string {
+  if (micros === null || micros === undefined) return "";
+  const dollars = (micros / 1_000_000).toFixed(4).replace(/0+$/, "");
+  const [whole, frac = ""] = dollars.split(".");
+  return frac.length <= 2 ? `${whole}.${frac.padEnd(2, "0")}` : `${whole}.${frac}`;
+}
+
+function parseBudgetInput(raw: string): { ok: true; micros: number | null } | { ok: false } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, micros: null };
+  if (!/^\d+(?:\.\d{1,4})?$/.test(trimmed)) return { ok: false };
+  const amount = Number(trimmed);
+  if (!Number.isFinite(amount) || amount < 0) return { ok: false };
+  const micros = Math.round(amount * 1_000_000);
+  if (!Number.isSafeInteger(micros)) return { ok: false };
+  return { ok: true, micros };
+}
+
+/** Map server error codes to form fields and messages. Unknown codes use a toast. */
+function saveErrorField(code: string): { field: keyof FormErrors; key: TranslationKey } | null {
+  if (code === "interval_too_short") return { field: "schedule", key: "remindersErrorIntervalTooShort" };
+  if (code === "schedule_in_past") return { field: "schedule", key: "remindersErrorScheduleInPast" };
+  if (code.startsWith("schedule_")) return { field: "schedule", key: "remindersErrorScheduleInvalid" };
+  if (code === "title_required") return { field: "title", key: "remindersErrorTitleRequired" };
+  if (code === "instruction_required") return { field: "instruction", key: "remindersErrorInstructionRequired" };
+  if (code === "target_invalid") return { field: "target", key: "remindersErrorTargetInvalid" };
+  if (code === "channel_not_connected") return { field: "target", key: "remindersRunRejectedChannel" };
+  if (code === "aisa_budget_invalid") return { field: "aisaBudget", key: "remindersErrorAisaBudgetInvalid" };
+  return null;
+}
+
+export function ReminderFormDialog({
+  mode,
+  onClose,
+  onSaved,
+  finalFocus,
+}: {
+  /** Null when closed. */
+  mode: ReminderFormMode | null;
+  onClose: () => void;
+  /** Called with the new task ID after creation or duplication, or the existing ID after an edit. */
+  onSaved?: (id: string | null) => void;
+  finalFocus?: React.RefObject<HTMLElement | null>;
+}) {
+  // Keep the previous form visible during the closing animation. Mount a fresh form with the current task's state on each open.
+  const [shown, setShown] = React.useState<{ mode: ReminderFormMode; key: number } | null>(null);
+  if (mode && mode !== shown?.mode) setShown({ mode, key: (shown?.key ?? 0) + 1 });
+  return (
+    <Dialog
+      open={mode !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="gap-4 p-6 sm:max-w-[520px]" showCloseButton={false} finalFocus={finalFocus}>
+        {shown ? <ReminderFormBody key={shown.key} mode={shown.mode} onClose={onClose} onSaved={onSaved} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReminderFormBody({
+  mode,
+  onClose,
+  onSaved,
+}: {
+  mode: ReminderFormMode;
+  onClose: () => void;
+  onSaved?: (id: string | null) => void;
+}) {
+  const { addReminder, updateReminder, state } = useDemo();
+  const targets = state.reminderTargets;
+  const minIntervalMinutes = state.minIntervalMinutes;
+  const isHobbyInterval = minIntervalMinutes > MIN_INTERVAL_MINUTES;
+  const { locale, t, targetLabel } = useReminderCopy();
+  const intervalTooShortMessage = t(
+    isHobbyInterval ? "remindersErrorIntervalTooShortHobby" : "remindersErrorIntervalTooShort",
+    { minutes: String(minIntervalMinutes) },
+  );
+  const userTimeZone = useMemberTimeZone();
+
+  const editing = mode.kind === "edit" ? mode.item : null;
+  const source = mode.kind !== "create" ? mode.item : null;
+  // Edit keeps existing values. A copy adds a title suffix and replaces past one-off times with the next default. New tasks use the defaults.
+  const [initial] = React.useState(() => {
+    const schedule = source?.schedule ?? null;
+    const zone = editing?.timeZone ?? userTimeZone;
+    const onceAt = schedule?.kind === "once" && schedule.at ? schedule.at : null;
+    return {
+      title: mode.kind === "duplicate" && source ? t("remindersCopyTitle", { title: source.title }).slice(0, 60) : (source?.title ?? ""),
+      instruction: source?.instruction ?? "",
+      cadence: source ? cadenceOf(schedule) : ("daily" as ScheduleCadence),
+      at: onceAt && (editing || Date.parse(onceAt) > Date.now()) ? onceAt : defaultOnceAt(zone),
+      time: schedule?.time ?? "09:00",
+      weekdays: schedule?.kind === "weekly" && schedule.weekdays?.length ? schedule.weekdays : [1],
+      dayOfMonth: schedule?.dayOfMonth ?? 1,
+      everyMinutes: schedule?.everyMinutes ?? 60,
+      intervalStart: schedule?.kind === "interval" && editing ? (schedule.at ?? null) : null,
+      aisaBudget: formatBudgetInput(source?.aisaBudgetMicros),
+      // New tasks go to web chat; a copy keeps its source's WhatsApp target while WhatsApp is available.
+      platform: (source?.channel === "whatsapp" && targets.includes("whatsapp") ? "whatsapp" : "web") as ReminderTarget,
+    };
+  });
+
+  const [title, setTitle] = React.useState(initial.title);
+  const [instruction, setInstruction] = React.useState(initial.instruction);
+  const [cadence, setCadence] = React.useState<ScheduleCadence>(initial.cadence);
+  const [at, setAt] = React.useState(initial.at);
+  const [time, setTime] = React.useState(initial.time);
+  const [weekdays, setWeekdays] = React.useState<number[]>(initial.weekdays);
+  const [dayOfMonth, setDayOfMonth] = React.useState(initial.dayOfMonth);
+  const [everyMinutes, setEveryMinutes] = React.useState(initial.everyMinutes);
+  const [intervalStart] = React.useState<string | null>(initial.intervalStart);
+  const [platform, setPlatform] = React.useState<ReminderTarget>(initial.platform);
+  const [aisaBudget, setAisaBudget] = React.useState(initial.aisaBudget);
+  const showAisaBudget = state.aisaEnabled || (source?.aisaBudgetMicros !== null && source?.aisaBudgetMicros !== undefined);
+  const showTargetSelector = shouldShowReminderTargetSelector(mode, targets);
+  const parsedBudgetPreview = parseBudgetInput(aisaBudget);
+  const [errors, setErrors] = React.useState<FormErrors>({});
+  const [saving, setSaving] = React.useState(false);
+
+  const formTimeZone = editing?.timeZone ?? userTimeZone;
+  const draftSchedule = scheduleFromForm({ cadence, at, time, weekdays, dayOfMonth, everyMinutes, intervalStart });
+  const runsPerDay = scheduleRunsPerDay(draftSchedule);
+  const highFrequency = runsPerDay > HIGH_FREQUENCY_RUNS_PER_DAY;
+
+  const privateChat = editing ? isPrivateChat(editing) : false;
+  const instructionLocked = privateChat && !editing?.mine;
+
+  const cadenceLabel = (value: ScheduleCadence) =>
+    t(
+      value === "once"
+        ? "remindersCadenceOnce"
+        : value === "daily"
+          ? "remindersCadenceDaily"
+          : value === "workdays"
+            ? "remindersCadenceWeekdays"
+            : value === "weekly"
+              ? "remindersCadenceWeekly"
+              : value === "monthly"
+                ? "remindersCadenceMonthly"
+                : "remindersCadenceInterval",
+    );
+
+  const handleSave = (event: React.FormEvent) => {
+    event.preventDefault();
+    const next: FormErrors = {};
+    if (!title.trim() || Array.from(title.trim()).length > 60) next.title = t("remindersErrorTitleRequired");
+    if (!instruction.trim() || Array.from(instruction.trim()).length > 2000) next.instruction = t("remindersErrorInstructionRequired");
+    if (cadence === "once" && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) next.schedule = t("remindersErrorScheduleInvalid");
+    if (cadence !== "once" && cadence !== "interval" && !/^\d{2}:\d{2}$/.test(time)) next.schedule = t("remindersErrorScheduleInvalid");
+    if (cadence === "weekly" && weekdays.length === 0) next.schedule = t("remindersErrorWeekdaysRequired");
+    if (cadence === "monthly" && (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31)) {
+      next.schedule = t("remindersErrorScheduleInvalid");
+    }
+    if (cadence === "interval" && (!Number.isInteger(everyMinutes) || everyMinutes < minIntervalMinutes)) {
+      next.schedule = intervalTooShortMessage;
+    }
+    const parsedBudget = showAisaBudget ? parseBudgetInput(aisaBudget) : { ok: true as const, micros: source?.aisaBudgetMicros ?? null };
+    if (!parsedBudget.ok) next.aisaBudget = t("remindersErrorAisaBudgetInvalid");
+    if (Object.keys(next).length > 0) {
+      setErrors(next);
+      return;
+    }
+    if (saving || !parsedBudget.ok) return;
+    const draft = {
+      title: title.trim(),
+      instruction: instruction.trim(),
+      schedule: draftSchedule,
+      ...reminderFormSubmissionMeta(mode),
+      ...(showAisaBudget ? { aisaBudgetMicros: parsedBudget.micros } : {}),
+      platform: editing ? undefined : platform,
+    };
+    setSaving(true);
+    const saved = editing ? updateReminder(editing.id, draft) : addReminder(draft);
+    void saved
+      .then((result) => {
+        if (result.error) {
+          const mapped = saveErrorField(result.error);
+          if (mapped) {
+            setErrors({
+              [mapped.field]: result.error === "interval_too_short" ? intervalTooShortMessage : t(mapped.key),
+            });
+          } else toast.error(t("remindersErrorSaveFailed"), { description: t(errorCopyKey(result.error)) });
+          return;
+        }
+        toast.success(t(editing ? "remindersToastSaved" : "remindersToastCreated", { title: draft.title }));
+        onSaved?.(editing ? editing.id : (result.id ?? null));
+        onClose();
+      })
+      .finally(() => setSaving(false));
+  };
+
+  const dialogTitle = editing ? "remindersDialogTitleEdit" : mode.kind === "duplicate" ? "remindersDialogTitleDuplicate" : "remindersDialogTitleNew";
+
+  return (
+    <>
+        <div className="flex items-center gap-3">
+          <DialogTitle className="flex-1">{t(dialogTitle)}</DialogTitle>
+          <DialogClose render={<Button variant="ghost" size="icon-sm" className="-mr-1.5" aria-label={t("close")} />}>
+            <X className="size-[18px]" />
+          </DialogClose>
+        </div>
+
+        <form noValidate onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-2">
+            <label htmlFor="reminder-title" className={FIELD_LABEL}>
+              {t("remindersFieldTitle")}
+            </label>
+            <Input
+              id="reminder-title"
+              placeholder={t("remindersFieldTitlePlaceholder")}
+              value={title}
+              aria-invalid={errors.title ? true : undefined}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+              }}
+            />
+            {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="reminder-instruction" className={FIELD_LABEL}>
+              {t("remindersFieldInstruction")}
+            </label>
+            <Textarea
+              id="reminder-instruction"
+              placeholder={t("remindersFieldInstructionPlaceholder")}
+              value={instruction}
+              disabled={instructionLocked}
+              aria-invalid={errors.instruction ? true : undefined}
+              onChange={(event) => {
+                setInstruction(event.target.value);
+                if (errors.instruction) setErrors((prev) => ({ ...prev, instruction: undefined }));
+              }}
+              rows={4}
+              className="text-sm leading-normal"
+            />
+            {errors.instruction && <p className="text-xs text-destructive">{errors.instruction}</p>}
+            {instructionLocked ? <p className="text-xs text-muted-foreground">{t("remindersPrivateChatNote")}</p> : null}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <span className={FIELD_LABEL}>{t("remindersFieldType")}</span>
+                <Select
+                  value={cadence}
+                  onValueChange={(value) => {
+                    if (!value || !CADENCES.includes(value as ScheduleCadence)) return;
+                    setCadence(value as ScheduleCadence);
+                    if (errors.schedule) setErrors((prev) => ({ ...prev, schedule: undefined }));
+                  }}
+                >
+                  <SelectTrigger className="h-[38px] w-full" aria-label={t("remindersFieldType")}>
+                    <SelectValue>{(value) => cadenceLabel((value as ScheduleCadence) ?? "daily")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CADENCES.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {cadenceLabel(value)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {cadence === "once" ? (
+                <div className="flex flex-col gap-2 sm:w-52">
+                  <label htmlFor="reminder-at" className={FIELD_LABEL}>
+                    {t("remindersFieldAt")}
+                  </label>
+                  <Input
+                    id="reminder-at"
+                    type="datetime-local"
+                    className="h-[38px]"
+                    value={at}
+                    aria-invalid={errors.schedule ? true : undefined}
+                    onChange={(event) => {
+                      setAt(event.target.value);
+                      if (errors.schedule) setErrors((prev) => ({ ...prev, schedule: undefined }));
+                    }}
+                  />
+                </div>
+              ) : null}
+
+              {cadence === "monthly" ? (
+                <div className="flex flex-col gap-2 sm:w-28">
+                  <label htmlFor="reminder-day" className={FIELD_LABEL}>
+                    {t("remindersFieldDayOfMonth")}
+                  </label>
+                  <Input
+                    id="reminder-day"
+                    type="number"
+                    min={1}
+                    max={31}
+                    className="h-[38px]"
+                    value={dayOfMonth}
+                    aria-invalid={errors.schedule ? true : undefined}
+                    onChange={(event) => {
+                      setDayOfMonth(Number(event.target.value));
+                      if (errors.schedule) setErrors((prev) => ({ ...prev, schedule: undefined }));
+                    }}
+                  />
+                </div>
+              ) : null}
+
+              {cadence !== "once" && cadence !== "interval" ? (
+                <div className="flex flex-col gap-2 sm:w-[120px]">
+                  <label htmlFor="reminder-time" className={FIELD_LABEL}>
+                    {t("remindersFieldTime")}
+                  </label>
+                  <Input
+                    id="reminder-time"
+                    type="time"
+                    className="h-[38px]"
+                    value={time}
+                    aria-invalid={errors.schedule ? true : undefined}
+                    onChange={(event) => {
+                      setTime(event.target.value);
+                      if (errors.schedule) setErrors((prev) => ({ ...prev, schedule: undefined }));
+                    }}
+                  />
+                </div>
+              ) : null}
+
+              {cadence === "interval" ? (
+                <div className="flex flex-col gap-2 sm:w-52">
+                  <label htmlFor="reminder-every" className={FIELD_LABEL}>
+                    {t("remindersFieldEveryMinutes", { minutes: String(minIntervalMinutes) })}
+                  </label>
+                  <Input
+                    id="reminder-every"
+                    type="number"
+                    min={minIntervalMinutes}
+                    step={5}
+                    className="h-[38px]"
+                    value={everyMinutes}
+                    aria-invalid={errors.schedule ? true : undefined}
+                    onChange={(event) => {
+                      setEveryMinutes(Number(event.target.value));
+                      if (errors.schedule) setErrors((prev) => ({ ...prev, schedule: undefined }));
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {cadence === "weekly" ? (
+              <div className="flex flex-wrap gap-1" role="group" aria-label={t("remindersFieldWeekdays")}>
+                {ALL_WEEKDAYS.map((day) => {
+                  const on = weekdays.includes(day);
+                  return (
+                    <Button
+                      key={day}
+                      type="button"
+                      size="sm"
+                      variant={on ? "default" : "outline"}
+                      aria-pressed={on}
+                      className="px-2.5"
+                      onClick={() => setWeekdays((prev) => (on ? prev.filter((d) => d !== day) : [...prev, day].sort((a, b) => a - b)))}
+                    >
+                      {weekdayLabel(day, locale)}
+                    </Button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {errors.schedule && <p role="alert" className="text-xs text-destructive">{errors.schedule}</p>}
+            {cadence === "interval" && isHobbyInterval ? (
+              <p className="text-xs text-muted-foreground">
+                {t("remindersFieldEveryMinutesHobbyHint", { minutes: String(minIntervalMinutes) })}
+              </p>
+            ) : null}
+            <p className="text-xs text-muted-foreground">{t("remindersFieldScheduleHint", { tz: formTimeZone })}</p>
+            {highFrequency ? (
+              <p role="status" className={WARNING_BOX}>
+                {showAisaBudget && parsedBudgetPreview.ok && parsedBudgetPreview.micros && parsedBudgetPreview.micros > 0
+                  ? t("remindersWarnHighFrequencyWithBudget", {
+                    count: String(runsPerDay),
+                    daily: `US$${((runsPerDay * parsedBudgetPreview.micros) / 1_000_000).toFixed(2)}`,
+                  })
+                  : t("remindersWarnHighFrequency", { count: String(runsPerDay) })}
+              </p>
+            ) : null}
+          </div>
+
+          {showTargetSelector ? (
+            <div className="flex flex-col gap-2">
+              <span id="reminder-target-label" className={FIELD_LABEL}>{t("remindersFieldTarget")}</span>
+              <Select
+                value={platform}
+                onValueChange={(value) => {
+                  if (value !== "web" && value !== "whatsapp") return;
+                  setPlatform(value);
+                  if (errors.target) setErrors((prev) => ({ ...prev, target: undefined }));
+                }}
+              >
+                <SelectTrigger className="h-[38px] w-full" aria-labelledby="reminder-target-label">
+                  <SelectValue>
+                    {(value) => (
+                      <span className="flex items-center gap-2">
+                        <TaskChannelLogo channel={value as ReminderTarget} className="size-4" />
+                        {targetLabel(newTarget(value as ReminderTarget))}
+                      </span>
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {targets.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      <span className="flex items-center gap-2">
+                        <TaskChannelLogo channel={value} className="size-4" />
+                        {targetLabel(newTarget(value))}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+          {errors.target ? (
+            <p role="alert" className={showTargetSelector ? "-mt-2 text-xs text-destructive" : "text-xs text-destructive"}>
+              {errors.target}{" "}
+              <Link href="/bots" className="font-medium text-foreground underline underline-offset-2">
+                {t("remindersOpenBots")}
+              </Link>
+            </p>
+          ) : null}
+          {showAisaBudget ? (
+            <div className="space-y-2">
+              <label htmlFor="reminder-aisa-budget" className={FIELD_LABEL}>
+                {t("remindersFieldAisaBudget")}
+              </label>
+              <Input
+                id="reminder-aisa-budget"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                placeholder={t("remindersFieldAisaBudgetPlaceholder")}
+                value={aisaBudget}
+                aria-invalid={errors.aisaBudget ? true : undefined}
+                onChange={(event) => {
+                  setAisaBudget(event.target.value);
+                  if (errors.aisaBudget) setErrors((prev) => ({ ...prev, aisaBudget: undefined }));
+                }}
+              />
+              {errors.aisaBudget ? <p className="text-xs text-destructive">{errors.aisaBudget}</p> : null}
+              <p className="text-xs text-muted-foreground">{t("remindersFieldAisaBudgetHint")}</p>
+            </div>
+          ) : null}
+          {errors.save ? (
+            <p role="alert" className="text-xs text-destructive">
+              {errors.save}
+            </p>
+          ) : null}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("cancel")}
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {editing ? t("remindersSaveBtn") : t("remindersCreateBtn")}
+            </Button>
+          </DialogFooter>
+        </form>
+    </>
+  );
+}
+
+/** A new task's target as the label helper reads it: the creator's own conversation in that channel. */
+function newTarget(channel: ReminderTarget) {
+  return { channel, chatId: null, mine: true, createdBy: null };
+}

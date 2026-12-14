@@ -1,0 +1,143 @@
+import { htmlLanguage, type Locale } from "../locale";
+import { appBaseURL } from "../auth/origin";
+import { docsPublicOrigin } from "../docs-origin";
+import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
+import { db, deleteDoc, listDocs, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDoc, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocAttachmentMeta } from "@waka/db";
+import { docReaderPath } from "../doc-path";
+
+export const DOC_ROBOTS_HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex";
+export const DOC_ROBOTS_METADATA = {
+  index: false,
+  follow: false,
+  noarchive: true,
+  nosnippet: true,
+  noimageindex: true,
+} as const;
+const HEADERS = {
+  "cache-control": "private, no-store",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-robots-tag": DOC_ROBOTS_HEADER,
+};
+const DOC_ERROR_CSP = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+/** `frame` is the snapshot inside the reader page; `inline` and `attachment` are the stored bytes unchanged. */
+export type DocFileMode = "frame" | "inline" | "attachment";
+
+export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), frame = false) {
+  const sources = new Set<string>();
+  // Older snapshots can pin the former app host, now the public reader, for the same two runtime scripts.
+  for (const candidate of [origin, publishingOrigin, docsPublicOrigin()]) {
+    if (!candidate || !URL.canParse(candidate)) continue;
+    const url = new URL(candidate);
+    if (!["http:", "https:"].includes(url.protocol)) continue;
+    for (const file of ["ui.js", "mermaid.min.js"]) sources.add(`${url.origin}/docs-runtime/v1/${file}`);
+    if (frame && candidate === origin) sources.add(`${url.origin}${DOC_FRAME_SCRIPT_PATH}`);
+  }
+  const scriptSrc = [...sources].join(" ") || "'none'";
+  return `sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: https:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+}
+export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
+export function docFailure(error: unknown) {
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400 })[error.code]);
+  return docJson({ error: "doc_unavailable" }, 503);
+}
+export function docVersionParam(url: URL) {
+  const raw = url.searchParams.get("version");
+  if (raw === null) return undefined;
+  if (!/^[1-9]\d{0,8}$/.test(raw)) throw new DocError("invalid_doc");
+  return Number(raw);
+}
+export function docSnapshotParam(url: URL) {
+  const raw = url.searchParams.get("snapshot");
+  if (raw === null) return undefined;
+  if (!DOC_SNAPSHOT_SHA256.test(raw)) throw new DocError("invalid_doc");
+  return raw;
+}
+export async function docsListResponse(actor: DocActor, url: URL) {
+  const offset = url.searchParams.get("offset"), limit = url.searchParams.get("limit");
+  if ((offset !== null && !/^\d{1,8}$/.test(offset)) || (limit !== null && !/^\d{1,3}$/.test(limit))) throw new DocError("invalid_doc");
+  return docJson(await listDocs(actor, { query: url.searchParams.get("query") ?? undefined, sort: url.searchParams.get("sort") ?? undefined, visibility: url.searchParams.get("visibility") ?? undefined, creator: url.searchParams.get("creator") ?? undefined, offset: offset === null ? undefined : Number(offset), limit: limit === null ? undefined : Number(limit) }));
+}
+type BlobStoreSource = BlobStore | null | undefined | (() => BlobStore | null | undefined);
+export async function docDetailResponse(docId: string, userId: string | null, version?: number, blobs?: BlobStoreSource) {
+  const f = await readDoc({ docId, userId, version });
+  let attachments: DocAttachmentMeta[] = [];
+  let attachmentsStatus: "available" | "unavailable" = "available";
+  try {
+    const store = typeof blobs === "function" ? blobs() : blobs;
+    if (!store) {
+      attachmentsStatus = "unavailable";
+    } else {
+      attachments = await listDocVersionAttachments(store, { organizationId: f.doc.organizationId, docId: f.doc.id, versionId: f.version.id });
+    }
+  } catch {
+    attachmentsStatus = "unavailable";
+  }
+  // Members see the team in the reader's toolbar; visitors get no organization identifiers.
+  const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
+  return docJson({ id: f.doc.id, title: f.doc.title, visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+    member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
+    version: { number: f.version.number, createdAt: f.version.createdAt, size: f.version.size, snapshot: f.version.sourceSha256 } });
+}
+export async function docHistoryResponse(actor: DocActor, docId: string) {
+  const versions = await listDocVersions(actor, docId);
+  return docJson({ items: versions.map(v => ({ number: v.number, createdAt: v.createdAt, publisherName: v.publisher?.name ?? null })) });
+}
+export async function docManageResponse(actor: DocActor, docId: string, body: unknown) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new DocError("invalid_doc");
+  const b = body as Record<string, unknown>;
+  if (Object.keys(b).some(k => !["title", "visibility", "confirmPublic"].includes(k)) || (b.title !== undefined && typeof b.title !== "string") || (b.visibility !== undefined && b.visibility !== "team" && b.visibility !== "public")) throw new DocError("invalid_doc");
+  if (b.visibility === "public" && b.confirmPublic !== true) return docJson({ error: "public_confirmation_required" }, 400);
+  return docJson(await updateDoc(actor, docId, { title: b.title as string | undefined, visibility: b.visibility as "team" | "public" | undefined }));
+}
+export async function docRestoreResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
+  const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean } | null;
+  if (!b || b.confirmRestore !== true || !Number.isSafeInteger(b.version) || b.version! < 1 || !Number.isSafeInteger(b.expectedVersion) || b.expectedVersion! < 1) throw new DocError("invalid_doc");
+  const r = await restoreDoc(actor, docId, b.version!, b.expectedVersion!, blobs);
+  return docJson({ id: r.doc.id, version: r.version.number });
+}
+export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }
+export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
+  const next = login && docReaderPath(login.docId, login.version);
+  const copy = {
+    en: { title: "Document unavailable", retry: "Refresh or sign in with an authorized account.", signIn: "Sign in" },
+    zh: { title: "文档暂时无法显示", retry: "请刷新重试，或使用有权限的账号登录。", signIn: "登录" },
+    "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada.", signIn: "Entrar" },
+  }[locale];
+  const signIn = next ? `<a href="/login?next=${encodeURIComponent(next)}">${copy.signIn}</a>` : "";
+
+  return new Response(`<!doctype html><html lang="${htmlLanguage(locale)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy.title}</title><body style="font:16px system-ui;padding:32px"><h1>${copy.title}</h1><p>${copy.retry}</p>${signIn}</body></html>`, { status: docFailure(error).status, headers: { ...HEADERS, "content-type": "text/html; charset=utf-8", "content-security-policy": DOC_ERROR_CSP } });
+}
+export function docFileHeaders(title: string, version: number, format: "html" | "pdf", disposition = "attachment") {
+  const name = encodeURIComponent(`${title}-v${version}.${format}`).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return { ...HEADERS, "content-disposition": `${disposition}; filename*=UTF-8''${name}` };
+}
+
+export async function docFileResponse(input: { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal }) {
+  const f = await openDocHtml(input);
+  const frame = input.mode === "frame";
+  return new Response(frame ? withDocFrameScript(f.body) : f.body, {
+    headers: {
+      ...docFileHeaders(f.doc.title, f.version.number, "html", input.mode === "attachment" || !input.mode ? "attachment" : "inline"),
+      ...(frame ? {} : { "content-length": String(f.version.size) }),
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": docContentCsp(input.origin, undefined, frame),
+    },
+  });
+}
+export async function docAttachmentResponse(input: { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; name: string; signal?: AbortSignal }) {
+  const f = await openDocAttachment(input);
+  const encoded = encodeURIComponent(f.name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const ext = /\.[A-Za-z0-9]{1,16}$/.exec(f.name)?.[0] ?? "";
+  const stem = ext ? f.name.slice(0, -ext.length) : f.name;
+  const asciiStem = stem.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  const asciiFallback = `${!asciiStem || /^_+$/.test(asciiStem) ? "attachment" : asciiStem}${ext}`;
+  return new Response(f.body, {
+    headers: {
+      ...HEADERS,
+      "content-length": String(f.size),
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`,
+    },
+  });
+}

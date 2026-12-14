@@ -1,0 +1,43 @@
+---
+id: custom-mcp-servers
+title: Servidores MCP personalizados
+summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
+source: 514e1808e907
+---
+
+## O que faz
+
+Um servidor MCP é um serviço que oferece ferramentas para assistentes de IA. Quando um admin da equipe adiciona um, a Waka consegue encontrar e usar as ferramentas dele nos chats de todos os membros daquela equipe, junto com suas outras capacidades.
+
+## Disponibilidade e pré-requisitos
+
+Os servidores MCP personalizados ficam na aba "MCP personalizado" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
+
+- Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar.
+- Membros veem a lista de servidores e as ferramentas de cada um, e podem testar a conexão de um servidor salvo. Membros veem só o endereço do servidor, sem o caminho completo, e nunca as credenciais.
+
+## Como usar
+
+1. Como admin, escolha "Adicionar MCP personalizado". Informe um nome (de 1 a 40 caracteres, único na equipe) e o endereço do servidor, que precisa começar com https://.
+2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
+3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.
+4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar.
+5. Peça a tarefa à Waka no chat, com palavras simples. Ela procura a ferramenta certa no servidor e a usa.
+
+Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo.
+
+## Limites
+
+- As ferramentas só rodam sem perguntar quando o servidor as marca como somente leitura. Todas as outras esperam a aprovação de quem fez o pedido. Numa execução agendada, uma ferramenta dessas é recusada; peça no chat.
+- Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado.
+- O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
+- Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.
+- Não é possível ver as credenciais depois de salvar. Editar o login substitui as credenciais; apontar o servidor para outro host exige informá-las de novo, e mudar o endereço de um servidor OAuth exige autorizar de novo.
+- Um teste lista até 500 ferramentas e desiste depois de 15 segundos.
+- Se um servidor falhar durante um pedido, aquela chamada de ferramenta falha e a Waka avisa você; ela não marca o servidor como quebrado.
+
+## Equívocos comuns
+
+- "Qualquer membro pode adicionar um servidor MCP personalizado." Só admins podem.
+- "Um servidor MCP personalizado aparece nos serviços conectados." Ele tem a própria aba, e as ferramentas dele são compartilhadas com a equipe toda.
+- "A Waka usa qualquer ferramenta do servidor sem perguntar." Só as ferramentas que o servidor marca como somente leitura rodam direto.

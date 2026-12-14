@@ -1,0 +1,143 @@
+import { db, readParts, scheduledTriggerOf, webThreadId } from "@waka/db";
+import type { Delivery } from "eve/sessions";
+
+import { authBaseURL } from "../../lib/auth/origin";
+import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { emailSenderFromEnv, escapeHtml } from "../../lib/email";
+import { isLocale } from "../../lib/locale";
+import { SCHEDULED_HEADING } from "../../lib/web-chat";
+import { sessionIdentity, type SessionIdentity } from "./identity";
+import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+
+const COPY = {
+  en: {
+    subject: (title: string) => `Your scheduled task “${title}” has a new result`,
+    link: "Open Web chat",
+  },
+  zh: {
+    subject: (title: string) => `你的定时任务「${title}」有新结果`,
+    link: "打开网页聊天",
+  },
+  "pt-BR": {
+    subject: (title: string) => `Sua tarefa agendada “${title}” tem um novo resultado`,
+    link: "Abrir chat na web",
+  },
+};
+
+export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string) {
+  const segment = await db.query.message
+    .findFirst({
+      where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
+      columns: { status: true },
+      with: {
+        turn: { columns: { createdByUserId: true, parts: true } },
+        chat: { columns: { platform: true, channelId: true, threadRootId: true } },
+      },
+    })
+    .then((row) => row ?? null);
+  const userId = segment?.turn.createdByUserId;
+  if (!userId || segment.chat.platform !== "web" || segment.chat.channelId !== threadId ||
+      threadId !== webThreadId(segment.chat.threadRootId) ||
+      (identity.userId !== null && identity.userId !== userId) ||
+      (identity.memberId !== null && identity.memberId !== segment.chat.threadRootId)) {
+    throw new Error("web_member_unavailable");
+  }
+  const member = await db.query.member
+    .findFirst({
+      where: { id: segment.chat.threadRootId, organizationId: identity.orgId, userId },
+      columns: {},
+      with: { user: { columns: { email: true, locale: true } } },
+    })
+    .then((row) => row ?? null);
+  if (!member) throw new Error("web_member_unavailable");
+  return { segment, user: member.user };
+}
+
+export async function settleWebScheduledRun(
+  auth: { attributes: Record<string, unknown> },
+  error: string | null,
+  text: string,
+  append: (message: { id: string; threadId: string; heading?: string; text: string }) => Promise<void>,
+) {
+  const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
+  if (typeof segmentId !== "string" || typeof threadId !== "string") return;
+  const notifyFailure = (reason: string) => failScheduledRun(segmentId, reason, async (text) => {
+    await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
+    await append({ id: segmentId, threadId, text });
+  });
+  if (error) {
+    await notifyFailure(error);
+    return;
+  }
+  if (!text.trim()) {
+    await finishScheduledRun(segmentId, null);
+    return;
+  }
+
+  let notice: { to: string; subject: string; link: string };
+  try {
+    const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
+    if (segment.status !== "unknown") return;
+    const trigger = scheduledTriggerOf(readParts(segment.turn.parts));
+    if (!trigger) throw new Error("Scheduled trigger missing");
+    const title = trigger.title.replace(/\s+/g, " ");
+    const locale = isLocale(user.locale) ? user.locale : "en";
+    const copy = COPY[locale];
+    await append({ id: segmentId, threadId, heading: SCHEDULED_HEADING[locale](title), text });
+    notice = { to: user.email, subject: copy.subject(title), link: copy.link };
+  } catch (error) {
+    if (error instanceof Error && error.message === "web_member_unavailable") {
+      await finishScheduledRun(segmentId, error.message);
+    } else {
+      await notifyFailure("web_send_failed");
+    }
+    return;
+  }
+
+  // The run history derives delivery status from its confirmed post_message part.
+  await finishScheduledRun(segmentId, null, [
+    { type: "tool-post_message", toolCallId: segmentId, state: "output-available", input: { text }, output: { ok: true } },
+  ]);
+  if (isPlaceholderEmail(notice.to)) return;
+  try {
+    const send = await emailSenderFromEnv();
+    if (!send) return;
+    const url = new URL("/chat", authBaseURL()).href;
+    await send({
+      to: notice.to,
+      subject: notice.subject,
+      text: `${notice.subject}\n\n${notice.link}: ${url}`,
+      html: `<p>${escapeHtml(notice.subject)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(notice.link)}</a></p>`,
+    });
+  } catch {
+    console.warn("Could not email web scheduled result", { segmentId });
+  }
+}
+
+/**
+ * Filters a Delivery stream down to events belonging to the turn that consumed this delivery
+ * (plus session-level `session.ended`). Prevents an earlier running turn (such as a personal
+ * scheduled run or another browser tab) from leaking its reply into a queued web message.
+ */
+export async function* deliveryTurnEvents(delivery: Pick<Delivery, "deliveryId" | "stream">) {
+  let turnId: string | undefined;
+  for await (const event of delivery.stream()) {
+    if (event.type === "delivery.consumed" && event.data.deliveryId === delivery.deliveryId) {
+      turnId = event.data.turnId;
+      continue;
+    }
+    if (event.type === "session.ended") {
+      yield event;
+      continue;
+    }
+    if (!turnId) continue;
+    const eventTurnId = event.type === "turn.settled" ? event.data.turnId : event.scope?.turnId;
+    // Follow-up content.delta chunks omit scope/kind and are gated by partId in replyText.
+    if (event.type === "content.delta" && eventTurnId === undefined) {
+      yield event;
+      continue;
+    }
+    if (eventTurnId !== turnId) continue;
+    yield event;
+  }
+}

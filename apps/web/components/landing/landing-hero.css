@@ -1,0 +1,19 @@
+.landing-hero-copy {
+  container-type: inline-size;
+}
+
+.landing-hero-slogan {
+  display: grid;
+  row-gap: 0.16em;
+  font-size: min(6rem, 8.5cqi);
+  white-space: nowrap;
+}
+
+.hero-channel-list {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  vertical-align: middle;
+}

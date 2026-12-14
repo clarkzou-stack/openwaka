@@ -1,0 +1,1209 @@
+{
+  "Billing": {
+    "limitError": "The billing-period limit must cover at least one top-up ({price}).",
+    "thresholdError": "Choose a threshold below the number of credits in the selected pack."
+  },
+  "Landing": {
+    "signIn": "Sign in",
+    "openConsole": "Open console",
+    "start": "Start free",
+    "seeMore": "See how it works",
+    "tagline": "Your team's AI coworker, on the web and in your chat apps",
+    "byAisa": "Made by AIsa",
+    "nav": {
+      "joinDiscord": "Join Discord",
+      "community": "Community",
+      "github": "OpenWaka on GitHub",
+      "what": "What it does",
+      "channels": "Chat apps",
+      "integrations": "Integrations",
+      "faq": "FAQ",
+      "menu": "Menu"
+    },
+    "hero": {
+      "repository": "OpenWaka source code",
+      "badge": "In WhatsApp, Telegram and Slack",
+      "title": [
+        "Open Source AI employee:",
+        "Not a chatbot. A hire."
+      ],
+      "body": "Waka is your team's AI coworker. Ask in the browser or in <channels>Slack, WhatsApp or Telegram</channels>. It pulls the data, writes the report, follows up on schedule, and asks before anything hard to undo.",
+      "note": "Nothing to install · Web chat from day one · E‑commerce and research data built in"
+    },
+    "demo": {
+      "apps": "One Waka, wherever you ask",
+      "sample": "Sample",
+      "play": "Play sample",
+      "pause": "Pause sample",
+      "ask": "Approver",
+      "slack": {
+        "workspace": "Bloom Shoes",
+        "channels": "Channels",
+        "replies": "{n} replies",
+        "composer": "Message {chat}",
+        "scenes": [
+          {
+            "chat": "marketing",
+            "label": "Slack channel sample: Mia @mentions Waka to ask which ads a competitor is running, Waka replies in the thread with a summary and a spreadsheet of the ads, and Leo asks a follow-up in the thread without mentioning Waka",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "10:02",
+                "mention": true,
+                "text": "what ads is Rival Shoes running on Instagram and Facebook right now?"
+              },
+              {
+                "kind": "waka",
+                "time": "10:03",
+                "text": "Rival Shoes has 14 active ads, 9 of them started this week. Most offer 30% off for Black Friday, and 4 are short videos. Each ad's text, format and start date is in the sheet.",
+                "file": {
+                  "name": "Rival Shoes ads.xlsx",
+                  "size": "18 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "10:15",
+                "text": "which one has been running the longest?"
+              },
+              {
+                "kind": "waka",
+                "time": "10:16",
+                "text": "The free-shipping carousel, live since 2 October. It's the first row in the sheet."
+              }
+            ]
+          },
+          {
+            "chat": "store-ops",
+            "label": "Slack channel sample: Mia asks Waka how the store did last week, Waka replies with a summary and a spreadsheet; Mia asks it to email the report to Ana, Waka posts Approve and Deny buttons and sends after Mia approves",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:30",
+                "mention": true,
+                "text": "how did the store do last week?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:31",
+                "text": "Last week: 312 orders, about 11% more than the week before. Most refunds were about sizing, and 2 products have less than a week of stock. Details in the sheet.",
+                "file": {
+                  "name": "Store report, last week.xlsx",
+                  "size": "31 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:34",
+                "text": "email this to Ana"
+              },
+              {
+                "kind": "waka",
+                "time": "09:34",
+                "text": "Email the report to Ana from the team mailbox, with the sheet attached?",
+                "buttons": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "09:36",
+                "text": "Sent. You'll find it in the team mailbox's Sent folder.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "reports",
+            "label": "Slack channel sample: Leo asks Waka to post the store report in the thread every Monday at 9:00, Waka shows the task with Approve and Deny buttons, Leo approves, and on Monday Waka posts the report in the same thread",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "Fri 16:05",
+                "mention": true,
+                "text": "post this report here every Monday at 9:00"
+              },
+              {
+                "kind": "waka",
+                "time": "16:05",
+                "text": "New scheduled task: every Monday at 09:00, last week's store report, posted in this thread.",
+                "buttons": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "16:06",
+                "text": "Saved: the first report arrives Monday at 09:00."
+              },
+              {
+                "kind": "waka",
+                "time": "Mon 09:00",
+                "text": "Monday 09:00 · Last week: 298 orders, 4% fewer than the week before. Sizing is still the top refund reason. Details in the sheet.",
+                "file": {
+                  "name": "Store report, last week.xlsx",
+                  "size": "29 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "whatsapp": {
+        "chats": "Chats",
+        "composer": "Type a message",
+        "scenes": [
+          {
+            "chat": "Competitor ads",
+            "label": "WhatsApp chat sample: the user asks which ads a competitor is running, Waka replies with a summary and a spreadsheet of the ads, then answers a follow-up question",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "10:02",
+                "text": "what ads is Rival Shoes running on Instagram and Facebook right now?"
+              },
+              {
+                "kind": "waka",
+                "time": "10:03",
+                "text": "Rival Shoes has 14 active ads, 9 of them started this week. Most offer 30% off for Black Friday, and 4 are short videos. Each ad's text, format and start date is in the sheet.",
+                "file": {
+                  "name": "Rival Shoes ads.xlsx",
+                  "size": "18 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "10:05",
+                "text": "which one has been running the longest?"
+              },
+              {
+                "kind": "waka",
+                "time": "10:05",
+                "text": "The free-shipping carousel, live since 2 October. It's the first row in the sheet."
+              }
+            ]
+          },
+          {
+            "chat": "Report + email",
+            "label": "WhatsApp chat sample: the user asks how the store did last week, Waka replies with a summary and a spreadsheet; the user asks it to email a partner, Waka lists Approve and Deny as numbered options and sends after the user replies 1",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "08:12",
+                "text": "how did the store do last week?"
+              },
+              {
+                "kind": "waka",
+                "time": "08:14",
+                "text": "Last week: 312 orders, about 11% more than the week before. Most refunds were about sizing, and 2 products have less than a week of stock. Details in the sheet.",
+                "file": {
+                  "name": "Store report, last week.xlsx",
+                  "size": "31 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "08:15",
+                "text": "email this to Ana"
+              },
+              {
+                "kind": "waka",
+                "time": "08:15",
+                "text": "Email the report to Ana from your connected mailbox, with the sheet attached?",
+                "options": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "08:16",
+                "text": "1"
+              },
+              {
+                "kind": "waka",
+                "time": "08:16",
+                "text": "Sent. You'll find it in your mailbox's Sent folder."
+              }
+            ]
+          }
+        ]
+      },
+      "telegram": {
+        "chats": "Chats",
+        "bot": "bot",
+        "composer": "Write a message…",
+        "scenes": [
+          {
+            "chat": "Lead list",
+            "label": "Telegram chat sample: the user asks Waka for 50 dental clinics in Campinas, Waka replies with a summary and sends the list as a spreadsheet attachment, then answers a follow-up question",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "14:20",
+                "text": "List 50 dental clinics in Campinas with phone and website."
+              },
+              {
+                "kind": "waka",
+                "time": "14:22",
+                "text": "Here are 50 dental clinics in Campinas. 46 list a phone number and 38 have a website. I sorted them by number of reviews; the average rating is 4.7.",
+                "file": {
+                  "name": "dental-clinics-campinas.xlsx",
+                  "size": "24 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "14:25",
+                "text": "which ones have the most reviews?"
+              },
+              {
+                "kind": "waka",
+                "time": "14:25",
+                "text": "The first five rows of the sheet: each has more than 400 reviews."
+              }
+            ]
+          },
+          {
+            "chat": "Monday report",
+            "label": "Telegram chat sample: the user asks for the store report every Monday, Waka shows the scheduled task with Approve and Deny inline buttons, the user approves, and on Monday Waka sends the report with the spreadsheet attached",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Me",
+                "time": "Fri 17:02",
+                "text": "send me the store report every Monday at 8:00"
+              },
+              {
+                "kind": "waka",
+                "time": "17:02",
+                "text": "New scheduled task: every Monday at 08:00, last week's store report, sent to this chat.",
+                "buttons": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "17:03",
+                "text": "Approved. Saved: the first report arrives Monday at 08:00."
+              },
+              {
+                "kind": "divider",
+                "text": "Monday 08:00"
+              },
+              {
+                "kind": "waka",
+                "time": "08:00",
+                "text": "Last week: 1,284 orders and $32,140 in sales, both up 12% on the week before. Brazil grew fastest, and returns held at 3.1%. The breakdown by product and channel is in the sheet.",
+                "file": {
+                  "name": "store-report-week-47.xlsx",
+                  "size": "31 KB",
+                  "type": "sheet"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "integrations": {
+      "title": "Works with the services you use",
+      "body": "Connect your store, ads, inbox, CRM and analytics in one click, and bring any internal or niche tool in over custom MCP.",
+      "all": "Browse all integrations",
+      "categories": [
+        "E-commerce",
+        "Marketing & ads",
+        "Email & docs",
+        "CRM & support",
+        "Analytics",
+        "Engineering"
+      ],
+      "mcp": "+ Custom MCP",
+      "builtin": "Built-in AIsa data"
+    },
+    "rotate": {
+      "before": "Waka finishes the work",
+      "words": [
+        "you have no time for",
+        "not worth a new hire",
+        "you shouldn't do yourself",
+        "you repeat every week"
+      ],
+      "after": ".",
+      "sentence": "Waka finishes the work you have no time for, that isn't worth a new hire, that you shouldn't do yourself, and that you repeat every week."
+    },
+    "collab": {
+      "title": "People and an AI coworker, getting it done in the same chat.",
+      "body": "Someone mentions a problem, and Waka checks the services you've connected and comes back with a call. Before a high-impact change like pausing a campaign or sending an email, it stops and waits for the right person's OK.",
+      "label": "Slack channel illustration: Ethan sees ad spend spike and asks @Waka why; Waka finds an ad group's bid was raised and sends a card to pause it, waiting for Ethan to confirm",
+      "who": "Ethan",
+      "where": "Ads",
+      "ask": "Ad spend doubled yesterday. @Waka can you find out why?",
+      "answer": "I checked the connected ad account: the \"Fall launch\" ad group's bid went up last night and it took most of the day's spend. Pause it for now?",
+      "card": {
+        "title": "Pause ad group \"Fall launch\"",
+        "line": "Account: Store ads (team)",
+        "approver": "Ethan",
+        "confirm": "Confirm",
+        "cancel": "Cancel",
+        "tone": "pending",
+        "waiting": "Waiting for you"
+      }
+    },
+    "why": {
+      "kicker": "A coworker, not software",
+      "title": "What makes Waka a coworker",
+      "items": [
+        {
+          "title": "Hands in the work itself",
+          "body": "Runs on a schedule and posts the result back to the chat, so nobody has to chase it."
+        },
+        {
+          "title": "Works across your tools",
+          "body": "Connect your store, ads, inbox and CRM once and it pulls data and gets things done. Not in the catalog? Bring it in over MCP."
+        },
+        {
+          "title": "Learns how your team works",
+          "body": "Facts and ways of working your team settles on go into team knowledge, shared by every chat, so you never repeat yourself."
+        }
+      ],
+      "report": {
+        "line": "Mon 09:00 · Last week's report is ready",
+        "title": "Store report, week 3 of November",
+        "meta": "Scheduled task · Mondays 09:00"
+      },
+      "more": "More",
+      "memory": {
+        "title": "Team knowledge",
+        "saved": "Saved",
+        "items": [
+          "Returns go to the new warehouse",
+          "Weekly report by country",
+          "Restock on the last 4 weeks' sales"
+        ]
+      }
+    },
+    "compare": {
+      "kicker": "The difference",
+      "title": "Same task. Different result.",
+      "body": "Today's AI tools all read files and make spreadsheets. The difference: a personal AI tool lives in your own private tab, while Waka is an AI coworker in your team's chat.",
+      "pick": "Pick a task",
+      "who": "Personal AI tools (like ChatGPT or Claude)",
+      "result": "Result: ",
+      "note": "Product names belong to their owners.",
+      "items": [
+        {
+          "label": "Weekly order review",
+          "left": [
+            "Export orders from the store admin every Monday",
+            "Upload them to your own chat tab for a summary",
+            "Paste the takeaways back to the group and send the sheet separately"
+          ],
+          "leftResult": "Manual copying, every week",
+          "right": [
+            "With the store connected, one message sets a Monday 9:00 task",
+            "It pulls the data on time and summarizes by country",
+            "The takeaways land in the ops channel"
+          ],
+          "rightResult": "The review is waiting in the group on Monday morning"
+        },
+        {
+          "label": "Emailing a supplier",
+          "left": [
+            "Drafts the email text for you",
+            "You switch to your inbox, paste, attach and check recipients",
+            "You click Send"
+          ],
+          "leftResult": "A draft, and you still send it",
+          "right": [
+            "Say it in the group and it prepares recipient, body and attachment",
+            "It posts a confirmation card in the group",
+            "Click Confirm and it sends from the team's connected Gmail"
+          ],
+          "rightResult": "One click, email sent"
+        },
+        {
+          "label": "Team rules and workflows",
+          "left": [
+            "Every new chat means re-explaining report formats and restock rules",
+            "A different teammate starts from scratch again"
+          ],
+          "leftResult": "The rules live in people's heads",
+          "right": [
+            "Team definitions and decisions go into team knowledge",
+            "Workflows become reusable Skills shared by every chat",
+            "Whoever mentions @Waka gets the same standard"
+          ],
+          "rightResult": "Teach it once, the whole team benefits"
+        }
+      ]
+    },
+    "steps": {
+      "title": "Three steps to the first task",
+      "items": [
+        {
+          "title": "Pick where you chat",
+          "body": "Chat with Waka in the browser from day one. Once an admin adds WhatsApp, Telegram or Slack, each person links their own account."
+        },
+        {
+          "title": "Connect your tools",
+          "body": "Connect your store, ads, inbox and other services once in the console, or when Waka first needs them."
+        },
+        {
+          "title": "Assign the first task",
+          "body": "Message Waka directly, or @mention it in a Slack channel, and say what you need."
+        }
+      ],
+      "connect": "Connect",
+      "ask": "Post last week's orders here every Monday"
+    },
+    "trust": {
+      "title": "Works on its own, never on a whim.",
+      "points": [
+        "Routine lookups and prep get done without asking at every step.",
+        "Anything hard to undo, like sending, paying or deleting, asks first.",
+        "Team and personal spaces are separate, and a private connection is yours alone.",
+        "Connector secrets are stored encrypted."
+      ],
+      "label": "Chat illustration: Mia asks Waka to delete 30 delisted products; Waka says deletion can't be undone, archives them first and sends a confirmation card",
+      "ask": "Delete the 30 delisted products from the store",
+      "answer": "Deleting products can't be undone. I'll export these 30 to a sheet as an archive first; the deletion needs your OK.",
+      "card": {
+        "title": "Delete 30 delisted products",
+        "line": "Archive: delisted-products.xlsx",
+        "approver": "Mia",
+        "confirm": "Confirm delete",
+        "cancel": "Cancel",
+        "tone": "warning"
+      }
+    },
+    "channels": {
+      "title": "In the chat apps you already use",
+      "note": "An admin connects each chat app once. Then everyone links their own account.",
+      "cards": {
+        "whatsapp": {
+          "name": "WhatsApp",
+          "body": "Link your number with a one-time code and ask in a private chat. Waka reads files and voice notes and sends finished files back. AI chat works for numbers from Brazil, the EU and EEA, and Türkiye.",
+          "demo": "See how it works in WhatsApp"
+        },
+        "telegram": {
+          "name": "Telegram",
+          "body": "Tap Link Telegram in the console, then Start in the bot chat. Ask in a private chat and approve steps with a tap.",
+          "demo": "See how it works in Telegram"
+        },
+        "slack": {
+          "name": "Slack",
+          "body": "DM Waka or @mention it in a channel it has joined. Full members of the workspace can use it, with no code to link.",
+          "demo": "See how it works in Slack"
+        }
+      }
+    },
+    "faq": {
+      "title": "FAQ",
+      "more": "Show all 7 questions",
+      "less": "Show fewer",
+      "items": [
+        {
+          "q": "What is Waka, and how does a team get started?",
+          "a": "Waka is an AI coworker your whole team shares. Create a team and chat with it on the web right away. Add WhatsApp, Telegram or Slack when you want it in your chat apps too. Teams can't see each other's chats, files or connections."
+        },
+        {
+          "q": "Which chat apps does Waka work in?",
+          "a": "WhatsApp, Telegram and Slack, plus web chat in the console. An admin connects each chat app once. Then each person links their own WhatsApp with a one-time code or Telegram with a Start link; in Slack, full workspace members can start right away. WhatsApp and Telegram are private chats; in Slack you can also @mention Waka in a channel. On WhatsApp, AI chat works for numbers from Brazil, the EU and EEA, and Türkiye."
+        },
+        {
+          "q": "What files can Waka handle?",
+          "a": "Send photos, PDFs and other files in WhatsApp, Telegram or Slack. On WhatsApp, Waka also transcribes voice notes and sends finished spreadsheets, PDFs and images back to the chat. Web chat is text only for now."
+        },
+        {
+          "q": "Which services can Waka connect to?",
+          "a": "Store, ads, email, CRM, analytics and document services from the integration catalog. Connect each one once in the console with one-click sign-in or an API key, and Waka fetches data and gets things done without exports. Anything else comes in over custom MCP. Web research, company, e-commerce, SEO, finance and social data come built in through AIsa. You can disconnect any service at any time."
+        },
+        {
+          "q": "How do scheduled tasks work?",
+          "a": "Tell Waka in Web chat, WhatsApp, Telegram or Slack how often to run something, or create the task on the console's Scheduled tasks page. Tasks run once, daily, on weekdays, weekly, monthly, or as often as every 10 minutes, and the result goes to the chat the task belongs to. On WhatsApp, a result only arrives within 24 hours of your last message, a WhatsApp rule."
+        },
+        {
+          "q": "Can I add skills or custom ways of working?",
+          "a": "Yes. An admin uploads a skill folder or ZIP in the console, or you ask Waka to turn a workflow into a skill. Every chat in the team uses it from the next message."
+        },
+        {
+          "q": "Can anyone see my chats or API credentials?",
+          "a": "Teams can't see each other's chats, files or connections, and your private files and connections are yours alone. Connector secrets are stored encrypted."
+        }
+      ]
+    },
+    "cta": {
+      "title": "Start free. I'll do the work.",
+      "body": "Create a team, give Waka its first task on the web, and bring it into your chat apps when you're ready.",
+      "other": "See where it works"
+    },
+    "footer": {
+      "followUs": "Follow us",
+      "product": "Product",
+      "resources": "Resources",
+      "company": "Company",
+      "catalog": "Integration catalog",
+      "console": "Console",
+      "support": "Support",
+      "privacy": "Privacy Policy",
+      "terms": "Terms of Service"
+    }
+  },
+  "Channels": {
+    "names": {
+      "whatsapp": "WhatsApp",
+      "slack": "Slack"
+    }
+  },
+  "Product": {
+    "shared": {
+      "menu": {
+        "product": "Product",
+        "solutions": "Solutions",
+        "overview": {
+          "menu": "Meet Waka",
+          "blurb": "The AI coworker your whole team shares: it takes work in chat, uses your tools and asks before anything hard to undo."
+        },
+        "sections": {
+          "ask": {
+            "menu": "How you ask",
+            "blurb": "DM it, or @mention it in a Slack channel"
+          },
+          "tools": {
+            "menu": "Tools it uses",
+            "blurb": "Your accounts, built-in data and custom MCP"
+          },
+          "memory": {
+            "menu": "Memory & skills",
+            "blurb": "Tell it once; repeat jobs become skills"
+          },
+          "scheduled": {
+            "menu": "Scheduled work",
+            "blurb": "Reports that arrive without a reminder"
+          }
+        },
+        "trust": {
+          "menu": "Security & trust",
+          "blurb": "Asks before anything hard to undo"
+        },
+        "explore": "Explore the product",
+        "byRole": "By role",
+        "resources": {
+          "label": "Resources",
+          "docs": {
+            "menu": "Docs",
+            "blurb": "How to use Waka, one short article per feature"
+          },
+          "channels": "Where you can talk to Waka",
+          "integrations": "The tools Waka connects to",
+          "faq": "Common questions, answered",
+          "support": {
+            "menu": "Support",
+            "blurb": "Help with your account or team"
+          }
+        }
+      },
+      "sample": "Sample",
+      "you": "You",
+      "whatsappMarkets": "WhatsApp: for numbers from Brazil, the EU and EEA, and Türkiye.",
+      "steps": {
+        "title": "From one message to a finished result",
+        "items": [
+          {
+            "h": "Create a free account",
+            "b": "Sign up on the web, then link WhatsApp by sending one message from your phone."
+          },
+          {
+            "h": "Ask in one message",
+            "b": "Write what you need the way you would ask a colleague: what, where and how many."
+          },
+          {
+            "h": "Get the result in the chat",
+            "b": "Waka replies with the short answer and sends the full list or report as a spreadsheet."
+          }
+        ]
+      },
+      "forWho": "Built for",
+      "open": "Learn more",
+      "playbooks": {
+        "title": "Ready-to-run playbooks",
+        "read": "Read playbook",
+        "seeDeliverable": "See what you get",
+        "promptsTitle": "Ask like this",
+        "all": "See all playbooks",
+        "library": {
+          "title": "Playbook library",
+          "body": "Ready-to-run playbooks. Pick one, say what you need in chat, and Waka sends back the list, research or report.",
+          "all": "All",
+          "filter": "Filter playbooks by category"
+        }
+      },
+      "cta": {
+        "title": "Ask Waka for your first list.",
+        "body": "Start free, link WhatsApp, and send your first request."
+      }
+    },
+    "overview": {
+      "kicker": "Product",
+      "title": "Meet Waka, the AI coworker your whole team shares.",
+      "body": "Waka works in your team chat. Hand it a job in plain words. It uses the tools you've connected, sends back the finished work, and asks before anything hard to undo.",
+      "card": {
+        "label": "Waka's job card",
+        "badge": "Team member",
+        "rows": [
+          {
+            "k": "Role",
+            "v": "AI coworker for the whole team"
+          },
+          {
+            "k": "Works in",
+            "v": "Web chat, Slack and Telegram"
+          },
+          {
+            "k": "Who can use it",
+            "v": "Everyone on the team, each in a private chat"
+          },
+          {
+            "k": "When it works",
+            "v": "When you ask, or on the schedule you set"
+          }
+        ]
+      },
+      "ask": {
+        "title": "Give it work the way you'd ask a colleague.",
+        "body": "DM Waka, or @mention it in a Slack channel. It answers in the thread, and a teammate can follow up there without mentioning it again. The same Waka is in web chat and Telegram."
+      },
+      "tools": {
+        "title": "It works in your tools, with the access you give it.",
+        "body": "Connect your store, ads, inbox, CRM and analytics once. Waka reads and acts only through those accounts. Web, company and social data come built in, and internal tools come in over custom MCP.",
+        "points": [
+          "Team accounts are added by an admin and used in everyone's chats.",
+          "A private account you add is yours alone. Admins can't see or use it."
+        ]
+      },
+      "memory": {
+        "title": "Tell it once. It remembers.",
+        "body": "Facts your team settles on go into team memory, and Waka recalls them at the start of each request. A job you repeat can become a team skill: a written procedure everyone can read and an admin can correct.",
+        "ask": "turn what we just did into a team skill",
+        "playbooks": "Ready-made playbooks are built in. Here are three:"
+      },
+      "scheduled": {
+        "title": "It hands in the work on time. Nobody has to chase it.",
+        "body": "Ask once for a Monday report and it arrives every Monday in the same chat, as a spreadsheet, a PDF or a Doc with a link. If something isn't ready yet, Waka sets its own follow-up and tells you when.",
+        "points": [
+          "Once, on the weekdays you pick, or on a day of the month",
+          "The result goes back to the chat where you asked",
+          "A new recurring task waits for your OK before it's saved"
+        ]
+      },
+      "approvals": {
+        "title": "It asks before anything you can't undo.",
+        "body": "Sending, deleting, paying and new recurring tasks wait for an Approve from the person who asked. The rules are fixed: Waka can't be talked out of asking, and a scheduled run never approves on its own."
+      },
+      "team": {
+        "title": "One Waka for the team. A private chat for each person.",
+        "body": "Skills, files and connected accounts are set up once and shared. Your conversation, private files and private accounts stay yours, and admins can't open them. Credits come from one team balance.",
+        "shared": {
+          "title": "Shared by the team",
+          "items": [
+            "Team skills and playbooks",
+            "Team files and Docs",
+            "Team connected accounts",
+            "Team memory",
+            "One credit balance"
+          ]
+        },
+        "private": {
+          "title": "Yours alone",
+          "items": [
+            "Your conversation with Waka",
+            "Your private files",
+            "Your private connected accounts",
+            "Your personal memory"
+          ]
+        }
+      },
+      "solutions": {
+        "title": "Now see Waka in a specific job.",
+        "body": "Solutions shows the work itself: competitor ads, lead lists, keyword research, review mining."
+      },
+      "faq": [
+        {
+          "q": "What is an AI coworker (or AI employee)?",
+          "a": "Software that takes on work the way a colleague does. You hand it a job in plain words in your team chat, it does the steps with the tools your team has connected, and it sends back the finished result. Waka is one AI coworker that the whole team shares."
+        },
+        {
+          "q": "How is Waka different from a chatbot?",
+          "a": "A chatbot answers questions. Waka also does the work: it pulls data from your connected tools, builds the spreadsheet, PDF or Doc, runs tasks on a schedule and remembers what your team has settled on. Anything hard to undo waits for your OK."
+        },
+        {
+          "q": "How is it different from an automation builder?",
+          "a": "There is no flow to draw. You describe the job in chat and Waka works out the steps each time, so a changed request doesn't mean rebuilding a workflow. A job you repeat can become a written team skill or a scheduled task."
+        },
+        {
+          "q": "Can the whole team share one Waka?",
+          "a": "Yes. There is one Waka per team, with the same skills, files and connections in web chat, Slack and Telegram. Each person has a private conversation; only what is saved to team files, team memory or a team Doc is shared."
+        },
+        {
+          "q": "What can't Waka do yet?",
+          "a": "It doesn't join Telegram group chats; for a group, @mention it in a Slack channel. It doesn't start work from outside events or check in on its own: it works when someone asks, or when a scheduled task runs. Web chat takes text only, so send files through Slack or Telegram."
+        },
+        {
+          "q": "What does it cost?",
+          "a": "Every new team starts with a one-time grant of free credits that never expire. After that, an admin can move the team to the Team plan, which adds credits every month, or buy top-ups. Everyone's requests draw from one team balance, and the Billing page lists the plans and prices."
+        }
+      ]
+    },
+    "solutions": {
+      "agencies": {
+        "menu": "Agencies & media buyers",
+        "blurb": "Competitor ads, creators and reports for every client",
+        "title": "More clients, without more busywork.",
+        "body": "Waka takes on the research that eats an agency's week: what each client's competitors are running, which creators fit the next campaign and how last week went. Ask in chat and hand the result straight to the client.",
+        "sample": {
+          "label": "Slack sample: an agency asks Waka to compare three brands' ads before a client call; Waka replies in the thread and sends a spreadsheet of every ad",
+          "chat": "marketing",
+          "who": "Mia",
+          "ask": "compare the active ads of Aurora Cosméticos, Vila Pele and Bem Natural for tomorrow's client call",
+          "askTime": "18:05",
+          "reply": "Aurora runs 23 active ads, Vila Pele 9 and Bem Natural 4. Aurora and Vila Pele both push Black Friday kits in short videos; Bem Natural only runs image ads to its site. Every ad is in the sheet, with a summary per brand.",
+          "replyTime": "18:08",
+          "file": "competitor-ads-3-brands.xlsx",
+          "sheet": {
+            "columns": [
+              "Brand",
+              "Format",
+              "Hook",
+              "Since"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "Aurora Cosméticos",
+                  "Video",
+                  "“Black Friday: leve 3, pague 2”",
+                  "14 Nov"
+                ]
+              },
+              {
+                "cells": [
+                  "Aurora Cosméticos",
+                  "Video",
+                  "“Pele pronta em 3 passos”",
+                  "2 Nov"
+                ]
+              },
+              {
+                "cells": [
+                  "Vila Pele",
+                  "Video",
+                  "“Seu kit de verão chegou”",
+                  "18 Nov"
+                ]
+              },
+              {
+                "cells": [
+                  "Bem Natural",
+                  "Image",
+                  "“Frete grátis acima de R$ 99”",
+                  "28 Oct"
+                ]
+              }
+            ],
+            "note": "4 of 36 ads from the Meta Ad Library. The sheet also has each ad's copy, call to action and landing page. Ad spend and results aren't public, so they aren't in it."
+          }
+        },
+        "jobs": {
+          "title": "What Waka takes off your plate",
+          "items": [
+            {
+              "href": "/solutions/ad-library-spy",
+              "h": "Competitor ads for every client",
+              "b": "Send a list of brands and get each one's active ads in one sheet before the planning call."
+            },
+            {
+              "href": "/solutions/influencer-outreach",
+              "h": "Creator shortlists",
+              "b": "Give the niche, location and audience size, and get creators with engagement and public contact."
+            },
+            {
+              "href": "/solutions/ecommerce",
+              "h": "Client reports",
+              "b": "Pull spend and results from the ad and analytics accounts you connect into a sheet or a Doc."
+            },
+            {
+              "href": "/solutions/b2b-lead-finder",
+              "h": "New business for the agency",
+              "b": "Build a list of businesses by niche and city from Google Maps for your own prospecting."
+            }
+          ]
+        },
+        "why": {
+          "title": "Why agencies hand it to Waka",
+          "items": [
+            {
+              "h": "Answers between meetings",
+              "b": "Ask from WhatsApp on your phone. There is no new app to learn."
+            },
+            {
+              "h": "Data without logins",
+              "b": "Ad libraries, Google Maps and creator data come built in, so the first answer needs no account or API key."
+            },
+            {
+              "h": "You stay in control",
+              "b": "Large data pulls show the price first, and anything hard to undo, like sending an email, waits for your OK."
+            }
+          ]
+        },
+        "faq": [
+          {
+            "q": "Can the whole team use Waka?",
+            "a": "Yes. Create a team and invite your colleagues. On WhatsApp each person links their own account and works in a private chat."
+          },
+          {
+            "q": "Do I need access to my clients' ad accounts?",
+            "a": "Not for competitor ads, creators or lead lists: that data is built in. To report on a client's own results, connect their ad or analytics account in the console."
+          },
+          {
+            "q": "Does WhatsApp work for my number?",
+            "a": "AI chat on WhatsApp works for numbers from Brazil, the EU and EEA, and Türkiye."
+          }
+        ]
+      },
+      "ecommerce": {
+        "menu": "E-commerce brands",
+        "blurb": "Store reports, competitor ads and creators",
+        "title": "Run the store, not the spreadsheets.",
+        "body": "Waka pulls orders and sales from your store, keeps an eye on what competitors advertise and finds creators for your next launch. Ask in chat and get a sheet or a report back.",
+        "sample": {
+          "label": "Slack sample: someone at the store asks Waka for last week's best sellers and their stock; Waka replies in the thread and sends a spreadsheet",
+          "chat": "store-ops",
+          "who": "Mia",
+          "ask": "which 10 products sold most last week, and how much stock is left for each?",
+          "askTime": "09:30",
+          "reply": "The vitamin C serum leads with 412 units sold. At last week's pace, 3 of the top 10 have less than two weeks of stock: the serum, the night cream and the travel kit. The details are in the sheet.",
+          "replyTime": "09:32",
+          "file": "top-products-week-47.xlsx",
+          "sheet": {
+            "columns": [
+              "Product",
+              "Units sold",
+              "In stock",
+              "Weeks left"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "Vitamin C serum",
+                  "412",
+                  "590",
+                  "1.4"
+                ],
+                "mark": 3
+              },
+              {
+                "cells": [
+                  "Night cream",
+                  "301",
+                  "520",
+                  "1.7"
+                ],
+                "mark": 3
+              },
+              {
+                "cells": [
+                  "Travel kit",
+                  "264",
+                  "430",
+                  "1.6"
+                ],
+                "mark": 3
+              },
+              {
+                "cells": [
+                  "Gentle cleanser",
+                  "238",
+                  "1,910",
+                  "8.0"
+                ]
+              },
+              {
+                "cells": [
+                  "Sunscreen SPF 50",
+                  "221",
+                  "1,460",
+                  "6.6"
+                ]
+              }
+            ],
+            "note": "Top 5 of 10, from your connected store. Weeks left is the stock divided by last week's units sold."
+          }
+        },
+        "jobs": {
+          "title": "What Waka takes off your plate",
+          "items": [
+            {
+              "href": "/solutions/ecommerce",
+              "h": "Sales and stock reports",
+              "b": "Connect Shopify, WooCommerce or another store, then ask for sales by product, country or channel."
+            },
+            {
+              "href": "/solutions/ad-library-spy",
+              "h": "What competitors promote",
+              "b": "See the offers and videos other brands run on Facebook and Instagram right now."
+            },
+            {
+              "href": "/solutions/influencer-outreach",
+              "h": "Creators for your launch",
+              "b": "A shortlist of creators in your niche, with engagement and public contact."
+            },
+            {
+              "href": "/solutions/b2b-lead-finder",
+              "h": "Shops to sell through",
+              "b": "If you sell wholesale, find stores, salons or gyms in a city from Google Maps."
+            }
+          ]
+        },
+        "why": {
+          "title": "Why stores hand it to Waka",
+          "items": [
+            {
+              "h": "Connects to your store",
+              "b": "Shopify, WooCommerce, BigCommerce and other store, shipping and payment services connect once in the console."
+            },
+            {
+              "h": "Market data built in",
+              "b": "Competitor ads, creators and marketplace data come built in, with nothing to connect."
+            },
+            {
+              "h": "Asks before it changes things",
+              "b": "Anything hard to undo, like deleting products, waits for your OK."
+            }
+          ]
+        },
+        "faq": [
+          {
+            "q": "Which stores can Waka connect to?",
+            "a": "Shopify, WooCommerce, BigCommerce, Adobe Commerce and BaseLinker are in the catalog, along with shipping, payment and email tools such as AfterShip, Stripe and Klaviyo. Connect each one once in the console."
+          },
+          {
+            "q": "Can Waka change things in my store?",
+            "a": "Where the connected service allows it. Anything hard to undo, such as deleting products, waits for your OK first."
+          },
+          {
+            "q": "Can I get a weekly sales report?",
+            "a": "Yes. Ask once, for example every Monday at 9:00, and the numbers arrive in the same chat. On WhatsApp it can only write within 24 hours of your last message."
+          }
+        ]
+      },
+      "small-business": {
+        "menu": "Small businesses",
+        "blurb": "Prospecting, research and numbers in one chat",
+        "title": "Big-team help for a small business.",
+        "body": "No time to hire for prospecting, research or weekly numbers? Message Waka on WhatsApp the way you would a colleague. It builds customer lists, checks what competitors advertise and answers with the numbers.",
+        "sample": {
+          "label": "Slack sample: a business owner asks Waka for coworking spaces to visit in Belo Horizonte; Waka replies in the thread and sends the list as a spreadsheet",
+          "chat": "sales",
+          "who": "Leo",
+          "ask": "I sell coffee machines to offices. Find 40 coworking spaces in Belo Horizonte I could visit.",
+          "askTime": "11:47",
+          "reply": "Here are 40 coworking spaces in Belo Horizonte, 37 with a phone number. I grouped them by neighborhood to help you plan visits; Savassi and Funcionários have the most. Emails I couldn't find on a site are marked Unverified.",
+          "replyTime": "11:49",
+          "file": "coworkings-belo-horizonte.xlsx",
+          "sheet": {
+            "columns": [
+              "Space",
+              "Neighborhood",
+              "Phone / WhatsApp",
+              "Email"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "Casa Savassi",
+                  "Savassi",
+                  "(31) 3245-••••",
+                  "Verified"
+                ]
+              },
+              {
+                "cells": [
+                  "Ponto Cowork",
+                  "Savassi",
+                  "(31) 9 8871-••••",
+                  "Verified"
+                ]
+              },
+              {
+                "cells": [
+                  "Lab Funcionários",
+                  "Funcionários",
+                  "(31) 3224-••••",
+                  "Unverified"
+                ],
+                "mark": 3
+              },
+              {
+                "cells": [
+                  "Praça Sete Hub",
+                  "Centro",
+                  "—",
+                  "Verified"
+                ]
+              }
+            ],
+            "note": "4 of 40, phone numbers masked here. Unverified means Waka didn't find the email on the space's own site, and it never guesses one."
+          }
+        },
+        "jobs": {
+          "title": "What Waka takes off your plate",
+          "items": [
+            {
+              "href": "/solutions/b2b-lead-finder",
+              "h": "New customers nearby",
+              "b": "Businesses by type and city from Google Maps, with phone, website and rating."
+            },
+            {
+              "href": "/solutions/ad-library-spy",
+              "h": "What competitors advertise",
+              "b": "The ads other businesses in your market run on Facebook and Instagram."
+            },
+            {
+              "href": "/solutions/ecommerce",
+              "h": "Numbers when you need them",
+              "b": "Connect your store, payments or CRM and ask how the week went."
+            },
+            {
+              "href": "/solutions/influencer-outreach",
+              "h": "Local creators",
+              "b": "Creators in your niche and region to promote a launch or an opening."
+            }
+          ]
+        },
+        "why": {
+          "title": "Why small businesses hand it to Waka",
+          "items": [
+            {
+              "h": "Starts with one message",
+              "b": "No setup project: create an account, link WhatsApp, then ask."
+            },
+            {
+              "h": "Speaks your language",
+              "b": "Write in Portuguese, English or Chinese, and Waka replies in the language you use."
+            },
+            {
+              "h": "Remembers your business",
+              "b": "Tell Waka your products, region and preferences once. It saves them and uses them the next time."
+            }
+          ]
+        },
+        "faq": [
+          {
+            "q": "Do I need technical skills?",
+            "a": "No. You write to Waka in everyday words, and it replies in the language you use. The data it needs for lists and research is built in."
+          },
+          {
+            "q": "Does WhatsApp work for my number?",
+            "a": "AI chat on WhatsApp works for numbers from Brazil, the EU and EEA, and Türkiye."
+          },
+          {
+            "q": "Are there limits on WhatsApp?",
+            "a": "Waka reads photos and PDFs and transcribes voice notes. WhatsApp group chats aren't supported yet, and WhatsApp only lets Waka write within 24 hours of your last message, so a scheduled report after a quiet day won't arrive."
+          }
+        ]
+      }
+    }
+  },
+  "Meta": {
+    "home": {
+      "title": "Waka · Your team's AI coworker, on the web and in chat apps",
+      "description": "Ask Waka in the browser, WhatsApp, Telegram or Slack. It pulls data, writes reports, runs scheduled tasks and asks before anything hard to undo."
+    },
+    "product": {
+      "overview": {
+        "title": "Waka · The AI coworker your whole team shares",
+        "description": "Waka is your team's AI coworker in web chat, Slack and Telegram. It uses your tools, delivers on schedule and asks before anything hard to undo."
+      }
+    },
+    "solutions": {
+      "agencies": {
+        "title": "Waka for agencies and media buyers",
+        "description": "Competitor ads, creator shortlists and client reports for every account. Ask in WhatsApp and get a spreadsheet back."
+      },
+      "ecommerce": {
+        "title": "Waka for e-commerce brands",
+        "description": "Waka pulls sales and stock from your store, tracks competitor ads and finds creators for your launches, all from a chat in WhatsApp or your team app."
+      },
+      "small-business": {
+        "title": "Waka for small businesses · An AI coworker on WhatsApp",
+        "description": "Customer lists from Google Maps, competitor ads and the week's numbers, asked for in one WhatsApp message. Big-team help for a small business."
+      }
+    },
+    "playbooks": {
+      "title": "Waka playbook library · Ready-to-run AI playbooks",
+      "description": "Browse Waka's ready-to-run playbooks for finding customers, SEO and AI search, ads and social, and e-commerce. Pick one and ask in chat."
+    },
+    "info": {
+      "privacy": {
+        "title": "Privacy Policy · Waka",
+        "description": "How Waka collects, uses, stores, and deletes account, workspace, and Slack app data on openwaka.com, plus your privacy rights."
+      },
+      "terms": {
+        "title": "Terms of Service · Waka",
+        "description": "Terms governing the hosted Waka service on openwaka.com by AIPAY INC. (dba AIsa), covering team accounts, chat apps, and data."
+      },
+      "support": {
+        "title": "Help & Support · Waka",
+        "description": "Set up Waka in Slack, Telegram, or WhatsApp, troubleshoot common issues, or contact support without creating an account."
+      },
+      "security": {
+        "title": "Security & trust · Waka",
+        "description": "How Waka keeps private and team data apart, uses only the accounts you connect, asks before risky actions and decides who can use it."
+      }
+    }
+  },
+  "LanguageBar": {
+    "text": "This page is also available in English.",
+    "action": "View in English",
+    "dismiss": "Close"
+  }
+}

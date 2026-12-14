@@ -1,0 +1,325 @@
+import { and, eq, sql } from "drizzle-orm";
+import {
+  WHATSAPP_AWAITING_REPLY,
+  boundRow,
+  db,
+  readParts,
+  scheduledTriggerOf,
+  tables,
+  type MessagePart,
+  type WhatsappMember,
+  type Where,
+  whereSql,
+} from "@waka/db";
+import type { WhatsAppTemplateMessage } from "@chat-adapter/whatsapp";
+
+import type { StateAdapter } from "chat";
+
+import { emailLocale } from "../../lib/locale";
+import { sessionIdentity } from "./identity";
+import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import { record } from "./tool-support";
+import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
+
+const WINDOW_CLOSED = "whatsapp_window_closed";
+const REENGAGEMENT_CODE = 131047;
+const TEMPLATE_NOT_FOUND = 132001;
+const RESULT_TTL = 7 * 24 * 60 * 60 * 1_000;
+const TEMPLATE_LANGUAGES = { en: "en", zh: "zh_CN", "pt-BR": "pt_BR" } as const;
+
+type Delivery = {
+  state: Pick<StateAdapter, "get" | "set">;
+  phoneNumberId: string;
+  templateName?: string;
+  sendTemplate: (threadId: string, template: WhatsAppTemplateMessage) => Promise<{ id: string }>;
+};
+
+// Older deployments stored only the segment ID.
+type ScheduledSend = string | { id: string; waUserId: string; failure?: true } | { id: string; notice: true };
+type TextReceipt = { messageId: string };
+type SendText = (text: string, authorize: (waUserId: string) => Promise<void>) => Promise<TextReceipt>;
+
+export async function recordScheduledReply(
+  auth: { attributes: Record<string, unknown> },
+  threadId: string,
+  text: string,
+  deliver: SendText,
+  delivery: Delivery,
+) {
+  const { scheduledSegmentId, waUserId } = auth.attributes;
+  if (typeof scheduledSegmentId !== "string" || typeof waUserId !== "string") return;
+  const identity = sessionIdentity({ current: auth });
+  let sent;
+  try {
+    sent = await deliver(text, async (recipient) => {
+      if (recipient !== waUserId) throw new Error("whatsapp_not_linked");
+      await verifyScheduledRun(identity, scheduledSegmentId, waUserId, threadId);
+    });
+  } catch (error) {
+    const reason = await sendFailure(error);
+    if (reason === WINDOW_CLOSED) {
+      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text, waUserId });
+    } else if (reason.startsWith("whatsapp_send_failed")) {
+      await notifyWhatsappScheduledFailure(auth, threadId, reason, deliver, delivery);
+    } else {
+      await finishScheduledRun(scheduledSegmentId, reason);
+    }
+    return;
+  }
+  const { messageId } = sent;
+  const parts = [sentPart(messageId, text)];
+  if (delivery.templateName) parts.push(resultPart(text));
+  await finishScheduledRun(scheduledSegmentId, null, parts);
+  const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
+  await delivery.state.set(`scheduled-message:${messageId}`, ref, RESULT_TTL);
+  // A status webhook can arrive before Graph's successful response has been recorded.
+  if (await delivery.state.get(`scheduled-window-closed:${messageId}`)) await rejectScheduledSend(messageId, ref, delivery);
+}
+
+export async function notifyWhatsappScheduledFailure(
+  auth: { attributes: Record<string, unknown> },
+  threadId: string,
+  error: string,
+  deliver: SendText,
+  delivery: Delivery,
+) {
+  const { scheduledSegmentId: id, waUserId } = auth.attributes;
+  if (typeof id !== "string" || typeof waUserId !== "string") return;
+  await failScheduledRun(id, error, async (text) => {
+    let sent: TextReceipt;
+    try {
+      sent = await deliver(text, async (recipient) => {
+        if (recipient !== waUserId) throw new Error("whatsapp_not_linked");
+        await verifyScheduledRun(sessionIdentity({ current: auth }), id, waUserId, threadId);
+      });
+    } catch (error) {
+      if (await sendFailure(error) !== WINDOW_CLOSED) throw error;
+      if (delivery.templateName) await handleClosedWindow(id, "failed", { delivery, text, waUserId, failure: true });
+      return;
+    }
+    if (!delivery.templateName) return;
+    await db
+      .update(tables.message)
+      .set({ parts: [resultPart(text, { messageId: sent.messageId })] })
+      .where(and(eq(tables.message.id, id), eq(tables.message.status, "failed")));
+    const ref = { id, waUserId, failure: true } as const;
+    await delivery.state.set(`scheduled-message:${sent.messageId}`, ref, RESULT_TTL);
+    if (await delivery.state.get(`scheduled-window-closed:${sent.messageId}`)) {
+      await rejectScheduledSend(sent.messageId, ref, delivery);
+    }
+  });
+}
+
+export async function recordWindowClosedStatuses(payload: unknown, delivery: Delivery) {
+  const { phoneNumberId, state } = delivery;
+  for (const entry of items(record(payload)?.entry)) {
+    for (const change of items(record(entry)?.changes)) {
+      const value = record(record(change)?.value);
+      if (record(value?.metadata)?.phone_number_id !== phoneNumberId) continue;
+      for (const status of items(value?.statuses)) {
+        const item = record(status);
+        if (item?.status !== "failed" || typeof item.id !== "string") continue;
+        const closed = items(item.errors).some((error) => record(error)?.code === REENGAGEMENT_CODE);
+        if (closed) await state.set(`scheduled-window-closed:${item.id}`, true, RESULT_TTL);
+        // Any failed status for a notice means the member can no longer be expected to reply to it.
+        if (!closed && delivery.templateName) await state.set(`scheduled-notice-failed:${item.id}`, true, RESULT_TTL);
+        const ref = await state.get<ScheduledSend>(`scheduled-message:${item.id}`);
+        if (ref && (closed || (typeof ref !== "string" && "notice" in ref))) await rejectScheduledSend(item.id, ref, delivery);
+      }
+    }
+  }
+}
+
+function items(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+async function rejectScheduledSend(messageId: string, ref: ScheduledSend, delivery: Delivery) {
+  if (typeof ref === "string") await handleClosedWindow(ref, "done", undefined, messageId);
+  else if ("notice" in ref) await failPendingResult(ref.id);
+  else await handleClosedWindow(ref.id, ref.failure ? "failed" : "done", {
+    delivery, waUserId: ref.waUserId, failure: ref.failure,
+  }, messageId);
+}
+
+async function handleClosedWindow(
+  id: string,
+  status: "unknown" | "done" | "failed",
+  reply?: { delivery: Delivery; text?: string; waUserId: string; failure?: true },
+  messageId?: string,
+) {
+  const where: Where<"message"> = {
+    id, status, role: "assistant", chat: { platform: "whatsapp" },
+    ...(messageId && { RAW: (message) => reply?.failure ? sql`${message.parts} #>> '{0,data,messageId}' = ${messageId}` : sql`${message.parts} #>> '{0,toolCallId}' = ${messageId}` }),
+  };
+  if (!reply?.delivery.templateName) {
+    if (reply?.failure) return;
+    await db
+      .update(tables.message)
+      .set({
+        parts: [],
+        status: "failed",
+        error: WINDOW_CLOSED,
+        ...(status === "unknown" && { finishedAt: new Date() }),
+      })
+      .where(whereSql("message", where));
+    return;
+  }
+  const { state, templateName, sendTemplate } = reply.delivery;
+  const run = await db.query.message
+    .findFirst({
+      where,
+      columns: { organizationId: true, createdAt: true, parts: true },
+      with: {
+        chat: { columns: { channelId: true, threadRootId: true } },
+        turn: { columns: { parts: true }, with: { createdBy: { columns: { id: true, locale: true } } } },
+      },
+    })
+    .then((row) => row ?? null);
+  if (!run) return;
+  const title = scheduledTriggerOf(readParts(run.turn.parts))?.title;
+  const user = run.turn.createdBy;
+  const text = reply.text ?? resultOf(run.parts)?.text;
+  const canSendNotice = title && user && text && run.createdAt >= resultCutoff();
+  const { count } = await db.update(tables.message).set({
+      parts: canSendNotice ? JSON.parse(JSON.stringify(boundRow([resultPart(text, reply.failure ? { failureNotice: true } : {})]))) : [],
+      status: "failed",
+      ...(!reply.failure && { error: canSendNotice ? WHATSAPP_AWAITING_REPLY : WINDOW_CLOSED }),
+      ...(status === "unknown" && { finishedAt: new Date() }),
+    }).where(whereSql("message", where)).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (!count || !canSendNotice) return;
+
+  let notice;
+  try {
+    await checkScheduledRecipient({
+      orgId: run.organizationId, userId: user.id, memberId: run.chat.threadRootId,
+      waUserId: reply.waUserId, threadId: run.chat.channelId,
+    });
+    const language = TEMPLATE_LANGUAGES[emailLocale(user.locale)];
+    const template = {
+      name: templateName, language,
+      components: [{ type: "body", parameters: [{ type: "text", text: title.trim().replace(/\s+/g, " ") }] }],
+    } satisfies WhatsAppTemplateMessage;
+    try {
+      notice = await sendTemplate(run.chat.channelId, template);
+    } catch (error) {
+      // Meta definitively rejected this language variant. Other failures keep the existing outcome.
+      const { WhatsAppApiError } = await import("@chat-adapter/whatsapp");
+      if (language === "en" || !(error instanceof WhatsAppApiError) || error.errorCode !== TEMPLATE_NOT_FOUND) throw error;
+      notice = await sendTemplate(run.chat.channelId, { ...template, language: "en" });
+    }
+  } catch {
+    await failPendingResult(id);
+    return;
+  }
+  await state.set(`scheduled-message:${notice.id}`, { id, notice: true }, RESULT_TTL);
+  if (await state.get(`scheduled-notice-failed:${notice.id}`) || await state.get(`scheduled-window-closed:${notice.id}`)) {
+    await failPendingResult(id);
+  }
+}
+
+const pendingResult = { role: "assistant", status: "failed", error: WHATSAPP_AWAITING_REPLY } as const;
+const pendingFailure = { role: "assistant", status: "failed", RAW: (message) => sql`${message.parts} #> '{0,data,failureNotice}' = 'true'::jsonb` } satisfies Where<"message">;
+const pending = { OR: [pendingResult, pendingFailure] };
+
+function resultCutoff(now = new Date()) {
+  return new Date(now.getTime() - RESULT_TTL);
+}
+
+export async function expireWhatsappScheduledResults(now = new Date()) {
+  await db
+    .update(tables.message)
+    .set({ parts: [], error: WINDOW_CLOSED })
+    .where(whereSql("message", { ...pendingResult, createdAt: { lt: resultCutoff(now) } }));
+  await db.update(tables.message).set({ parts: [] }).where(whereSql("message", { ...pendingFailure, createdAt: { lt: resultCutoff(now) } }));
+}
+
+async function failPendingResult(id: string) {
+  await db.update(tables.message).set({ parts: [], error: WINDOW_CLOSED }).where(whereSql("message", { id, ...pendingResult }));
+  await db.update(tables.message).set({ parts: [] }).where(whereSql("message", { id, ...pendingFailure }));
+}
+
+export async function deliverPendingScheduledResults(
+  member: WhatsappMember,
+  waUserId: string,
+  threadId: string,
+  deliver: (text: string) => Promise<TextReceipt>,
+  state: Delivery["state"],
+  now = new Date(),
+) {
+  const runs = await db.query.message.findMany({
+    where: {
+      ...pending,
+      organizationId: member.organizationId,
+      chat: { platform: "whatsapp", channelId: threadId, threadRootId: member.memberId },
+      turn: { createdByUserId: member.userId },
+    },
+    columns: { id: true, parts: true, createdAt: true },
+    with: { turn: { columns: { parts: true } } },
+    orderBy: { seq: "asc" },
+  });
+  for (const run of runs) {
+    const result = resultOf(run.parts);
+    const title = scheduledTriggerOf(readParts(run.turn.parts))?.title;
+    if (!result?.text || !title || run.createdAt < resultCutoff(now)) {
+      await failPendingResult(run.id);
+      continue;
+    }
+    // Claim the result before the external send. An interrupted send has an unknown outcome and is never replayed.
+    const { count } = await db
+      .update(tables.message)
+      .set(
+        result.failureNotice ? { parts: [] } : { status: "unknown", error: null, finishedAt: null, parts: [] },
+      )
+      .where(whereSql("message", { id: run.id, ...(result.failureNotice ? pendingFailure : pendingResult) }))
+      .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+    if (!count) continue;
+    const text = result.failureNotice ? result.text : `${title}\n\n${result.text}`;
+    let sent;
+    try {
+      await checkScheduledRecipient({ ...member, orgId: member.organizationId, waUserId, threadId });
+      sent = await deliver(text);
+    } catch (error) {
+      const reason = await sendFailure(error);
+      if (!result.failureNotice) {
+        if (reason.startsWith("whatsapp_send_failed http=")) {
+          await failScheduledRun(run.id, reason, async (text) => {
+            await checkScheduledRecipient({ ...member, orgId: member.organizationId, waUserId, threadId });
+            await deliver(text);
+          });
+        } else if (reason !== "whatsapp_send_failed") {
+          await finishScheduledRun(run.id, reason);
+        }
+      }
+      continue;
+    }
+    if (result.failureNotice) continue;
+    await finishScheduledRun(run.id, null, [sentPart(sent.messageId, text)]);
+    await state.set(`scheduled-message:${sent.messageId}`, run.id, RESULT_TTL);
+    if (await state.get(`scheduled-window-closed:${sent.messageId}`)) {
+      await handleClosedWindow(run.id, "done", undefined, sent.messageId);
+    }
+  }
+}
+
+async function sendFailure(error: unknown): Promise<string> {
+  const { WhatsAppApiError } = await import("@chat-adapter/whatsapp");
+  if (error instanceof WhatsAppApiError) {
+    return error.errorCode === REENGAGEMENT_CODE ? WINDOW_CLOSED : `whatsapp_send_failed http=${error.status}`;
+  }
+  return error instanceof Error && /^whatsapp_[a-z_]+$/.test(error.message) ? error.message : "whatsapp_send_failed";
+}
+
+function sentPart(messageId: string, text: string): MessagePart {
+  return {
+    type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { message: text }, output: { ok: true },
+  };
+}
+
+function resultPart(text: string, options: { messageId?: string; failureNotice?: true } = {}) {
+  return { type: "data-whatsapp-scheduled-result", data: { text, ...options } } as const;
+}
+
+function resultOf(parts: unknown) {
+  return readParts(parts).find((part) => part.type === "data-whatsapp-scheduled-result")?.data;
+}

@@ -1,0 +1,1369 @@
+import { logOomolFailure } from "../upstream-events";
+import {
+  ACCOUNT_LABEL_MAX,
+  ATTEMPT_TTL_MS,
+  connectionAccountStatus,
+  db,
+  hasDatabaseError,
+  normalizeAccountLabel,
+  nullable,
+  orgConnectionExternalName,
+  requireRow,
+  tables,
+  type ConnectionAccountStatus,
+  type ConnectionScope,
+  visibleConnectionWhere,
+  whereSql,
+} from "@waka/db";
+import { and, eq } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+
+import { unstable_cache } from "next/cache";
+import {
+  findOrganizationOAuthConfig,
+  organizationOAuthConfigSlug,
+  type ProviderConfigRow,
+  type CustomOAuthClient,
+  OomolConnectorError,
+  OomolProjectClient,
+  OomolTeamClient,
+  oomolProjectConfigFromEnv,
+  oomolTeamConfigFromEnv,
+  publicErrorCode,
+  type ConnectionExpect,
+  type SaasConnectedAccount,
+  type CatalogCategory,
+  type SaasConnectionRequest,
+  type ServiceDetail,
+  type ServiceSummary,
+  type TeamCallOptions,
+} from "@waka/connector-client";
+
+import { countServiceTurns } from "./connector-usage";
+import type { OrgActor } from "./org-context";
+import { isOrgAdminRole } from "./org-role";
+import { appBaseURL } from "../auth/origin";
+import {
+  canConfigureOAuth,
+  connectModes,
+  oauthClientReady,
+  readClientConfigFields,
+  resolveChatConnectMode,
+  type CatalogClientConfigField,
+  type CatalogConnectMode,
+  type ChatConnectMode,
+} from "../connector-connect-mode";
+import { disconnectConnectorAccount } from "../disconnect-connector";
+import type { Locale } from "../locale";
+import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
+
+export { connectModes, readClientConfigFields };
+
+const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
+const CATALOG_REVALIDATE_SECONDS = 60 * 60;
+export const CATALOG_DETAIL_CACHE_TTL_MS = 5 * 60 * 1000;
+export const CATALOG_DETAIL_CACHE_LIMIT = 200;
+/** Limit concurrent detail requests for OAuth-only services whose eligibility depends on their details. */
+const VISIBILITY_DETAIL_CONCURRENCY = 8;
+/**
+ * Put commerce, marketing, social and finance first for cross-border sellers, and technical categories last.
+ * Sort All by each service's earliest category in this list. Put unknown categories at the end.
+ */
+const CATEGORY_ORDER = [
+  "cross_border_ecommerce",
+  "marketing",
+  "social",
+  "finance",
+  "data",
+  "productivity",
+  "communication",
+  "documents",
+  "ai",
+  "storage",
+  "design_media",
+  "location",
+  "developer_tools",
+  "security",
+] as const;
+const VALUE_MAX = 4096;
+
+type CatalogField = {
+  key: string;
+  label: string | null;
+  required: boolean;
+  secret: boolean;
+  description: string | null;
+};
+
+type CatalogServiceCard = {
+  service: string;
+  displayName: string;
+  iconUrl: string | null;
+  authTypes: string[];
+  modes: CatalogConnectMode[];
+  description: string | null;
+  apiKeyLabel: string | null;
+  apiKeyDescription: string | null;
+  apiKeyFields: CatalogField[];
+  customFields: CatalogField[];
+  /** OAuth configuration returned by the client. Keep clientConfigFields intact to determine whether OAuth can start. */
+  oauthClientConfig: ServiceDetail["oauthClientConfig"];
+  clientConfigFields: CatalogClientConfigField[];
+  categories: CatalogCategory[];
+  oauthSetup: { configurable: boolean; unavailable: boolean };
+  /** Account counts by connectionAccountStatus. Count reconnecting accounts separately so the card does not report an expired login. */
+  accounts: AccountCounts;
+  usage: number;
+};
+
+type AccountCounts = Record<ConnectionAccountStatus, number>;
+
+type CatalogCategoryCount = CatalogCategory & { count: number };
+
+type CatalogListItem = {
+  service: string;
+  displayName: string;
+  iconUrl: string | null;
+  description: string | null;
+  searchAliases: string[];
+  categoryIds: string[];
+  usage: number;
+  accounts: AccountCounts;
+};
+
+export type CatalogList = {
+  runtime: "ready" | "unconfigured";
+  canManage: boolean;
+  categories: CatalogCategoryCount[];
+  services: CatalogListItem[];
+};
+
+type ConnectionAccountView = {
+  id: string;
+  label: string;
+  scope: ConnectionScope;
+  canManage: boolean;
+  /** From connectionAccountStatus; reconnecting is not expired, so the page does not offer a second sign-in for it. */
+  status: ConnectionAccountStatus;
+  /** User who added this account, or null after the user is deleted. */
+  addedBy: { id: string; name: string; email: string; image: string | null } | null;
+  addedAt: string;
+};
+
+export type ServiceAccounts = {
+  canManage: boolean;
+  service: CatalogServiceCard;
+  accounts: ConnectionAccountView[];
+  oauthSettings: OAuthApplicationSettings | null;
+};
+
+export type OAuthApplicationSettings = {
+  unavailable: boolean;
+  configured: boolean;
+  systemAvailable: boolean;
+  configurable: boolean;
+  callbackUrl: string;
+  registrationUrl: string | null;
+  scopeOptions: OAuthScopeOption[];
+};
+
+type Failure = { ok: false; status: number; error: string };
+/** `label` is the name a new account asks for before sign-in. It is validated by checkTarget; a reconnect never takes one. */
+type ConnectionTarget = { connectionId?: string; scope?: ConnectionScope; label?: string };
+
+function canManageAccount(actor: OrgActor, row: { ownerMemberId: string | null }): boolean {
+  // Personal rows have already been filtered to the caller by visibleConnectionWhere.
+  return row.ownerMemberId !== null || isOrgAdminRole(actor.role);
+}
+
+function accountWhere(actor: OrgActor, scope?: ConnectionScope) {
+  return visibleConnectionWhere(actor.organizationId, actor.userId, scope);
+}
+
+type ConnectionRow = typeof tables.connection.$inferSelect;
+
+type CatalogTeamClient = {
+  listServices(query?: { q?: string; service?: string }): Promise<{ services: ServiceSummary[]; totalCount: number }>;
+  getService(service: string, options?: TeamCallOptions): Promise<ServiceDetail>;
+};
+
+type CatalogProjectClient = {
+  projectId: string;
+  listProviderConfigs(): Promise<ProviderConfigRow[]>;
+  createCustomOAuthConfig(input: { service: string; slug: string; client: CustomOAuthClient }): Promise<{ id: string }>;
+  deleteProviderConfig(id: string): Promise<void>;
+  ensureProviderConfig(input: { service: string; authType: "oauth2" | "api_key" | "custom_credential" }): Promise<{ id: string }>;
+  link(input: { providerConfigId: string; userId: string; returnUri: string }): Promise<SaasConnectionRequest>;
+  getConnectionRequest(id: string, expected: ConnectionExpect): Promise<SaasConnectionRequest>;
+  connectApiKey(input: {
+    providerConfigId: string;
+    userId: string;
+    apiKey: string;
+    extra?: Record<string, string>;
+  }): Promise<SaasConnectedAccount>;
+  connectCustomCredential(input: {
+    providerConfigId: string;
+    userId: string;
+    values: Record<string, string>;
+  }): Promise<SaasConnectedAccount>;
+  disconnect(input: { userId: string; providerConfigId: string; connectedAccountId: string }): Promise<void>;
+};
+
+type CacheEntry<T> = { at: number; value: T };
+
+let clientOverride: { client: CatalogTeamClient | null } | null = null;
+let projectOverride: { client: CatalogProjectClient | null } | null = null;
+const servicesInflight = new Map<string, Promise<ServiceSummary[]>>();
+const connectableInflight = new Map<string, Promise<string[]>>();
+let cacheNow: () => number = () => Date.now();
+const detailCache = new Map<string, CacheEntry<ServiceDetail>>();
+
+/** Tests supply a client implementing these methods. Null simulates an unconfigured runtime. */
+export function setOomolTeamClientForTests(client: CatalogTeamClient | null | undefined) {
+  clientOverride = client === undefined ? null : { client };
+  resetCatalogCacheForTests();
+}
+
+/** Tests inject a SaaS project client. Null simulates an unconfigured project runtime. */
+export function setOomolProjectClientForTests(client: CatalogProjectClient | null | undefined) {
+  projectOverride = client === undefined ? null : { client };
+}
+
+export function resetCatalogCacheForTests() {
+  servicesInflight.clear();
+  connectableInflight.clear();
+  detailCache.clear();
+  cacheNow = () => Date.now();
+}
+
+/** Tests freeze the detail-cache clock to check eviction after expiry. */
+export function setCatalogCacheNowForTests(now: (() => number) | null) {
+  cacheNow = now ?? (() => Date.now());
+}
+
+/** Direct access to the detail cache for tests only. */
+export async function loadCatalogDetailForTests(service: string): Promise<ServiceDetail | Failure> {
+  const client = teamClient();
+  if (!client) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  try {
+    return await cachedDetail(client, service);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * New connections require a scope. Supplying connectionId reconnects an existing account and preserves its scope.
+ */
+export function readConnectionTarget(body: unknown): ({ ok: true } & ConnectionTarget) | { ok: false } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false };
+  const { connectionId: value, scope, label } = body as Record<string, unknown>;
+  if (scope !== undefined && scope !== "team" && scope !== "personal") return { ok: false };
+  if (label !== undefined && typeof label !== "string") return { ok: false };
+  const named = label === undefined ? {} : { label };
+  // A new connection must choose its scope before starting authorization.
+  if (value === undefined) return scope ? { ok: true, scope, ...named } : { ok: false };
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) return { ok: false };
+  return { ok: true, connectionId: value, ...(scope ? { scope } : {}), ...named };
+}
+
+export function parseServiceId(value: string): string | null {
+  const service = value.trim();
+  return SERVICE_ID_RE.test(service) ? service : null;
+}
+
+function teamClient(config = oomolTeamConfigFromEnv()): CatalogTeamClient | null {
+  if (clientOverride) return clientOverride.client;
+  if (!config) return null;
+  return new OomolTeamClient(config);
+}
+
+function projectClient(): CatalogProjectClient | null {
+  if (projectOverride) return projectOverride.client;
+  const config = oomolProjectConfigFromEnv();
+  if (!config) return null;
+  return new OomolProjectClient(config);
+}
+
+function cacheFresh(at: number, now = cacheNow()): boolean {
+  return now - at < CATALOG_DETAIL_CACHE_TTL_MS;
+}
+
+function cachedCatalogValue<T>(
+  namespace: string,
+  key: string,
+  inflight: Map<string, Promise<T>>,
+  load: () => Promise<T>,
+): Promise<T> {
+  // Deduplicate the loader inside unstable_cache so stale background refreshes share it too.
+  const singleFlight = () => {
+    const pending = inflight.get(key);
+    if (pending) return pending;
+    const result = load().finally(() => {
+      inflight.delete(key);
+    });
+    inflight.set(key, result);
+    return result;
+  };
+  if (clientOverride) return singleFlight();
+  return unstable_cache(singleFlight, [namespace, key], { revalidate: CATALOG_REVALIDATE_SECONDS })();
+}
+
+function catalogCacheKey(input: unknown): string {
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+/** Include services that can connect now or accept team app credentials. Unsupported provider-specific fields stay hidden. */
+async function computeConnectable(client: CatalogTeamClient, catalog: ServiceSummary[], orgId: string): Promise<string[]> {
+  const connectable = new Set<string>();
+  const needsDetail: string[] = [];
+  for (const item of catalog) {
+    if (item.authTypes.includes("api_key") || item.authTypes.includes("custom_credential")) connectable.add(item.service);
+    else if (item.authTypes.includes("oauth2")) needsDetail.push(item.service);
+  }
+  for (let index = 0; index < needsDetail.length; index += VISIBILITY_DETAIL_CONCURRENCY) {
+    const batch = needsDetail.slice(index, index + VISIBILITY_DETAIL_CONCURRENCY);
+    await Promise.all(
+      batch.map(async (service) => {
+        try {
+          const detail = await client.getService(service, { locale: "en" });
+          const modes = connectModes(detail);
+          if (modes.some((mode) => mode === "oauth" || mode === "api_key" || mode === "custom") || canConfigureOAuth(detail)) connectable.add(service);
+        } catch (error) {
+          logOomolFailure(error, orgId);
+          // Treat unavailable details as ineligible for now. Check again when the cache expires.
+        }
+      }),
+    );
+  }
+  return [...connectable];
+}
+
+const CATEGORY_RANK = new Map<string, number>(CATEGORY_ORDER.map((id, index) => [id, index]));
+
+function categoryRank(categories: readonly CatalogCategory[]): number {
+  let best: number = CATEGORY_ORDER.length;
+  for (const category of categories) best = Math.min(best, CATEGORY_RANK.get(category.id) ?? CATEGORY_ORDER.length);
+  return best;
+}
+
+function countCategories(items: readonly ServiceSummary[]): CatalogCategoryCount[] {
+  const counts = new Map<string, CatalogCategoryCount>();
+  for (const item of items) {
+    for (const category of item.categories) {
+      const entry = counts.get(category.id) ?? { ...category, count: 0 };
+      entry.count += 1;
+      counts.set(category.id, entry);
+    }
+  }
+  return [...counts.values()].sort(
+    (left, right) =>
+      (CATEGORY_RANK.get(left.id) ?? CATEGORY_ORDER.length) - (CATEGORY_RANK.get(right.id) ?? CATEGORY_ORDER.length) ||
+      left.displayName.localeCompare(right.displayName),
+  );
+}
+
+async function cachedDetail(client: CatalogTeamClient, service: string, locale: Locale = "en"): Promise<ServiceDetail> {
+  const now = cacheNow();
+  dropExpiredDetails(now);
+  const key = `${locale}:${service}`;
+  const hit = detailCache.get(key);
+  if (hit && cacheFresh(hit.at, now)) {
+    detailCache.delete(key);
+    detailCache.set(key, hit);
+    return hit.value;
+  }
+  // The provider catalog currently publishes only English and Chinese descriptions.
+  const detail = await client.getService(service, { locale: locale === "zh" ? "zh" : "en" });
+  rememberDetail(key, detail, cacheNow());
+  return detail;
+}
+
+function dropExpiredDetails(now: number) {
+  for (const [key, entry] of detailCache) {
+    if (!cacheFresh(entry.at, now)) detailCache.delete(key);
+  }
+}
+
+function rememberDetail(service: string, detail: ServiceDetail, now: number) {
+  dropExpiredDetails(now);
+  detailCache.delete(service);
+  detailCache.set(service, { at: now, value: detail });
+  while (detailCache.size > CATALOG_DETAIL_CACHE_LIMIT) {
+    const oldest = detailCache.keys().next().value;
+    if (oldest === undefined) break;
+    detailCache.delete(oldest);
+  }
+}
+
+function oauthApplicationSettings(detail: ServiceDetail, configured: boolean, unavailable: boolean): OAuthApplicationSettings {
+  const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  return {
+    configured,
+    unavailable: unavailable || !callback.ok,
+    systemAvailable: oauthClientReady(detail.oauthClientConfig),
+    configurable: canConfigureOAuth(detail),
+    callbackUrl: callback.ok ? callback.uri : "",
+    registrationUrl: ({ attio: "https://build.attio.com/", reddit: "https://www.reddit.com/prefs/apps" } as Record<string, string>)[detail.service] ?? null,
+    scopeOptions: readOAuthScopeOptions(detail.oauthClientConfig),
+  };
+}
+
+/** "create" refuses when the team already has an app for the service; "replace" retires the saved app, then creates the new one. */
+export async function saveOAuthApplication(actor: OrgActor, service: string, raw: unknown, mode: "create" | "replace" = "create"): Promise<{ ok: true } | Failure> {
+  if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  if (!parseServiceId(service) || !raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, status: 400, error: "invalid_input" };
+  const body = raw as Record<string, unknown>;
+  const clientId = typeof body.clientId === "string" ? body.clientId.trim() : "";
+  const clientSecret = typeof body.clientSecret === "string" ? body.clientSecret.trim() : "";
+  const scopes = body.scopes;
+  if (!clientId || !clientSecret || clientId.length > VALUE_MAX || clientSecret.length > VALUE_MAX || !Array.isArray(scopes) || scopes.length > OAUTH_SCOPE_LIMIT || !scopes.every(isOAuthScope)) return { ok: false, status: 400, error: "invalid_input" };
+  if (maskedOAuthSecret(clientSecret)) return { ok: false, status: 400, error: "oauth_client_secret_masked" };
+  const catalog = teamClient();
+  const project = projectClient();
+  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  if (!callback.ok) return { ok: false, status: 503, error: callback.error };
+  try {
+    const detail = await cachedDetail(catalog, service);
+    if (!canConfigureOAuth(detail)) return { ok: false, status: 409, error: "oauth_fields_unsupported" };
+    if (!validOAuthScopeSelection(readOAuthScopeOptions(detail.oauthClientConfig), scopes)) return { ok: false, status: 400, error: "oauth_scopes_invalid" };
+    const slug = organizationOAuthConfigSlug(actor.organizationId, service);
+    const existing = (await project.listProviderConfigs()).find((config) => config.slug === slug);
+    if (mode === "create" && existing) return { ok: false, status: 409, error: "oauth_application_exists" };
+    if (mode === "replace") {
+      if (!existing) return { ok: false, status: 404, error: "not_found" };
+      await retireOAuthApplication(actor.organizationId, service, project, existing.id);
+    }
+    // OOMOL enforces unique project slugs. Concurrent saves cannot replace an existing application.
+    try {
+      await project.createCustomOAuthConfig({ service, slug, client: { clientId, clientSecret, redirectUri: callback.uri, ...(scopes.length ? { scopes: [...new Set(scopes as string[])] } : {}) } });
+    } catch (error) {
+      if (error instanceof OomolConnectorError && error.status === 409) return { ok: false, status: 409, error: "oauth_application_exists" };
+      throw error;
+    }
+    return { ok: true };
+  } catch (error) {
+    return failure(error, actor.organizationId);
+  }
+}
+
+/** Without its team app a service falls back to the hosted client when OOMOL has one, and otherwise needs setup again. */
+export async function deleteOAuthApplication(actor: OrgActor, service: string): Promise<{ ok: true } | Failure> {
+  if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  const project = projectClient();
+  if (!project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  try {
+    const slug = organizationOAuthConfigSlug(actor.organizationId, service);
+    const existing = (await project.listProviderConfigs()).find((config) => config.slug === slug);
+    if (!existing) return { ok: false, status: 404, error: "not_found" };
+    await retireOAuthApplication(actor.organizationId, service, project, existing.id);
+    return { ok: true };
+  } catch (error) {
+    return failure(error, actor.organizationId);
+  }
+}
+
+/**
+ * Every account authorized through the app, private ones included, loses its grant with it. Expire those rows and clear
+ * their OOMOL binding before touching OOMOL (the trigger records each revocation): a reconnect then uses the team's current
+ * app instead of failing with oauth_application_missing, and a late confirmation of an attempt on the old app no longer
+ * matches. If OOMOL then fails, the app stays and the expired accounts reconnect against it.
+ */
+async function retireOAuthApplication(organizationId: string, service: string, project: CatalogProjectClient, providerConfigId: string) {
+  const bound = { organizationId, provider: service, providerConfigId, remoteProjectId: project.projectId };
+  const granted = await db.query.connection.findMany({ where: { ...bound, connectedAccountId: { isNotNull: true } } });
+  await db.delete(tables.connection).where(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
+  await db
+    .update(tables.connection)
+    .set({ status: "expired", startAttemptId: null, connectionRequestId: null, connectedAccountId: null, providerConfigId: null, remoteProjectId: null })
+    .where(whereSql("connection", { ...bound, accountLabel: { isNotNull: true } }));
+  await Promise.allSettled(granted.flatMap((row) => row.connectedAccountId
+    ? [project.disconnect({ userId: row.remoteUserId, providerConfigId, connectedAccountId: row.connectedAccountId })]
+    : []));
+  await project.deleteProviderConfig(providerConfigId);
+}
+
+/** Read failures must not hide accounts or other authentication methods. Writes and authorization remain strict. */
+async function readOAuthApplications(orgId: string) {
+  try { return { configs: await projectClient()?.listProviderConfigs() ?? [], unavailable: false }; }
+  catch (error) {
+    logOomolFailure(error, orgId);
+    return { configs: [] as ProviderConfigRow[], unavailable: true };
+  }
+}
+
+/** An account row has a name. Exclude unnamed new authorization attempts from lists and counts. */
+function isAccountRow(row: { accountLabel: string | null }): boolean {
+  return Boolean(row.accountLabel);
+}
+
+// Use the shared rule from @waka/db so a reconnect in progress does not appear as an expired login.
+function countAccounts(rows: readonly ConnectionRow[], now: Date): Map<string, AccountCounts> {
+  const counts = new Map<string, AccountCounts>();
+  for (const row of rows) {
+    if (!isAccountRow(row)) continue;
+    const entry = counts.get(row.provider) ?? { ...NO_ACCOUNTS };
+    entry[connectionAccountStatus(row, now)] += 1;
+    counts.set(row.provider, entry);
+  }
+  return counts;
+}
+
+const NO_ACCOUNTS: AccountCounts = { active: 0, reconnecting: 0, expired: 0 };
+
+export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList | Failure> {
+  const config = oomolTeamConfigFromEnv();
+  const client = teamClient(config);
+  const canManage = isOrgAdminRole(actor.role);
+  if (!client) return { runtime: "unconfigured", canManage, categories: [], services: [] };
+  try {
+    await confirmPending(actor, (service) => client.getService(service, { locale: "en" }));
+    const scope = catalogCacheKey(config ? [config.baseUrl, config.organizationName, config.apiKey] : []);
+    const catalog = await cachedCatalogValue("oomol-catalog-services-v1", scope, servicesInflight, async () => {
+      return (await client.listServices()).services;
+    });
+    // Refresh visibility immediately if the catalog's service IDs or auth types change.
+    const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
+    const [connectableIds, rows, usage] = await Promise.all([
+      cachedCatalogValue("oomol-catalog-connectable-v1", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
+      db.query.connection.findMany({ where: accountWhere(actor) }),
+      countServiceTurns(actor),
+    ]);
+    const connectable = new Set(connectableIds);
+    const accounts = countAccounts(rows, new Date());
+    const accountsOf = (service: string) => accounts.get(service) ?? NO_ACCOUNTS;
+    // Keep a service in the Connected tab while its only account is reconnecting.
+    const connectedTo = (service: string) => {
+      const count = accountsOf(service);
+      return count.active + count.reconnecting + count.expired > 0;
+    };
+    // Show services with existing accounts even when new connections are unavailable.
+    const visible = catalog.filter((item) => connectable.has(item.service) || connectedTo(item.service));
+    const categories = countCategories(visible);
+    const services = visible
+      .sort((left, right) =>
+        (usage.get(right.service) ?? 0) - (usage.get(left.service) ?? 0) ||
+        Number(connectedTo(right.service)) - Number(connectedTo(left.service)) ||
+        categoryRank(left.categories) - categoryRank(right.categories) ||
+        left.displayName.localeCompare(right.displayName),
+      )
+      .map((item) => ({
+        service: item.service,
+        displayName: item.displayName,
+        iconUrl: item.iconUrl,
+        description: item.description?.trim() || null,
+        searchAliases: item.searchAliases,
+        categoryIds: item.categories.map((category) => category.id),
+        usage: usage.get(item.service) ?? 0,
+        accounts: { ...accountsOf(item.service) },
+      }));
+    return { runtime: "ready", canManage, categories, services };
+  } catch (error) {
+    return failure(error, actor.organizationId);
+  }
+}
+
+async function toCard(
+  client: CatalogTeamClient,
+  summary: ServiceSummary,
+  accounts: AccountCounts,
+  usage: number,
+  configs: ProviderConfigRow[] = [],
+  organizationId = "",
+  unavailable = false,
+  locale: Locale = "en",
+): Promise<CatalogServiceCard> {
+  let detail: ServiceDetail | null = null;
+  try {
+    detail = await cachedDetail(client, summary.service, locale);
+  } catch (error) {
+    logOomolFailure(error, organizationId);
+    detail = null;
+  }
+  const custom = findOrganizationOAuthConfig(configs, organizationId, summary.service);
+  const modes: CatalogConnectMode[] = detail ? connectModes(detail) : ["unavailable"];
+  if (custom && modes.includes("setup_required")) modes[modes.indexOf("setup_required")] = "oauth";
+  if (unavailable && modes.includes("oauth")) modes[modes.indexOf("oauth")] = "setup_required";
+  return {
+    service: summary.service,
+    displayName: summary.displayName,
+    iconUrl: summary.iconUrl,
+    authTypes: summary.authTypes,
+    modes,
+    description: summary.description?.trim() || detail?.description?.trim() || null,
+    apiKeyLabel: detail?.apiKeyConfig?.label ?? null,
+    apiKeyDescription: detail?.apiKeyConfig?.description ?? null,
+    apiKeyFields: (detail?.apiKeyConfig?.fields ?? []).map(catalogField),
+    customFields: (detail?.customCredentialConfig?.fields ?? []).map(catalogField),
+    oauthClientConfig: detail?.oauthClientConfig ?? null,
+    clientConfigFields: readClientConfigFields(detail?.oauthClientConfig),
+    categories: summary.categories,
+    oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
+    accounts: { ...accounts },
+    usage,
+  };
+}
+
+function catalogField(field: {
+  key: string;
+  label: string | null;
+  required: boolean;
+  secret: boolean;
+  description?: string | null;
+}): CatalogField {
+  return {
+    key: field.key,
+    label: field.label,
+    required: field.required,
+    secret: field.secret,
+    description: field.description ?? null,
+  };
+}
+
+/** Return accounts visible to the current member, newest first, with management permissions and scope for each row. */
+export async function listServiceAccounts(actor: OrgActor, service: string, locale: Locale = "en"): Promise<ServiceAccounts | Failure> {
+  if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  const client = teamClient();
+  if (!client) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  try {
+    await confirmPending(actor, (provider) => cachedDetail(client, provider));
+    const detail = await cachedDetail(client, service, locale);
+    const rows = await db.query.connection.findMany({
+      where: { ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
+      orderBy: { createdAt: "desc", id: "desc" },
+      with: { connectedBy: { columns: { id: true, email: true, image: true, name: true } } },
+    });
+    const now = new Date();
+    const { configs, unavailable } = await readOAuthApplications(actor.organizationId);
+    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
+    return {
+      canManage: isOrgAdminRole(actor.role),
+      service: card,
+      oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
+      accounts: rows.map((row) => ({
+        id: row.id,
+        label: row.accountLabel ?? "",
+        scope: row.ownerMemberId ? "personal" : "team",
+        canManage: canManageAccount(actor, row),
+        status: connectionAccountStatus(row, now),
+        addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
+        addedAt: row.createdAt.toISOString(),
+      })),
+    };
+  } catch (error) {
+    return failure(error, actor.organizationId);
+  }
+}
+
+/** Rename the account. The unique index detects duplicate names within a service and yields label_taken. */
+export async function renameServiceAccount(
+  actor: OrgActor,
+  service: string,
+  id: string,
+  rawLabel: unknown,
+): Promise<{ ok: true; label: string } | Failure> {
+  if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  const row = await findAccountRow(actor, service, id);
+  if (!row) return { ok: false, status: 404, error: "not_found" };
+  if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
+  const label = normalizeAccountLabel(rawLabel);
+  if (!label) return { ok: false, status: 400, error: "invalid_input" };
+  try {
+    const updated = await db
+      .update(tables.connection)
+      .set({ accountLabel: label, ...(row.status === "active" ? { connectionRequestId: null } : {}) })
+      .where(
+        whereSql("connection", {
+          id,
+          ...accountWhere(actor),
+          ownerMemberId: nullable(row.ownerMemberId),
+          provider: service,
+          status: row.status,
+          startAttemptId: nullable(row.startAttemptId),
+          accountLabel: { isNotNull: true },
+        }),
+      )
+      .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+    if (updated.count !== 1) return { ok: false, status: 404, error: "not_found" };
+    return { ok: true, label };
+  } catch (error) {
+    if (isUniqueConflict(error)) return { ok: false, status: 409, error: "label_taken" };
+    throw error;
+  }
+}
+
+/** Look up an account for this team's service to reconnect or disconnect it. */
+async function findAccountRow(actor: OrgActor, service: string, id: string) {
+  return db.query.connection
+    .findFirst({
+      where: { id, ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
+    })
+    .then((row) => row ?? null);
+}
+
+type CheckedTarget = { ok: true; ownerMemberId: string | null; row: Awaited<ReturnType<typeof findAccountRow>>; label?: string };
+
+/** Save local access only. The remote authorization subject and credentials stay unchanged. */
+export async function updateServiceAccountScope(
+  actor: OrgActor, service: string, id: string, scope: unknown, expectedScope: unknown,
+): Promise<{ ok: true; scope: ConnectionScope } | Failure> {
+  if (!parseServiceId(service) || (scope !== "personal" && scope !== "team") || (expectedScope !== "personal" && expectedScope !== "team")) return { ok: false, status: 400, error: "invalid_input" };
+  const row = await findAccountRow(actor, service, id);
+  if (!row) return { ok: false, status: 404, error: "not_found" };
+  if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  const current = row.ownerMemberId ? "personal" : "team";
+  if (current !== expectedScope || row.status === "pending") return { ok: false, status: 409, error: "connection_changed" };
+  if (current === scope) return { ok: true, scope };
+  const member = scope === "personal" ? await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null) : null;
+  if (scope === "personal" && !member) return { ok: false, status: 404, error: "not_found" };
+  const updated = await db
+    .update(tables.connection)
+    .set({ ownerMemberId: member?.id ?? null })
+    .where(
+      whereSql("connection", {
+        id,
+        ...accountWhere(actor),
+        ownerMemberId: nullable(row.ownerMemberId),
+        updatedAt: nullable(row.updatedAt),
+      }),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  return updated.count === 1 ? { ok: true, scope } : { ok: false, status: 409, error: "connection_changed" };
+}
+
+/**
+ * Creation chooses access and may name the account. Reconnect keeps both; scope changes use the explicit save endpoint
+ * and renames use renameServiceAccount. A name already in use is refused here, before any remote call or row.
+ */
+async function checkTarget(actor: OrgActor, service: string, target: ConnectionTarget): Promise<CheckedTarget | Failure> {
+  if (target.scope !== undefined && target.scope !== "personal" && target.scope !== "team") return { ok: false, status: 400, error: "invalid_input" };
+  let row: CheckedTarget["row"] = null;
+  if (target.connectionId) {
+    if (target.label !== undefined) return { ok: false, status: 400, error: "invalid_input" };
+    row = await findAccountRow(actor, service, target.connectionId);
+    if (!row) return { ok: false, status: 404, error: "not_found" };
+    if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
+    if (target.scope && target.scope !== (row.ownerMemberId ? "personal" : "team")) return { ok: false, status: 409, error: "connection_changed" };
+    return { ok: true, ownerMemberId: row.ownerMemberId, row };
+  }
+  if (target.scope !== "personal" && target.scope !== "team") return { ok: false, status: 400, error: "invalid_input" };
+  let ownerMemberId: string | null = null;
+  if (target.scope === "team") {
+    if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  } else {
+    const member = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null);
+    if (!member) return { ok: false, status: 404, error: "not_found" };
+    ownerMemberId = member.id;
+  }
+  if (target.label === undefined) return { ok: true, ownerMemberId, row };
+  const named = await checkNewAccountLabel(actor.organizationId, service, target.label);
+  return named.ok ? { ok: true, ownerMemberId, row, label: named.label } : named;
+}
+
+async function checkNewAccountLabel(organizationId: string, service: string, value: unknown): Promise<{ ok: true; label: string } | Failure> {
+  const label = normalizeAccountLabel(value);
+  if (!label) return { ok: false, status: 400, error: "invalid_input" };
+  // Same namespace as the (organizationId, provider, accountLabel) unique index: every scope, every member.
+  const taken = await db.query.connection.findFirst({ where: { organizationId, provider: service, accountLabel: label }, columns: { id: true } }).then((row) => row ?? null);
+  if (taken) return { ok: false, status: 409, error: "label_taken" };
+  return { ok: true, label };
+}
+
+export async function startCatalogOAuth(
+  actor: OrgActor,
+  service: string,
+  target: ConnectionTarget,
+  options: { fromChat?: boolean } = {},
+): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
+  if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  const checked = await checkTarget(actor, service, target);
+  if (!checked.ok) return checked;
+  const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : "/connector/callback");
+  if (!origin.ok) return { ok: false, status: 500, error: origin.error };
+  const externalName = orgConnectionExternalName(actor.organizationId, service);
+  const catalog = teamClient();
+  const project = projectClient();
+  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  let detail: ServiceDetail;
+  let configId: string | undefined;
+  try {
+    detail = await cachedDetail(catalog, service);
+    const modes = connectModes(detail);
+    const configs = await project.listProviderConfigs();
+    const original = checked.row?.providerConfigId ? configs.find((config) => config.id === checked.row?.providerConfigId && config.service === service) : null;
+    if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return { ok: false, status: 409, error: "oauth_application_missing" };
+    configId = (original?.authType === "oauth2" ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
+    if (!detail.authTypes.includes("oauth2") || (!configId && !modes.includes("oauth"))) return { ok: false, status: 409, error: "setup_required" };
+  } catch (error) {
+    return failure(error, actor.organizationId);
+  }
+
+  const attemptId = randomUUID();
+  const row = await claimAttempt(actor, service, attemptId, project, checked, configId ? { providerConfigId: configId, remoteProjectId: project.projectId } : undefined);
+  if (!row) return { ok: false, status: 409, error: "connection_changed" };
+  try {
+    const ensured = configId ? { id: configId } : await project.ensureProviderConfig({ service, authType: "oauth2" });
+    const started = await project.link({
+      providerConfigId: ensured.id,
+      userId: row.remoteUserId,
+      returnUri: origin.uri,
+    });
+    const stored = await recordOauthRequest(row.id, attemptId, {
+      connectionRequestId: started.id,
+      remoteProjectId: started.projectId,
+      providerConfigId: started.providerConfigId,
+    });
+    if (!stored) {
+      await db
+        .insert(tables.connectorRevocation)
+        .values({
+          remoteProjectId: started.projectId,
+          providerConfigId: started.providerConfigId,
+          userId: row.remoteUserId,
+          connectionRequestId: started.id,
+        });
+      return { ok: false, status: 409, error: "connection_changed" };
+    }
+    return {
+      ok: true,
+      authorizationUrl: started.authorizationUrl,
+      connectionRequestId: started.id,
+      connectionId: row.id,
+      attemptId,
+      externalName,
+    };
+  } catch (error) {
+    const marked = await failAttempt(row.id, attemptId);
+    if (!marked) return { ok: false, status: 409, error: "connection_changed" };
+    return failure(error, actor.organizationId);
+  }
+}
+
+export async function saveCatalogApiKey(
+  actor: OrgActor,
+  service: string,
+  input: { apiKey: string; extra?: Record<string, string> } & ConnectionTarget,
+): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
+  return saveCredential(actor, service, "api_key", input);
+}
+
+export async function saveCatalogCustom(
+  actor: OrgActor,
+  service: string,
+  values: Record<string, string>,
+  target: ConnectionTarget,
+): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
+  return saveCredential(actor, service, "custom", { values, ...target });
+}
+
+async function saveCredential(
+  actor: OrgActor,
+  service: string,
+  mode: "api_key" | "custom",
+  credential: { apiKey?: string; extra?: Record<string, string>; values?: Record<string, string> } & ConnectionTarget,
+): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
+  if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  const checked = await checkTarget(actor, service, credential);
+  if (!checked.ok) return checked;
+  const externalName = orgConnectionExternalName(actor.organizationId, service);
+  const catalog = teamClient();
+  const project = projectClient();
+  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  let detail: ServiceDetail;
+  try {
+    detail = await cachedDetail(catalog, service);
+    if (!connectModes(detail).includes(mode)) return { ok: false, status: 409, error: "invalid_input" };
+  } catch (error) {
+    return failure(error, actor.organizationId);
+  }
+
+  const attemptId = randomUUID();
+  const row = await claimAttempt(actor, service, attemptId, project, checked);
+  if (!row) return { ok: false, status: 409, error: "connection_changed" };
+  let submittingCredential = false;
+  try {
+    const authType = mode === "api_key" ? "api_key" : "custom_credential";
+    const ensured = await project.ensureProviderConfig({ service, authType });
+    submittingCredential = true;
+    const account =
+      mode === "api_key"
+        ? await project.connectApiKey({
+            providerConfigId: ensured.id,
+            userId: row.remoteUserId,
+            apiKey: credential.apiKey ?? "",
+            extra: credential.extra,
+          })
+        : await project.connectCustomCredential({
+            providerConfigId: ensured.id,
+            userId: row.remoteUserId,
+            values: credential.values ?? {},
+          });
+    submittingCredential = false;
+    const label = await activateAttempt(row, attemptId, {
+      connectedAccountId: account.id,
+      remoteProjectId: account.projectId,
+      providerConfigId: account.providerConfigId,
+      serviceName: detail.displayName,
+      label: checked.label,
+    });
+    if (!label) {
+      await forgetAccount(project, {
+        userId: row.remoteUserId,
+        providerConfigId: account.providerConfigId,
+        connectedAccountId: account.id,
+      });
+      return { ok: false, status: 409, error: "connection_changed" };
+    }
+    return { ok: true, status: "active", connectionId: row.id, label, externalName };
+  } catch (error) {
+    const marked = await failAttempt(row.id, attemptId);
+    if (!marked) return { ok: false, status: 409, error: "connection_changed" };
+    if (submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
+        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode)) {
+      return { ok: false, status: 422, error: "credential_rejected" };
+    }
+    return failure(error, actor.organizationId);
+  }
+}
+
+/** Delete the row against the snapshot. The trigger queues revocation before the best-effort remote call. On a concurrent change, leave the remote account alone. */
+export async function disconnectServiceAccount(
+  actor: OrgActor,
+  service: string,
+  id: string,
+): Promise<{ ok: true } | Failure> {
+  return disconnectConnectorAccount(actor, service, id, projectClient());
+}
+
+async function confirmPending(actor: OrgActor, loadDetail: CatalogTeamClient["getService"]) {
+  const project = projectClient();
+  if (!project) return;
+  const rows = await db.query.connection.findMany({ where: { ...accountWhere(actor), status: "pending" } });
+  const now = Date.now();
+  for (const row of rows) {
+    // Same limit as connectionAccountStatus, so a row already considered abandoned is the one failed here.
+    const stale = now - row.updatedAt.getTime() > ATTEMPT_TTL_MS;
+    const polling =
+      row.remoteProjectId === project.projectId && row.connectionRequestId && row.providerConfigId && row.startAttemptId;
+    if (polling) await confirmOne(row, project, stale, loadDetail);
+    else if (stale && row.startAttemptId) await failAttempt(row.id, row.startAttemptId);
+  }
+}
+
+type ConfirmOutcome = "connected" | "pending" | "failed";
+
+async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, stale: boolean, loadDetail: CatalogTeamClient["getService"]): Promise<ConfirmOutcome> {
+  const requestId = row.connectionRequestId;
+  const attemptId = row.startAttemptId;
+  const providerConfigId = row.providerConfigId;
+  const remoteProjectId = row.remoteProjectId;
+  if (!requestId || !attemptId || !providerConfigId || !remoteProjectId) return "failed";
+  try {
+    const remote = await project.getConnectionRequest(requestId, {
+      id: requestId,
+      userId: row.remoteUserId,
+      providerConfigId,
+      projectId: remoteProjectId,
+    });
+    const accountId = remote.connectedAccountId;
+    const matches =
+      remote.status === "connected" &&
+      Boolean(accountId) &&
+      remote.id === requestId &&
+      remote.projectId === remoteProjectId &&
+      remote.providerConfigId === providerConfigId &&
+      remote.externalUserId === row.remoteUserId;
+    if (matches && accountId) {
+      const activated = await activateAttempt(row, attemptId, {
+        connectedAccountId: accountId,
+        remoteProjectId,
+        providerConfigId,
+        serviceName: row.accountLabel ? row.provider : await serviceDisplayName(row.provider, loadDetail),
+        requestId,
+      });
+      if (!activated) {
+        // Another callback/catalog poll may have activated this same attempt.
+        const winner = await db.query.connection
+          .findFirst({
+            where: {
+              id: row.id,
+              startAttemptId: attemptId,
+              status: "active",
+              connectedAccountId: accountId,
+              remoteProjectId,
+              providerConfigId,
+            },
+            columns: { id: true },
+          })
+          .then((row) => row ?? null);
+        if (!winner) {
+          await forgetAccount(project, { userId: row.remoteUserId, providerConfigId, connectedAccountId: accountId });
+          return "failed";
+        }
+      }
+      return "connected";
+    }
+    if (remote.status === "failed" || remote.status === "expired" || remote.status === "connected" || stale) {
+      await failAttempt(row.id, attemptId, requestId);
+      return "failed";
+    }
+    return "pending";
+  } catch (error) {
+    logOomolFailure(error, row.organizationId);
+    if ((error instanceof OomolConnectorError && error.errorCode === "identity_mismatch") || stale) {
+      await failAttempt(row.id, attemptId, requestId);
+      return "failed";
+    }
+    return "pending";
+  }
+}
+
+export type ChatAttempt = { organizationId: string; connectionId: string; attemptId: string; requestId: string };
+
+export type ChatAttemptResult =
+  | { state: "pending" }
+  | { state: "failed" }
+  | { state: "connected"; label: string; serviceName: string };
+
+/**
+ * The browser came back from a chat link's sign-in: settle that one attempt now instead of waiting for a page to poll it.
+ * Repeating it is safe: an attempt already settled reports the same result again.
+ */
+export async function finishChatAttempt(attempt: ChatAttempt): Promise<ChatAttemptResult> {
+  const project = projectClient();
+  const catalog = teamClient();
+  if (!project || !catalog) return { state: "failed" };
+  const loadDetail = (service: string) => cachedDetail(catalog, service);
+  const read = () => db.query.connection.findFirst({
+    where: { id: attempt.connectionId, organizationId: attempt.organizationId, startAttemptId: attempt.attemptId, connectionRequestId: attempt.requestId },
+  }).then((row) => row ?? null);
+  let row = await read();
+  if (row?.status === "pending") {
+    const stale = Date.now() - row.updatedAt.getTime() > ATTEMPT_TTL_MS;
+    const outcome = await confirmOne(row, project, stale, loadDetail);
+    if (outcome === "pending") return { state: "pending" };
+    row = await read();
+  }
+  const status = row && connectionAccountStatus(row, new Date());
+  if (!row?.accountLabel || status !== "active") return { state: "failed" };
+  return {
+    state: "connected",
+    label: row.accountLabel,
+    serviceName: await serviceDisplayName(row.provider, loadDetail),
+  };
+}
+
+async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient["getService"]): Promise<string> {
+  try {
+    return (await loadDetail(service)).displayName || service;
+  } catch (error) {
+    logOomolFailure(error);
+    return service;
+  }
+}
+
+/**
+ * Without connectionId, create an unnamed row for the new authorization attempt and hide it from the page.
+ * For an existing account, validate the snapshot, mark it pending, revoke the old authorization and reconnect with
+ * the same remoteUserId. Preserve its name and creator.
+ * Return null if the account does not belong to this team and service.
+ */
+async function claimAttempt(
+  actor: OrgActor,
+  service: string,
+  attemptId: string,
+  project: CatalogProjectClient,
+  { row, ownerMemberId }: CheckedTarget,
+  oauthBinding?: { providerConfigId: string; remoteProjectId: string },
+) {
+  if (!row) {
+    return db.insert(tables.connection).values({
+        organizationId: actor.organizationId,
+        ownerMemberId,
+        remoteUserId: ownerMemberId ?? actor.organizationId,
+        provider: service,
+        status: "pending",
+        connectedByUserId: actor.userId,
+        startAttemptId: attemptId,
+        ...oauthBinding,
+      }).returning().then(([row]) => requireRow(row));
+  }
+  const data = {
+    ownerMemberId,
+    status: "pending",
+    startAttemptId: attemptId,
+    connectedAccountId: null,
+    connectionRequestId: null,
+    remoteProjectId: oauthBinding?.remoteProjectId ?? null,
+    providerConfigId: oauthBinding?.providerConfigId ?? null,
+  };
+  const claimed = await db
+    .update(tables.connection)
+    .set(data)
+    .where(
+      whereSql("connection", {
+        id: row.id,
+        ...accountWhere(actor),
+        ownerMemberId: nullable(row.ownerMemberId),
+        accountLabel: nullable(row.accountLabel),
+        status: row.status,
+        startAttemptId: nullable(row.startAttemptId),
+        connectedAccountId: nullable(row.connectedAccountId),
+        connectionRequestId: nullable(row.connectionRequestId),
+        providerConfigId: nullable(row.providerConfigId),
+        remoteProjectId: nullable(row.remoteProjectId),
+      }),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (claimed.count !== 1) return null;
+  if (row.providerConfigId && row.connectedAccountId) {
+    await forgetAccount(project, {
+      userId: row.remoteUserId,
+      providerConfigId: row.providerConfigId,
+      connectedAccountId: row.connectedAccountId,
+    });
+  }
+  // Return this attempt's subject, never a later concurrent attempt's binding.
+  return { ...row, ...data };
+}
+
+/** Record the remote request after creating the OAuth link, only if this start's attempt ID still matches. A later start or disconnect supersedes it. */
+async function recordOauthRequest(
+  id: string,
+  attemptId: string,
+  data: { connectionRequestId: string; remoteProjectId: string; providerConfigId: string },
+): Promise<boolean> {
+  const updated = await db
+    .update(tables.connection)
+    .set(data)
+    .where(
+      and(
+        eq(tables.connection.id, id),
+        eq(tables.connection.startAttemptId, attemptId),
+        eq(tables.connection.status, "pending"),
+      ),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  return updated.count === 1;
+}
+
+/**
+ * Activate the row on success. Keep the old name when reconnecting. For new accounts, use data.label or default to
+ * the creator and service names.
+ * Within the same team and service, number duplicates across private and team accounts. Retry with the next number
+ * on a unique-index conflict.
+ * Return the final name, or null if the row is no longer pending or the attempt ID has changed.
+ */
+async function activateAttempt(
+  row: { id: string; organizationId: string; connectedByUserId: string | null; provider: string; accountLabel: string | null },
+  attemptId: string,
+  data: { connectedAccountId: string; remoteProjectId: string; providerConfigId: string; serviceName: string; requestId?: string; label?: string },
+): Promise<string | null> {
+  const owned = {
+    id: row.id,
+    startAttemptId: attemptId,
+    status: "pending",
+    ...(data.requestId ? { connectionRequestId: data.requestId } : {}),
+  };
+  // A name the user chose before sign-in replaces the generated one. If it was taken meanwhile, freeLabel numbers it.
+  const creator = !row.accountLabel && !data.label && row.connectedByUserId
+    ? await db.query.user.findFirst({ where: { id: row.connectedByUserId }, columns: { name: true, email: true } }).then((row) => row ?? null)
+    : null;
+  const creatorName = creator?.name.trim() || creator?.email.split("@")[0];
+  const serviceName = data.serviceName || row.provider;
+  const suggested = data.label ?? (creatorName ? `${creatorName}'s ${serviceName}` : serviceName);
+  const base = normalizeAccountLabel(Array.from(suggested.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()).slice(0, ACCOUNT_LABEL_MAX).join("")) ?? "account";
+  for (let tries = 0; tries < 5; tries += 1) {
+    const label = row.accountLabel ?? (await freeLabel(row.organizationId, row.provider, base));
+    try {
+      const updated = await db.update(tables.connection).set({
+          status: "active",
+          accountLabel: label,
+          connectedAccountId: data.connectedAccountId,
+          remoteProjectId: data.remoteProjectId,
+          providerConfigId: data.providerConfigId,
+        }).where(whereSql("connection", owned)).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+      return updated.count === 1 ? label : null;
+    } catch (error) {
+      if (!isUniqueConflict(error) || row.accountLabel) throw error;
+    }
+  }
+  throw new Error("account_label_exhausted");
+}
+
+/** Choose the first unused name within the service: base, base 2, base 3, etc. */
+async function freeLabel(organizationId: string, provider: string, base: string, excludeId?: string): Promise<string> {
+  const rows = await db.query.connection.findMany({
+    where: {
+      organizationId,
+      provider,
+      accountLabel: { isNotNull: true },
+      ...(excludeId ? { id: { ne: excludeId } } : {}),
+    },
+    columns: { accountLabel: true },
+  });
+  const taken = new Set(rows.map((row) => row.accountLabel));
+  if (!taken.has(base)) return base;
+  for (let index = 2; ; index += 1) {
+    const suffix = ` ${index}`;
+    const head = Array.from(base).slice(0, ACCOUNT_LABEL_MAX - suffix.length).join("");
+    const candidate = `${head}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/**
+ * If an attempt fails or is abandoned, delete a new account's row or return a reconnecting account to expired.
+ * Update only the matching attempt and return whether it matched.
+ */
+async function failAttempt(id: string, attemptId: string, requestId?: string): Promise<boolean> {
+  const owned = { id, startAttemptId: attemptId, status: "pending", ...(requestId ? { connectionRequestId: requestId } : {}) };
+  const removed = await db
+    .delete(tables.connection)
+    .where(whereSql("connection", { ...owned, accountLabel: { isNull: true } }))
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (removed.count === 1) return true;
+  const expired = await db
+    .update(tables.connection)
+    .set({ status: "expired", startAttemptId: null, connectionRequestId: null })
+    .where(whereSql("connection", { ...owned, accountLabel: { isNotNull: true } }))
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  return expired.count === 1;
+}
+
+async function forgetAccount(
+  project: CatalogProjectClient,
+  input: { userId: string; providerConfigId: string; connectedAccountId: string },
+) {
+  try {
+    await project.disconnect(input);
+  } catch {
+    await db.insert(tables.connectorRevocation).values({ ...input, remoteProjectId: project.projectId });
+  }
+}
+
+function isUniqueConflict(error: unknown): boolean {
+  return hasDatabaseError(error, "23505");
+}
+
+function failure(error: unknown, orgId?: string): Failure {
+  logOomolFailure(error, orgId);
+  if (error instanceof OomolConnectorError) {
+    const status = error.status >= 400 && error.status < 600 ? error.status : 502;
+    return { ok: false, status, error: publicErrorCode(error.errorCode) };
+  }
+  return { ok: false, status: 502, error: "connector_failed" };
+}
+
+/**
+ * Build callbacks from BETTER_AUTH_URL, falling back to the branch alias on Vercel Preview (see appBaseURL).
+ * Without a configured origin, fail in production and use localhost in development. Ignore origins in the request body.
+ */
+function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/api/connector-oauth/callback" = "/connector/callback"):
+  | { ok: true; uri: string }
+  | { ok: false; error: "canonical_origin_missing" | "canonical_origin_invalid" } {
+  const base = appBaseURL();
+  if (process.env.NODE_ENV === "production" && base === undefined) {
+    return { ok: false, error: "canonical_origin_missing" };
+  }
+  const configured = base ?? "http://localhost:3000";
+  let url: URL;
+  try {
+    url = new URL(configured);
+  } catch {
+    return { ok: false, error: "canonical_origin_invalid" };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, error: "canonical_origin_invalid" };
+  if (pathname === "/api/connector-oauth/callback" && process.env.NODE_ENV === "production" && url.protocol !== "https:") return { ok: false, error: "canonical_origin_invalid" };
+  if (url.username || url.password) return { ok: false, error: "canonical_origin_invalid" };
+  url.pathname = pathname;
+  url.search = "";
+  url.hash = "";
+  return { ok: true, uri: url.toString() };
+}
+
+export type ChatConnectRequest = { orgId: string; userId: string; memberId: string; service: string; scope: ConnectionScope; connectionId?: string };
+
+export type ChatConnectSummary = {
+  actor: OrgActor;
+  memberName: string;
+  orgName: string;
+  serviceName: string;
+  /** The service's logo from the catalog, shown so the person can tell at a glance what they are connecting. */
+  iconUrl: string | null;
+  /** oauth: starts sign-in; web_only: connect on Integrations; unsupported: not available on Integrations yet. */
+  mode: ChatConnectMode;
+  /** The account a reconnect link is for. */
+  account: { id: string; label: string } | null;
+  /** Accounts in the link's scope that already work, offered instead of a new sign-in. */
+  usable: { id: string; label: string }[];
+};
+
+/** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
+export async function chatConnectServiceIcon(service: string): Promise<string | null> {
+  const catalog = parseServiceId(service) ? teamClient() : null;
+  if (!catalog) return null;
+  try {
+    return (await cachedDetail(catalog, service)).iconUrl ?? null;
+  } catch (error) {
+    logOomolFailure(error);
+    return null;
+  }
+}
+
+/**
+ * What a chat sign-in link is for, read again at the moment the page is shown or submitted: the member must still
+ * belong to the team, and a reconnect must still name one of their accounts. Null when the link no longer applies.
+ */
+export async function chatConnectSummary(request: ChatConnectRequest): Promise<ChatConnectSummary | null> {
+  if (!parseServiceId(request.service)) return null;
+  const member = await db.query.member.findFirst({
+    where: { id: request.memberId, organizationId: request.orgId, userId: request.userId },
+    columns: { role: true },
+    with: { user: { columns: { name: true, email: true } }, organization: { columns: { name: true } } },
+  }).then((row) => row ?? null);
+  if (!member) return null;
+  const actor: OrgActor = { organizationId: request.orgId, userId: request.userId, role: member.role };
+  const rows = await db.query.connection.findMany({
+    where: { ...accountWhere(actor, request.scope), provider: request.service, accountLabel: { isNotNull: true } },
+    orderBy: { createdAt: "asc", id: "asc" },
+  });
+  const account = request.connectionId ? rows.find((row) => row.id === request.connectionId) ?? null : null;
+  if (request.connectionId && !account) return null;
+  const now = new Date();
+  const usable = rows
+    .filter((row) => (account ? row.id === account.id : true) && connectionAccountStatus(row, now) === "active")
+    .map((row) => ({ id: row.id, label: row.accountLabel ?? "" }));
+  let serviceName = request.service;
+  let iconUrl: string | null = null;
+  let mode: ChatConnectSummary["mode"] = "unsupported";
+  const catalog = teamClient();
+  const project = projectClient();
+  if (catalog && project) {
+    try {
+      const detail = await cachedDetail(catalog, request.service);
+      serviceName = detail.displayName || request.service;
+      iconUrl = detail.iconUrl ?? null;
+      const configs = detail.authTypes.includes("oauth2") && !connectModes(detail).includes("oauth")
+        ? await project.listProviderConfigs()
+        : [];
+      const hasOrgOAuth = Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service));
+      mode = resolveChatConnectMode(detail, hasOrgOAuth);
+    } catch (error) {
+      logOomolFailure(error, request.orgId);
+      // Shown as unsupported; the person can still use an account that already works.
+    }
+  }
+  return {
+    actor,
+    memberName: member.user.name.trim() || member.user.email.split("@")[0] || "",
+    orgName: member.organization.name,
+    serviceName,
+    iconUrl,
+    mode,
+    account: account ? { id: account.id, label: account.accountLabel ?? "" } : null,
+    usable,
+  };
+}

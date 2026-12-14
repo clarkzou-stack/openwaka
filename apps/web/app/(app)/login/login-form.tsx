@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+
+import { AuthShell, authButtonClass } from "@/components/auth-shell";
+import { EmailSignIn } from "@/components/email-sign-in";
+import { SocialSignIn, anySocialProvider, useSocialCallbackError } from "@/components/social-sign-in";
+import { Button } from "@/components/ui/button";
+import { useSignInSession } from "@/hooks/use-sign-in-session";
+import { continueAfterSignIn } from "@/lib/auth/after-sign-in";
+import { sanitizeNextPath } from "@/lib/auth/post-auth-destination";
+import type { LegalLinks } from "@/lib/auth/legal-links";
+import type { SocialProviders } from "@/lib/auth/social-providers";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
+
+function socialCallbackURL(nextParam: string | null): string {
+  const safeNext = sanitizeNextPath(nextParam);
+  return safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : "/login";
+}
+
+export function LoginForm({
+  providers,
+  legal,
+  passwordSignIn,
+}: {
+  providers: SocialProviders;
+  legal: LegalLinks;
+  passwordSignIn: boolean;
+}) {
+  const { t } = useLocale();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get("next");
+  const accountDeleted = searchParams.get("deleted") === "1";
+  const { data: session, isPending, isInitialPending, refetch } = useSignInSession();
+  const userId = session?.user.id;
+  const [socialErrorKey, setSocialErrorKey] = useSocialCallbackError();
+  const [postAuthErrorKey, setPostAuthErrorKey] = useState<TranslationKey | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Resolve the post-sign-in destination once at a time so StrictMode effects and session refreshes cannot create duplicate teams.
+  // Retry only on request. Reload the teams first to pick up any team the previous attempt created.
+  const routing = useRef(false);
+
+  useEffect(() => {
+    if (isPending || !userId || routing.current) return;
+    routing.current = true;
+    const fail = (key: TranslationKey) => {
+      routing.current = false;
+      setPostAuthErrorKey(key);
+    };
+    void continueAfterSignIn({ next: nextParam }).then((result) => {
+      if (!result.ok) return fail(result.errorKey);
+      router.replace(result.path);
+      router.refresh();
+    });
+  }, [attempt, isPending, nextParam, router, userId]);
+
+  if (isInitialPending && !userId) {
+    return (
+      <AuthShell>
+        <p className="text-sm text-muted-foreground">{t("accountLoading")}</p>
+      </AuthShell>
+    );
+  }
+
+  if (userId) {
+    return (
+      <AuthShell account={Boolean(postAuthErrorKey)}>
+        {postAuthErrorKey ? (
+          <div className="flex flex-col gap-4">
+            <p role="alert" className="text-sm text-destructive">
+              {t(postAuthErrorKey)}
+            </p>
+            <Button
+              type="button"
+              className={authButtonClass}
+              onClick={() => {
+                setPostAuthErrorKey(null);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {t("loginRetry")}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("loginContinuing")}</p>
+        )}
+      </AuthShell>
+    );
+  }
+
+  const onSignedIn = async () => {
+    // Once a session exists, the effect above handles next, team creation, the team picker or the overview.
+    setSocialErrorKey(null);
+    setPostAuthErrorKey(null);
+    await refetch();
+  };
+
+  return (
+    <AuthShell>
+      {accountDeleted ? (
+        <p role="status" data-testid="account-deleted-notice" className="mb-4 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
+          {t("loginAccountDeleted")}
+        </p>
+      ) : null}
+      <EmailSignIn
+        passwordSignIn={passwordSignIn}
+        title={t("loginTitle")}
+        legal={legal}
+        autoFocusEmail={!anySocialProvider(providers)}
+        above={
+          <SocialSignIn
+            providers={providers}
+            callbackURL={socialCallbackURL(nextParam)}
+            errorKey={socialErrorKey}
+            onError={setSocialErrorKey}
+          />
+        }
+        onSignedIn={onSignedIn}
+      />
+    </AuthShell>
+  );
+}

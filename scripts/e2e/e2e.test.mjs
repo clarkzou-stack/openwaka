@@ -1,0 +1,330 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+import { commentBody, deploymentUrl, parseArgs, publish } from "./publish-report.mjs";
+import { buildReport, parseStory, testSlug } from "./report.mjs";
+import { startFakeConnector } from "./fake-connector.mjs";
+import { startFakeSlack } from "./fake-slack.mjs";
+import { localDatabaseUrl } from "../local-db.mjs";
+import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
+
+const base = {
+  dev: {
+    DATABASE_URL: "postgresql://waka:waka@localhost:5432/waka",
+    GOOGLE_CLIENT_ID: "google_dev",
+    SLACK_CLIENT_ID: "slack_dev",
+    SLACK_CLIENT_SECRET: "slack_dev_secret",
+    SLACK_SIGNING_SECRET: "slack_dev_signing",
+    S3_BUCKET_NAME: "installed-bucket",
+    WAKA_S3_BUCKET_NAME: "workspace-bucket",
+    AWS_ENDPOINT_URL_S3: "https://storage.example.com",
+    OOMOL_CONNECTOR_BASE_URL: "https://connector.example.com",
+  },
+  databaseUrl: "postgresql://waka:waka@localhost:5432/waka_e2e_x",
+  webPort: 4100,
+  runId: "x",
+  shell: { PATH: "/bin", DATABASE_URL: "postgresql://u:p@prod.example.com/db", HTTPS_PROXY: "http://proxy.example.com:8080" },
+};
+
+test("stack env blanks external services", () => {
+  const env = buildStackEnv({ ...base });
+  assert.equal(env.GOOGLE_CLIENT_ID, "");
+  assert.equal(env.SLACK_CLIENT_ID, "");
+  assert.equal(env.SLACK_CLIENT_SECRET, "");
+  assert.equal(env.SLACK_SIGNING_SECRET, "");
+  assert.equal(env.S3_BUCKET_NAME, "");
+  assert.equal(env.WAKA_S3_BUCKET_NAME, "");
+  assert.equal(env.AWS_ENDPOINT_URL_S3, "");
+  assert.equal(env.OOMOL_CONNECTOR_BASE_URL, "");
+  assert.equal(env.WHATSAPP_DISPLAY_NUMBER, "15550001111", "the deployment has a WhatsApp number");
+  assert.equal(env.DATABASE_URL, base.databaseUrl);
+  assert.equal(env.BETTER_AUTH_URL, "http://localhost:4100");
+  assert.equal(env.PATH, "/bin");
+  assert.equal(env.HTTPS_PROXY, undefined, "the shell proxy is not inherited");
+  const shared = buildStackEnv({ ...base, blobDir: "/tmp/e2e-x/blobs" });
+  assert.equal(shared.WAKA_LOCAL_BLOB_DIR, "/tmp/e2e-x/blobs");
+});
+
+test("member connector fixtures record attachment bytes and isolate upstream faults by account", async (t) => {
+  const connector = await startFakeConnector({ memberData: true });
+  t.after(() => connector.close());
+  async function execute(actionId, input, fault = null) {
+    const account = connector.seedAccount(actionId.split(".")[0], "fixture-member", fault);
+    const response = await fetch(connector.origin + "/v1/saas/actions/" + actionId, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...account, userId: "fixture-member", input }),
+    });
+    return { status: response.status, result: await response.json() };
+  }
+  await execute("gmail.send_email", { to: "x@example.test", subject: "Sample", body: "Attached",
+    attachments: [{ name: "hello.txt", contentBase64: "aGVsbG8=" }] });
+  assert.deepEqual(connector.executions[0].input.attachments, [{
+    name: "hello.txt", sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+  }]);
+  for (const [fault, status, code] of [["provider_error", 502, "provider_error"], ["timeout", 504, "timeout"], ["expired", 401, "credential_expired"]]) {
+    const actual = await execute("attio.search_records", { query: "客户 X" }, fault);
+    assert.equal(actual.status, status);
+    assert.equal(actual.result.errorCode, code);
+  }
+  const { records } = (await execute("attio.search_records", { query: "客户 X" })).result.data.output;
+  assert.deepEqual((await execute("attio.get_record", { id: records[0].id })).result.data.output, records[0]);
+  assert.ok((await execute("attio.list_notes", { record_id: records[0].id })).result.data.output.notes.length);
+  const fresh = (await execute("posthog.run_query", { query: "events" })).result.data.output;
+  const stale = (await execute("posthog.run_query", { query: "events" }, "empty_stale")).result.data.output;
+  assert.deepEqual(fresh.rows, [{ event: "order_placed", count: 17 }]);
+  assert.deepEqual(stale.rows, []);
+  assert.ok(Date.parse(fresh.freshness.latestEventAt) - Date.parse(stale.freshness.latestEventAt) > 8 * 86400000);
+});
+
+test("the Slack fake supports browser consent, code exchange, revoke and uninstall", async (t) => {
+  const fake = await startFakeSlack();
+  t.after(fake.close);
+  const { WAKA_E2E_SLACK_ORIGIN: origin, SLACK_CLIENT_ID: clientId, SLACK_CLIENT_SECRET: clientSecret } = fake.env;
+  const redirectUri = "http://localhost:4100/api/slack/oauth/callback";
+  const authorize = await fetch(`${origin}/oauth/v2/authorize?${new URLSearchParams({
+    state: "test-state", client_id: clientId, redirect_uri: redirectUri,
+  })}`);
+  assert.equal(authorize.status, 200);
+  const html = await authorize.text();
+  const allow = new URL(html.match(/href="([^"]+)">Allow/)[1].replaceAll("&amp;", "&"));
+  assert.equal(allow.searchParams.get("state"), "test-state");
+  assert.match(html, /error=access_denied/);
+  const exchange = () => fetch(`${origin}/api/oauth.v2.access`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}` },
+    body: new URLSearchParams({ code: allow.searchParams.get("code"), redirect_uri: redirectUri }),
+  });
+  const installation = await (await exchange()).json();
+  assert.equal(installation.token_type, "bot");
+  assert.equal(installation.team.name, "E2E Slack");
+  assert.deepEqual(await (await exchange()).json(), { ok: false, error: "invalid_code" });
+
+  const headers = { Authorization: `Bearer ${installation.access_token}` };
+  const revoked = await fetch(`${origin}/api/auth.revoke`, { method: "POST", headers });
+  assert.deepEqual(await revoked.json(), { ok: true, revoked: true });
+  const uninstalled = await fetch(`${origin}/api/apps.uninstall`, {
+    method: "POST", headers, body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret }),
+  });
+  assert.deepEqual(await uninstalled.json(), { ok: true });
+});
+
+test("analytics in the e2e stack cannot inherit external ingestion credentials", () => {
+  const analytics = { POSTHOG_KEY: "phc_dev", POSTHOG_HOST: "https://us.i.posthog.com", NEXT_PUBLIC_POSTHOG_KEY: "phc_dev", NEXT_PUBLIC_POSTHOG_HOST: "https://us.i.posthog.com" };
+  const off = buildStackEnv({ ...base, dev: { ...base.dev, ...analytics }, shell: { ...base.shell, ...analytics } });
+  for (const key of Object.keys(analytics)) assert.equal(off[key], "");
+  const local = { ...analytics, POSTHOG_KEY: "phc_e2e", NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e", POSTHOG_HOST: "http://127.0.0.1:4105", NEXT_PUBLIC_POSTHOG_HOST: "http://127.0.0.1:4105" };
+  const env = buildStackEnv({ ...base, dev: { ...base.dev, ...analytics }, extra: local });
+  for (const [key, value] of Object.entries(local)) assert.equal(env[key], value);
+});
+
+test("telemetry only goes to the in-process fake collector", () => {
+  const dev = { ...base.dev, OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.vendor.example.com", OTEL_EXPORTER_OTLP_HEADERS: "x-api-key=secret" };
+  const env = buildStackEnv({ ...base, dev, otlpOrigin: "http://127.0.0.1:4103" });
+  assert.equal(env.OTEL_EXPORTER_OTLP_ENDPOINT, "http://127.0.0.1:4103");
+  assert.equal(env.OTEL_EXPORTER_OTLP_PROTOCOL, "http/json");
+  assert.equal(env.OTEL_EXPORTER_OTLP_HEADERS, "");
+  const off = buildStackEnv({ ...base, dev });
+  assert.equal(off.OTEL_EXPORTER_OTLP_ENDPOINT, "");
+});
+
+test("refuses any non-local URL", () => {
+  assert.throws(() => buildStackEnv({ ...base, extra: { SOME_URL: "https://prod.example.com" } }), /SOME_URL/);
+  assert.throws(() => assertLocalOnly({ DATABASE_URL: "postgresql://u:p@ep-x.neon.tech/db" }), /DATABASE_URL/);
+  assert.throws(() => assertLocalOnly({ DATABASE_URL: base.databaseUrl, S3_BUCKET_NAME: "installed-bucket" }), /S3_BUCKET_NAME/);
+  assert.throws(() => assertLocalOnly({ DATABASE_URL: base.databaseUrl, WAKA_S3_BUCKET_NAME: "workspace-bucket" }), /WAKA_S3_BUCKET_NAME/);
+  assert.throws(() => localDatabaseUrl("postgresql://u:p@ep-x.neon.tech/db", "waka_e2e_x"), /non-local/);
+  assert.equal(localDatabaseUrl("postgresql://waka:waka@localhost:5432/waka?schema=public", "waka_e2e_x"), "postgresql://waka:waka@localhost:5432/waka_e2e_x");
+});
+
+/** Fake .e2e/<run> with two tests: the first has two screenshots and a recording, the failed second test has only a failure screenshot. sidecar=false reproduces older run.mjs output. */
+function fakeRun({ sidecar = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "e2e-report-"));
+  const names = ["auth: signs in", "invite: joins"];
+  const results = names.map((name, index) => ({
+    name,
+    file: "scripts/e2e/specs/auth.spec.mjs",
+    ok: index === 0,
+    ms: 1234,
+    error: index === 0 ? null : "Error: <boom>",
+    shots: [],
+    pageErrors: index === 0 ? [] : ["console: <script>x</script>"],
+    ...(sidecar ? { dir: testSlug(index, name), videos: index === 0 ? [{ file: "video/a.webm", label: "未登录 · en" }] : [] } : {}),
+  }));
+  const first = join(dir, testSlug(0, names[0]));
+  mkdirSync(join(first, "video"), { recursive: true });
+  // Use a filename order that differs from shots.json to verify the report follows the sidecar when present.
+  writeFileSync(join(first, "02-b.png"), "png-b");
+  writeFileSync(join(first, "01-登录页 发码后.png"), "png-a");
+  writeFileSync(join(first, "video/a.webm"), "webm");
+  if (sidecar) {
+    writeFileSync(
+      join(first, "shots.json"),
+      JSON.stringify([
+        { file: "02-b.png", name: "b", caption: "第一张" },
+        { file: "01-登录页 发码后.png", name: "登录页 发码后", caption: "登录页 发码后" },
+      ]),
+    );
+  }
+  const second = join(dir, testSlug(1, names[1]));
+  mkdirSync(second, { recursive: true });
+  writeFileSync(join(second, "01-fail-1.png"), "png-fail");
+  const summary = sidecar
+    ? {
+        runId: "r1",
+        git: { branch: "feat/x", commit: "abc1234", dirty: false },
+        specs: ["scripts/e2e/specs/auth.spec.mjs"],
+        finishedAt: "2026-11-05T01:00:00.000Z",
+        total: 3,
+        results,
+      }
+    : { runId: "r1", results };
+  writeFileSync(join(dir, "summary.json"), JSON.stringify(summary));
+  return dir;
+}
+
+test("report: screenshots follow shots.json with captions; standalone embeds images and videos", () => {
+  const { html, standalone, run } = buildReport(fakeRun(), { log: () => {} });
+  assert.deepEqual(run.tests[0].shots.map((s) => s.caption), ["第一张", "登录页 发码后"]);
+  const page = readFileSync(html, "utf8");
+  assert.ok(page.indexOf("1. 第一张") < page.indexOf("2. 登录页 发码后"));
+  assert.match(page, /src="01-auth-signs-in\/01-%E7%99%BB/, "relative, URL-encoded src");
+  assert.match(page, /feat\/x/);
+  assert.match(page, /失败 1/);
+  assert.match(page, /未运行 1/);
+  assert.match(page, /&lt;boom&gt;/, "failure details escaped");
+  assert.match(page, /console: &lt;script&gt;/, "page errors escaped");
+  assert.doesNotMatch(page, /<script>x/);
+  const single = readFileSync(standalone, "utf8");
+  assert.ok(single.includes(`data:image/png;base64,${Buffer.from("png-b").toString("base64")}`));
+  assert.ok(single.includes(`data:video/webm;base64,${Buffer.from("webm").toString("base64")}`));
+  assert.match(single, /未登录 · en/);
+  assert.doesNotMatch(single, /https?:\/\//, "no network requests");
+});
+
+test("report: a run from an older harness falls back to file names and the video folder", () => {
+  const { run } = buildReport(fakeRun({ sidecar: false }), { log: () => {} });
+  assert.deepEqual(run.tests[0].shots.map((s) => s.caption), ["登录页 发码后", "b"]);
+  assert.deepEqual(run.tests[1].shots.map((s) => s.caption), ["失败时的页面 1"]);
+  assert.deepEqual(run.tests[0].videos.map((v) => v.path), ["01-auth-signs-in/video/a.webm"]);
+  assert.deepEqual(run.specs, ["scripts/e2e/specs/auth.spec.mjs"]);
+});
+
+test("report: over the size limit, the standalone file links videos (then screenshots) and says so", () => {
+  const dir = fakeRun();
+  const warnings = [];
+  const single = readFileSync(buildReport(dir, { limit: 30, log: (line) => warnings.push(line) }).standalone, "utf8");
+  assert.doesNotMatch(single, /data:video/);
+  assert.match(single, /data:image\/png/);
+  assert.match(single, /src="01-auth-signs-in\/video\/a.webm"/);
+  assert.equal(warnings.length, 1);
+  const none = readFileSync(buildReport(dir, { limit: 1, log: () => {} }).standalone, "utf8");
+  assert.doesNotMatch(none, /data:image/);
+});
+
+test("report: a story file tells each change (problem, change, effect) with its own screenshots", () => {
+  const dir = fakeRun();
+  const storyFile = join(dir, "demo.md");
+  writeFileSync(
+    storyFile,
+    [
+      "# PR #1 登录修复",
+      "这次修了<登录>。",
+      "",
+      "## 发码后看不到验证码",
+      "**原来**：要切到邮箱。",
+      "",
+      "**改了什么**：同屏显示。",
+      "**现在**：看第一张。",
+      "用例：SIGNS IN",
+      "截图：b",
+      "",
+      "## 页面不再多拉数据",
+      "**原来**：多拉。",
+      "用例：no such test",
+    ].join("\n"),
+  );
+  const story = parseStory(readFileSync(storyFile, "utf8"));
+  assert.equal(story.title, "PR #1 登录修复");
+  assert.deepEqual(story.changes.map((c) => [c.tests, c.shots]), [[["SIGNS IN"], ["b"]], [["no such test"], []]]);
+  assert.equal(story.changes[0].paragraphs.length, 2, "a blank line starts a new paragraph");
+
+  const warnings = [];
+  const { html } = buildReport(dir, { story: storyFile, log: (line) => warnings.push(line) });
+  const page = readFileSync(html, "utf8");
+  assert.match(page, /<title>PR #1 登录修复<\/title>/);
+  assert.match(page, /这次修了&lt;登录&gt;。/, "summary escaped");
+  assert.match(page, /<strong>原来<\/strong>：要切到邮箱。/);
+  assert.match(page, /<strong>改了什么<\/strong>：同屏显示。<br><strong>现在<\/strong>/);
+  const first = page.slice(page.indexOf('id="c1"'), page.indexOf('id="c2"'));
+  assert.match(first, /1\. 第一张/);
+  assert.doesNotMatch(first, /登录页 发码后/, "only the screenshots named in 截图");
+  assert.match(first, /录屏（1 段）/);
+  assert.doesNotMatch(page, /用例：|截图：/, "directives are not shown as text");
+  assert.match(page, /没有找到名字包含「no such test」的用例/);
+  assert.equal(warnings.length, 1);
+  const others = page.slice(page.indexOf('class="others"'));
+  assert.match(others, /其他用例（1，<b class="bad">失败 1<\/b>）/);
+  assert.match(others, /invite: joins/);
+  assert.doesNotMatch(others, /auth: signs in/, "tests used by a change are not repeated");
+});
+
+test("publish-report reads its arguments and refuses anything else", () => {
+  assert.deepEqual(parseArgs([".e2e/run1"]), { dir: ".e2e/run1", pr: null });
+  assert.deepEqual(parseArgs([".e2e/run1", "--pr", "122"]), { dir: ".e2e/run1", pr: 122 });
+  assert.throws(() => parseArgs([]), /usage/);
+  assert.throws(() => parseArgs([".e2e/run1", "--pr", "abc"]), /PR number/);
+  assert.throws(() => parseArgs([".e2e/run1", "--prod"]), /unknown argument/);
+});
+
+test("publish-report takes the deployment URL from vercel's output", () => {
+  const stdout = "Inspect: https://vercel.com/example-team/reports/abc\nhttps://reports-preview.vercel.app\n";
+  assert.equal(deploymentUrl(stdout), "https://reports-preview.vercel.app");
+  assert.equal(deploymentUrl("Error: no deployment"), null);
+});
+
+test("publish-report's PR comment links the demo and says who can open it", () => {
+  const body = commentBody({
+    url: "https://reports-preview.vercel.app",
+    summary: { git: { branch: "idan/x", commit: "5cb9a8b1234" }, specs: ["web-landing"], total: 2, results: [{ ok: true }, { ok: false }] },
+  });
+  assert.match(body, /^\*\*Change demo\*\*: https:\/\/reports-preview\.vercel\.app/);
+  assert.match(body, /idan\/x · 5cb9a8b; specs: web-landing; 2 tests, 1 failed/);
+  assert.match(body, /If Vercel asks you to sign in, use an account with access to the preview project/);
+  assert.match(commentBody({ url: "https://x.vercel.app", summary: null }), /https:\/\/x\.vercel\.app/);
+});
+
+test("publish-report requires an explicit preview project", () => {
+  const args = { dir: ".e2e/run1" };
+  const env = { VERCEL_ORG_ID: "team_app", VERCEL_PROJECT_ID: "prj_app" };
+  assert.throws(() => publish(args, env), /Set VERCEL_REPORT_ORG_ID and VERCEL_REPORT_PROJECT_ID/);
+  assert.throws(() => publish(args, { VERCEL_REPORT_ORG_ID: "team_reports", VERCEL_REPORT_PROJECT_ID: " " }), /preview project/);
+});
+
+test("publish-report passes the preview project and scope to the deploy command", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "waka-report-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "report.standalone.html"), "<p>Example report</p>");
+  writeFileSync(join(dir, "vercel"), `#!/bin/sh
+    [ "$VERCEL_ORG_ID" = team_reports ] || exit 1
+    [ "$VERCEL_PROJECT_ID" = prj_reports ] || exit 1
+    [ "$1" = deploy ] && [ -f "$2/index.html" ] || exit 1
+    [ "$3" = --yes ] && [ "$4" = --scope ] && [ "$5" = example-team ] || exit 1
+    printf '%s\\n' https://reports-preview.vercel.app
+  `, { mode: 0o755 });
+
+  const published = publish({ dir }, {
+    PATH: dir,
+    VERCEL_ORG_ID: "team_app",
+    VERCEL_PROJECT_ID: "prj_app",
+    VERCEL_REPORT_ORG_ID: " team_reports ",
+    VERCEL_REPORT_PROJECT_ID: "prj_reports",
+    VERCEL_REPORT_SCOPE: "example-team",
+  });
+  assert.equal(published.url, "https://reports-preview.vercel.app");
+  assert.equal(published.commented, false);
+});

@@ -1,0 +1,309 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { OomolConnectorError } from "./http";
+import { OomolProjectClient, oomolProjectConfigFromEnv, providerConfigSlug } from "./project";
+
+const PROJECT_ID = "proj_test";
+const TEAM_KEY = "team-key-c6-do-not-leak";
+const PROJECT_KEY = "project-key-c6-do-not-leak";
+
+describe("oomol project config", () => {
+  it("reads the project key and project id, and ignores a blank value", () => {
+    const config = oomolProjectConfigFromEnv({
+      OOMOL_PROJECT_API_KEY: `  ${PROJECT_KEY}  `,
+      OOMOL_PROJECT_ID: `  ${PROJECT_ID}  `,
+      OOMOL_PERSONAL_API_KEY: `  ${TEAM_KEY}  `,
+      OOMOL_ORGANIZATION_NAME: "  operator-team  ",
+    });
+    assert.equal(config?.projectApiKey, PROJECT_KEY);
+    assert.equal(config?.projectId, PROJECT_ID);
+    assert.equal(config?.teamApiKey, TEAM_KEY);
+    assert.equal(config?.organizationName, "operator-team");
+    assert.equal(oomolProjectConfigFromEnv({ OOMOL_PROJECT_API_KEY: PROJECT_KEY, OOMOL_PROJECT_ID: PROJECT_ID, OOMOL_PERSONAL_API_KEY: TEAM_KEY, OOMOL_ORGANIZATION_NAME: "  " })?.organizationName, undefined);
+    assert.equal(oomolProjectConfigFromEnv({ OOMOL_PERSONAL_API_KEY: TEAM_KEY }), null);
+    assert.equal(oomolProjectConfigFromEnv({ OOMOL_CONNECTOR_API_KEY: PROJECT_KEY, OOMOL_PROJECT_ID: PROJECT_ID, OOMOL_PERSONAL_API_KEY: TEAM_KEY }), null);
+  });
+});
+
+describe("OomolProjectClient", () => {
+  it("creates an explicit custom application and returns no client credentials", async () => {
+    const client = newClient(async (_input, init) => {
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${TEAM_KEY}`);
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body, {
+        service: "attio", slug: "waka-app-unique", displayName: "Waka attio", authType: "oauth2",
+        oauth: { clientConfigSource: "custom", clientId: "client-a", clientSecret: "secret-a", redirectUri: "https://waka.example/api/connector-oauth/callback", scopes: ["record_permission:read"] },
+      });
+      return json(200, { success: true, data: { ...body, id: "pc_custom" } });
+    });
+    assert.deepEqual(await client.createCustomOAuthConfig({
+      service: "attio", slug: "waka-app-unique",
+      client: { clientId: "client-a", clientSecret: "secret-a", redirectUri: "https://waka.example/api/connector-oauth/callback", scopes: ["record_permission:read"] },
+    }), { id: "pc_custom" });
+  });
+
+  it("deletes a provider config with the team key and treats an absent one as removed", async () => {
+    const calls: { method: string | undefined; path: string; auth: string | null; org: string | null }[] = [];
+    let status = 200;
+    const client = new OomolProjectClient({
+      baseUrl: "https://connector.test",
+      projectApiKey: PROJECT_KEY,
+      projectId: PROJECT_ID,
+      teamApiKey: TEAM_KEY,
+      organizationName: "operator-team",
+      fetchImpl: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        calls.push({ method: init?.method, path: new URL(String(input)).pathname, auth: headers.get("authorization"), org: headers.get("x-oo-organization-name") });
+        return status === 200 ? json(200, { success: true, data: { deleted: true } }) : json(status, { success: false, errorCode: status === 404 ? "not_found" : "request_failed" });
+      },
+    });
+    await client.deleteProviderConfig("pc/custom");
+    assert.deepEqual(calls, [{ method: "DELETE", path: `/v1/saas/projects/${PROJECT_ID}/provider-configs/pc%2Fcustom`, auth: `Bearer ${TEAM_KEY}`, org: "operator-team" }]);
+    status = 404;
+    await client.deleteProviderConfig("pc_gone");
+    status = 503;
+    await assert.rejects(() => client.deleteProviderConfig("pc_custom"), (error: unknown) => error instanceof OomolConnectorError && error.status === 503);
+  });
+
+  it("redacts custom OAuth credentials from upstream and transport errors", async () => {
+    for (const transportFailure of [false, true]) {
+      const secret = "custom-client-secret-never-log";
+      const client = newClient(async () => {
+        if (transportFailure) throw new Error(`bad client-secret=${secret}`);
+        return json(400, { success: false, errorCode: secret, errorMessage: `bad client-secret=${secret}` });
+      });
+      await assert.rejects(() => client.createCustomOAuthConfig({
+        service: "attio", slug: "waka-app-unique", client: { clientId: "client-a", clientSecret: secret, redirectUri: "https://waka.example/api/connector-oauth/callback" },
+      }), (error: unknown) => {
+        assert.ok(error instanceof OomolConnectorError);
+        assert.equal(String(error).includes(secret), false);
+        assert.equal(error.errorCode.includes(secret), false);
+        return true;
+      });
+    }
+  });
+
+  it("never selects another organization's config by service and auth type", async () => {
+    const calls: string[] = [];
+    const client = newClient(async (_input, init) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") return json(200, { success: true, data: [
+        { id: "pc_private", service: "attio", authType: "oauth2", slug: "org-other-attio" },
+        { id: "pc_wrong_service", service: "github", authType: "oauth2", slug: providerConfigSlug("attio", "oauth2") },
+      ] });
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.slug, providerConfigSlug("attio", "oauth2"));
+      assert.deepEqual(body.oauth, { clientConfigSource: "system" });
+      return json(200, { success: true, data: { id: "pc_system", service: "attio", authType: "oauth2" } });
+    });
+    assert.deepEqual(await client.ensureProviderConfig({ service: "attio", authType: "oauth2" }), { id: "pc_system" });
+    assert.deepEqual(calls, ["GET", "POST"]);
+  });
+
+  it("manages configs in the operator team and links with the project key", async () => {
+    const methods: string[] = [];
+    const client = new OomolProjectClient({
+      baseUrl: "https://connector.test",
+      projectApiKey: PROJECT_KEY,
+      projectId: PROJECT_ID,
+      teamApiKey: TEAM_KEY,
+      organizationName: "operator-team",
+      fetchImpl: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (new URL(String(input)).pathname.endsWith("/provider-configs")) {
+          if (headers.get("x-oo-organization-name") !== "operator-team") {
+            return json(404, { errorCode: "project_not_found" });
+          }
+          assert.equal(headers.get("authorization"), `Bearer ${TEAM_KEY}`);
+          methods.push(init?.method ?? "GET");
+          return json(200, { success: true, data: init?.method === "GET" ? [] : {
+            id: "pc_posthog", service: "posthog", authType: "oauth2",
+          } });
+        }
+        assert.equal(headers.get("authorization"), `Bearer ${PROJECT_KEY}`);
+        assert.equal(headers.has("x-oo-organization-name"), false);
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.userId, "waka-customer-org");
+        return json(200, { success: true, data: {
+          id: "req_posthog", status: "initiated", projectId: PROJECT_ID,
+          providerConfigId: body.providerConfigId, externalUserId: body.userId,
+          authorizationUrl: "https://connector.test/oauth/posthog", connectedAccountId: null,
+        } });
+      },
+    });
+    const config = await client.ensureProviderConfig({ service: "posthog", authType: "oauth2" });
+    const linked = await client.link({ providerConfigId: config.id, userId: "waka-customer-org", returnUri: "https://waka.test/connector/callback" });
+    assert.equal(linked.id, "req_posthog");
+    assert.deepEqual(methods, ["GET", "POST"]);
+  });
+
+  it("reuses one provider config when two ensures race", async () => {
+    const configs: Array<Record<string, unknown>> = [];
+    let lists = 0;
+    let creates = 0;
+    let releaseLists: () => void = () => undefined;
+    const bothListed = new Promise<void>((resolve) => {
+      releaseLists = resolve;
+    });
+    const fetchImpl: typeof fetch = async (input, init) => {
+      assert.equal(new Headers(init?.headers).has("x-oo-organization-name"), false);
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.pathname.endsWith("/provider-configs")) {
+        lists += 1;
+        if (lists === 2) releaseLists();
+        if (lists <= 2) await bothListed;
+        return json(200, { success: true, message: "OK", data: configs.map((row) => ({ ...row })) });
+      }
+      if (method === "POST" && url.pathname.endsWith("/provider-configs")) {
+        creates += 1;
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        assert.equal(body.service, "github");
+        assert.equal(body.authType, "oauth2");
+        assert.equal(body.slug, providerConfigSlug("github", "oauth2"));
+        assert.deepEqual(body.oauth, { clientConfigSource: "system" });
+        assert.equal("apiKey" in body, false);
+        if (creates === 1) {
+          const row = {
+            id: "pc_github",
+            service: "github",
+            authType: "oauth2",
+            slug: body.slug,
+            displayName: body.displayName,
+            oauthConfig: { clientConfigSource: "system" },
+          };
+          configs.push(row);
+          return json(200, { success: true, message: "OK", data: row });
+        }
+        return json(409, { success: false, errorCode: "conflict", errorMessage: "slug exists" });
+      }
+      return json(404, { success: false, errorCode: "not_found", errorMessage: "missing" });
+    };
+    const client = newClient(fetchImpl);
+    const [first, second] = await Promise.all([
+      client.ensureProviderConfig({ service: "github", authType: "oauth2" }),
+      client.ensureProviderConfig({ service: "github", authType: "oauth2" }),
+    ]);
+    assert.equal(first.id, "pc_github");
+    assert.equal(second.id, "pc_github");
+    assert.equal(configs.length, 1);
+    assert.equal(creates, 2);
+    const third = await client.ensureProviderConfig({ service: "github", authType: "oauth2" });
+    assert.equal(third.id, "pc_github");
+    assert.equal(creates, 2);
+  });
+
+  it("creates an api-key config without a credential and scrubs that credential from errors", async () => {
+    const secret = "sk-c6-probe-secret-value";
+    const bodies: unknown[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (method === "GET") return json(200, { success: true, data: [] });
+      if (url.pathname.endsWith("/provider-configs")) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        bodies.push(body);
+        assert.equal("apiKey" in body, false);
+        return json(200, {
+          success: true,
+          data: { id: "pc_track", service: "17track", authType: "api_key", slug: body.slug },
+        });
+      }
+      if (url.pathname.endsWith("/api-key")) {
+        return json(502, { success: false, errorCode: secret, errorMessage: `leaked ${secret}` });
+      }
+      return json(404, { success: false, errorCode: "not_found", errorMessage: "missing" });
+    };
+    const client = newClient(fetchImpl);
+    const config = await client.ensureProviderConfig({ service: "17track", authType: "api_key" });
+    assert.equal(config.id, "pc_track");
+    assert.equal((bodies[0] as { oauth?: unknown }).oauth, undefined);
+    await assert.rejects(
+      () => client.connectApiKey({ providerConfigId: "pc_track", userId: "org_a", apiKey: secret, extra: { signingSecret: secret } }),
+      (error: unknown) => {
+        assert.ok(error instanceof OomolConnectorError);
+        assert.equal(error.errorCode, "connector_failed");
+        assert.equal(error.message.includes(secret), false);
+        assert.equal(String(error).includes(PROJECT_KEY), false);
+        assert.equal(String(error).includes(TEAM_KEY), false);
+        return true;
+      },
+    );
+  });
+
+  it("rejects a connected account that belongs to another user and never rewrites the user id", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      seen.push(body);
+      if (body.userId !== "org_owner" || body.connectedAccountId !== "ca_owner") {
+        return json(403, { success: false, errorCode: "identity_mismatch", errorMessage: "account belongs to another user" });
+      }
+      return json(200, { success: true, data: { output: { title: "ok" } } });
+    };
+    const client = newClient(fetchImpl);
+    await assert.rejects(
+      () =>
+        client.execute({
+          actionId: "document_service.get_document",
+          userId: "org_other",
+          providerConfigId: "pc_document_service",
+          connectedAccountId: "ca_owner",
+          input: { documentId: "dox" },
+        }),
+      (error: unknown) => error instanceof OomolConnectorError && error.errorCode === "identity_mismatch",
+    );
+    const ok = await client.execute({
+      actionId: "document_service.get_document",
+      userId: "org_owner",
+      providerConfigId: "pc_document_service",
+      connectedAccountId: "ca_owner",
+      input: { documentId: "dox" },
+    });
+    assert.deepEqual(ok, { title: "ok" });
+    assert.deepEqual(seen[0], {
+      providerConfigId: "pc_document_service",
+      userId: "org_other",
+      connectedAccountId: "ca_owner",
+      input: { documentId: "dox" },
+    });
+    assert.equal(seen.some((body) => body.userId === "org_owner" && body.connectedAccountId !== "ca_owner"), false);
+  });
+
+  it("rejects a link whose external user is not the organization", async () => {
+    const fetchImpl: typeof fetch = async () =>
+      json(200, {
+        success: true,
+        data: {
+          id: "req_1",
+          status: "initiated",
+          projectId: PROJECT_ID,
+          providerConfigId: "pc_github",
+          externalUserId: "org_other",
+          authorizationUrl: "https://connector.oomol.com/oauth/github",
+          connectedAccountId: null,
+        },
+      });
+    const client = newClient(fetchImpl);
+    await assert.rejects(
+      () => client.link({ providerConfigId: "pc_github", userId: "org_a", returnUri: "https://app.example/connector" }),
+      (error: unknown) => error instanceof OomolConnectorError && error.errorCode === "identity_mismatch",
+    );
+  });
+});
+
+function newClient(fetchImpl: typeof fetch): OomolProjectClient {
+  return new OomolProjectClient({
+    baseUrl: "https://connector.test",
+    projectApiKey: PROJECT_KEY,
+    projectId: PROJECT_ID,
+    teamApiKey: TEAM_KEY,
+    fetchImpl,
+  });
+}
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}

@@ -1,0 +1,66 @@
+import { boundRow, db, readParts, scheduledTriggerOf, tables, type MessagePart, whereSql } from "@waka/db";
+import { emailLocale } from "../../lib/locale";
+
+const failureCopy = {
+  en: {
+    credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
+    lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
+    other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the task.`,
+    delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+  },
+  zh: {
+    credits: (title: string) => `「${title}」未能运行，因为团队积分已用完。请联系管理员充值。`,
+    lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
+    other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
+    delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
+  },
+  "pt-BR": {
+    credits: (title: string) => `A tarefa “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
+    lowBalanceBusy: (title: string) => `A tarefa “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
+    other: (title: string) => `A tarefa “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a tarefa.`,
+    delivery: (title: string) => `A Waka não conseguiu enviar o resultado da tarefa “${title}”. Tente novamente ou verifique a tarefa.`,
+  },
+};
+
+export async function finishScheduledRun(id: string, error: string | null, parts: MessagePart[] = []) {
+  return db
+    .update(tables.message)
+    .set({
+      parts: JSON.parse(JSON.stringify(boundRow(parts))),
+      status: error ? "failed" : "done",
+      error,
+      finishedAt: new Date(),
+    })
+    .where(whereSql("message", { id, status: "unknown", ...(error === null && { error: { isNull: true } }) }))
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+}
+
+export async function failScheduledRun(
+  id: string,
+  error: string,
+  deliver: (text: string) => Promise<unknown>,
+) {
+  const run = await db.query.message
+    .findFirst({
+      where: { id, status: "unknown" },
+      columns: { error: true },
+      with: { turn: { columns: { parts: true }, with: { createdBy: { columns: { locale: true } } } } },
+    })
+    .then((row) => row ?? null);
+  if (!run) return;
+  const reason = run.error ?? error;
+  // Only the handler that records the failure can attempt the notice.
+  if (!(await finishScheduledRun(id, reason)).count) return;
+  const trigger = scheduledTriggerOf(readParts(run.turn.parts));
+  if (!trigger || trigger.executionMode === "memory" || !run.turn.createdBy) return;
+  const copy = failureCopy[emailLocale(run.turn.createdBy.locale)];
+  const title = trigger.title.trim().replace(/\s+/g, " ");
+  const format = reason === "credits_exhausted" ? copy.credits
+    : reason === "low_balance_busy" ? copy.lowBalanceBusy
+    : /_send_failed\b/.test(reason) ? copy.delivery : copy.other;
+  try {
+    await deliver(format(title));
+  } catch {
+    console.warn("Could not deliver scheduled task failure notice", { segmentId: id });
+  }
+}

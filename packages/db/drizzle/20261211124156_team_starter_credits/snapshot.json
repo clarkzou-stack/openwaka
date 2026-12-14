@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ad266dbb-6c62-454f-b0c6-755bccce5804",
+  "prevIds": [
+    "0587c466-426e-4aaa-9eef-9a1180a98257"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization",
+        "starterCreditsEligible"
+      ],
+      "writes": [
+        "s|col|public.organization.starterCreditsEligible",
+        "n|col|public.organization.starterCreditsEligible",
+        "e|col|public.organization.starterCreditsEligible"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "starterCreditsGrantedAt"
+      ],
+      "writes": [
+        "s|col|public.user.starterCreditsGrantedAt",
+        "n|col|public.user.starterCreditsGrantedAt",
+        "e|col|public.user.starterCreditsGrantedAt"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "starterCreditsEligible",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user",
+        "name": "starterCreditsGrantedAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

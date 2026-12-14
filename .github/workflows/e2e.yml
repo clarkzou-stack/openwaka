@@ -1,0 +1,80 @@
+# Run the full fake-service e2e suite manually (docs/testing.md#end-to-end-tests).
+# No secrets or root .env.
+name: e2e
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: waka
+          POSTGRES_PASSWORD: waka
+          POSTGRES_DB: waka
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U waka -d waka"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The harness creates a disposable waka_e2e_<run> database and accepts only a loopback host.
+      WAKA_E2E_DATABASE_URL: postgresql://waka:waka@localhost:5432/waka
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Cache Playwright browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install chromium-headless-shell
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright-core install chromium-headless-shell
+
+      # Cache Turbopack output for next dev (.next-e2e in apps/web/next.config.ts). On a source cache miss, restore the most recent entry.
+      - name: Cache Next dev build
+        uses: actions/cache@v4
+        with:
+          path: apps/web/.next-e2e/dev/cache
+          key: next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
+          restore-keys: |
+            next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            next-e2e-${{ runner.os }}-
+
+      - run: pnpm e2e
+
+      - name: Upload e2e output
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ github.run_id }}
+          path: .e2e/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

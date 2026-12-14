@@ -1,0 +1,343 @@
+import { db, requireRow, sealChannelSecret, tables } from "@waka/db";
+import { eq, sql } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+
+import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "../../lib/slack-connection";
+import {
+  clearSlackThreadCache,
+  compactSlackMessage,
+  hydrateSlackThreadCache,
+  pruneExpiredSlackThreadCache,
+  readSlackThreadCache,
+  recordSlackInboundEvent,
+  sliceCachedThreadReplies,
+} from "./slack-thread-cache";
+import { fetchSlack } from "./slack-webhook";
+
+const orgId = randomUUID();
+const otherOrgId = randomUUID();
+const teamId = "T" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+const otherTeamId = "T" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+const botToken = `xoxb-cache-${randomUUID()}`;
+const otherBotToken = `xoxb-other-${randomUUID()}`;
+const appId = "ACACHE";
+const botUserId = "UBOTCACHE";
+
+async function connect(organizationId: string, slackTeamId: string, token: string) {
+  const connection = await db.insert(tables.slackConnection).values({
+    organizationId,
+    slackTeamId,
+    slackTeamName: slackTeamId,
+    appId,
+    botUserId,
+    botTokenSealed: sealChannelSecret(token),
+  }).returning().then(([row]) => requireRow(row));
+  invalidateSlackConnections();
+  await slackConnectionForTeam(slackTeamId);
+  return connection;
+}
+
+before(async () => {
+  process.env.CHANNEL_SECRET_KEY = "slack-thread-cache-test-key";
+  await db.insert(tables.organization).values([
+    { id: orgId, name: orgId, slug: orgId },
+    { id: otherOrgId, name: otherOrgId, slug: otherOrgId },
+  ]);
+});
+
+after(async () => {
+  await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+  await db.delete(tables.organization).where(eq(tables.organization.id, otherOrgId));
+  await db.$client.end();
+});
+
+test("serves complete thread history from Postgres event cache with zero conversations.replies calls and respects edit/delete tombstones", async (t) => {
+  const connection = await connect(orgId, teamId, botToken);
+  t.after(async () => {
+    await clearSlackThreadCache(connection.id);
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+
+  const channel = "C_FAST";
+  const rootTs = "1796000001.000100";
+
+  // Duplicate app_mention + message.channels for the same root ts (with files on message.channels).
+  await Promise.all([
+    recordSlackInboundEvent(connection.id, {
+      type: "event_callback",
+      event: { type: "app_mention", channel, ts: rootTs, user: "U_ALICE", text: `<@${botUserId}> Check Q4 numbers` },
+    }),
+    recordSlackInboundEvent(connection.id, {
+      type: "event_callback",
+      event: {
+        type: "message",
+        subtype: "file_share",
+        channel,
+        ts: rootTs,
+        user: "U_ALICE",
+        text: `<@${botUserId}> Check Q4 numbers`,
+        files: [{ id: "F1", name: "q4.csv", mimetype: "text/csv", url_private: "https://files.slack.com/q4.csv" }],
+      },
+    }),
+  ]);
+
+  // Outbound Waka reply recorded via fetchSlack(chat.postMessage); chat.update without thread_ts must not create a fake root.
+  const upstream = t.mock.fn(async (input: Parameters<typeof fetch>[0]) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname === "/api/chat.postMessage") {
+      return new Response(JSON.stringify({
+        ok: true,
+        channel,
+        ts: "1796000001.000200",
+        message: { ts: "1796000001.000200", thread_ts: rootTs, user: botUserId, app_id: appId, text: "Q4 revenue is $420k." },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.pathname === "/api/chat.update") {
+      return new Response(JSON.stringify({
+        ok: true,
+        channel,
+        ts: "1796000001.000250",
+        message: { ts: "1796000001.000250", text: "Updated card without thread_ts" },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error(`unexpected upstream call: ${url.pathname}`);
+  });
+  t.mock.method(globalThis, "fetch", upstream);
+
+  const postRes = await fetchSlack("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ channel, thread_ts: rootTs, text: "Q4 revenue is $420k." }).toString(),
+  });
+  assert.equal(postRes.status, 200);
+  await fetchSlack("https://slack.com/api/chat.update", {
+    method: "POST",
+    headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ channel, ts: "1796000001.000250", text: "Updated card without thread_ts" }).toString(),
+  });
+  assert.equal(await readSlackThreadCache(connection.id, channel, "1796000001.000250"), null);
+  assert.equal(upstream.mock.callCount(), 2);
+
+  // Unmentioned teammate message -> newer edit replaces blocks/text -> retried earlier edits and stale creates cannot overwrite it.
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: { type: "message", channel, ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Old budget note", blocks: [{ type: "section" }] },
+  });
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "message_changed",
+      channel,
+      event_ts: "1796000001.000320",
+      message: { ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Updated budget note", edited: { user: "U_BOB", ts: "1796000001.000320" } },
+    },
+  });
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "message_changed",
+      channel,
+      event_ts: "1796000001.000310",
+      message: { ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Retried older edit", edited: { user: "U_BOB", ts: "1796000001.000310" } },
+    },
+  });
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "message_changed",
+      channel,
+      event_ts: "1796000001.000315",
+      message: { ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Retried edit with event_ts only" },
+    },
+  });
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: { type: "message", channel, ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Old budget note" },
+  });
+
+  // Deleted message cannot be resurrected by a late duplicate event or hydration.
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: { type: "message", channel, ts: "1796000001.000350", thread_ts: rootTs, user: "U_BOB", text: "Mistake" },
+  });
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "message_deleted",
+      channel,
+      deleted_ts: "1796000001.000350",
+      previous_message: { ts: "1796000001.000350", thread_ts: rootTs },
+    },
+  });
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: { type: "message", channel, ts: "1796000001.000350", thread_ts: rootTs, user: "U_BOB", text: "Mistake" },
+  });
+
+  // Multiple rapid conversations.replies calls hit Postgres cache -> ZERO upstream Slack calls.
+  for (let i = 0; i < 3; i++) {
+    const res = await fetchSlack("https://slack.com/api/conversations.replies", {
+      method: "POST",
+      headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ channel, ts: rootTs, limit: "50" }).toString(),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json() as { ok: boolean; messages: Array<{ ts: string; text?: string; files?: unknown[]; blocks?: unknown[] }> };
+    assert.equal(body.ok, true);
+    assert.deepEqual(body.messages.map((m) => [m.ts, m.text]), [
+      [rootTs, `<@${botUserId}> Check Q4 numbers`],
+      ["1796000001.000200", "Q4 revenue is $420k."],
+      ["1796000001.000300", "Updated budget note"],
+    ]);
+    assert.equal(body.messages[0]?.files?.length, 1);
+    assert.equal(body.messages[2]?.blocks, undefined, "message_changed clears old blocks");
+  }
+  assert.equal(upstream.mock.callCount(), 2, "conversations.replies never hit Slack API");
+});
+
+test("hydrates complete threads once, keeps truncated has_more threads unhydrated, falls back on 429, and isolates/clears per connection", async (t) => {
+  const connection = await connect(orgId, teamId, botToken);
+  const otherConnection = await connect(otherOrgId, otherTeamId, otherBotToken);
+  await slackConnectionForTeam(teamId);
+  t.after(async () => {
+    await clearSlackThreadCache(connection.id);
+    await clearSlackThreadCache(otherConnection.id);
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, otherConnection.id));
+    invalidateSlackConnections();
+  });
+
+  const channel = "C_PREEXISTING";
+  const oldRoot = "1796000002.000100";
+  const truncatedRoot = "1796000002.500100";
+  const rateLimitedRoot = "1796000003.000100";
+  let repliesCalls = 0;
+
+  t.mock.method(globalThis, "fetch", async (_input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    repliesCalls++;
+    const params = new URLSearchParams(String(init?.body ?? ""));
+    if (params.get("ts") === oldRoot) {
+      return new Response(JSON.stringify({
+        ok: true,
+        messages: [
+          { ts: oldRoot, user: "U_ALICE", text: "Started before Waka joined" },
+          { ts: "1796000002.000200", thread_ts: oldRoot, user: "U_BOB", text: "Context message" },
+        ],
+        has_more: false,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (params.get("ts") === truncatedRoot) {
+      return new Response(JSON.stringify({
+        ok: true,
+        messages: [{ ts: truncatedRoot, user: "U_ALICE", text: "Page 1 of 2" }],
+        has_more: true,
+        response_metadata: { next_cursor: "cursor-2" },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ ok: false, error: "ratelimited" }), {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": "0" },
+    });
+  });
+
+  // 1. Pre-existing complete thread hydrates once and coalesces concurrent misses.
+  const [first, firstConcurrent] = await Promise.all([
+    fetchSlack("https://slack.com/api/conversations.replies", {
+      method: "POST",
+      headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ channel, ts: oldRoot, limit: "50" }).toString(),
+    }).then((r) => r.json() as Promise<{ ok: boolean; messages: Array<{ text: string }> }>),
+    fetchSlack("https://slack.com/api/conversations.replies", {
+      method: "POST",
+      headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ channel, ts: oldRoot, limit: "50" }).toString(),
+    }).then((r) => r.json() as Promise<{ ok: boolean; messages: Array<{ text: string }> }>),
+  ]);
+  assert.equal(first.ok, true);
+  assert.equal(firstConcurrent.messages.length, 2);
+  assert.equal(repliesCalls, 1, "concurrent misses coalesced into one Slack call");
+
+  const second = await fetchSlack("https://slack.com/api/conversations.replies", {
+    method: "POST",
+    headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ channel, ts: oldRoot, limit: "50" }).toString(),
+  }).then((r) => r.json()) as { ok: boolean; messages: Array<{ text: string }> };
+  assert.equal(second.ok, true);
+  assert.equal(second.messages.length, 2);
+  assert.equal(repliesCalls, 1, "second call served from hydrated cache");
+
+  // 2. Truncated Slack page (has_more: true) must NOT mark thread fully hydrated.
+  const trunc = await fetchSlack("https://slack.com/api/conversations.replies", {
+    method: "POST",
+    headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ channel, ts: truncatedRoot, limit: "15" }).toString(),
+  }).then((r) => r.json()) as { ok: boolean; has_more: boolean };
+  assert.equal(trunc.has_more, true);
+  assert.equal((await readSlackThreadCache(connection.id, channel, truncatedRoot))?.hydrated, false);
+
+  // 3. Partial unhydrated thread falls back to cached reply on 429 instead of dropping context.
+  await recordSlackInboundEvent(connection.id, {
+    type: "event_callback",
+    event: { type: "message", channel, ts: "1796000003.000200", thread_ts: rateLimitedRoot, user: "U_BOB", text: "Fallback note" },
+  });
+  const fallback = await fetchSlack("https://slack.com/api/conversations.replies", {
+    method: "POST",
+    headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ channel, ts: rateLimitedRoot, limit: "50" }).toString(),
+  }).then((r) => r.json()) as { ok: boolean; messages: Array<{ text: string }> };
+  assert.equal(fallback.ok, true);
+  assert.deepEqual(fallback.messages.map((m) => m.text), ["Fallback note"]);
+
+  // 4. Completely empty uncached thread passes 429 through cleanly.
+  const empty429 = await fetchSlack("https://slack.com/api/conversations.replies", {
+    method: "POST",
+    headers: { authorization: `Bearer ${botToken}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ channel, ts: "1796000009.000100", limit: "50" }).toString(),
+  });
+  assert.equal(empty429.status, 429);
+
+  // 5. Revoking connection clears only that connection's cache and preserves otherConnection.
+  await recordSlackInboundEvent(otherConnection.id, {
+    type: "event_callback",
+    event: { type: "message", channel: "C_OTHER", ts: "1796000004.000100", user: "U_OTHER", text: "Keep me" },
+  });
+  await removeRevokedSlackConnection({ ...connection, botToken });
+  assert.equal(await readSlackThreadCache(connection.id, channel, oldRoot), null);
+  assert.equal(await readSlackThreadCache(connection.id, channel, rateLimitedRoot), null);
+  assert.equal((await readSlackThreadCache(otherConnection.id, "C_OTHER", "1796000004.000100"))?.messages[0]?.text, "Keep me");
+
+  // 6. Expired entries are reclaimed by pruneExpiredSlackThreadCache.
+  await hydrateSlackThreadCache("expired-conn", "C_EXP", "1796000005.000100", [{ ts: "1796000005.000100", text: "old" }], true);
+  await db.execute(sql`
+    UPDATE chat_state_cache SET expires_at = now() - interval '1 minute'
+    WHERE key_prefix = 'openwaka:slack-thread' AND cache_key = 'expired-conn:C_EXP:1796000005.000100'
+  `);
+  assert.ok((await pruneExpiredSlackThreadCache()) >= 1);
+  assert.equal(await readSlackThreadCache("expired-conn", "C_EXP", "1796000005.000100"), null);
+});
+
+test("compactSlackMessage preserves external-file markers and sliceCachedThreadReplies filters bounds", () => {
+  const external = compactSlackMessage({
+    ts: "1796000000.000100",
+    files: [{ id: "F_EXT", mode: "external", is_external: true, url_private: "https://example.test/doc" }],
+  });
+  assert.equal(external?.files?.[0]?.mode, "external");
+  assert.equal(external?.files?.[0]?.is_external, true);
+
+  const messages = [
+    { ts: "1796000000.000100", text: "1" },
+    { ts: "1796000000.000200", text: "2" },
+    { ts: "1796000000.000300", text: "3" },
+    { ts: "1796000000.000400", text: "4" },
+  ];
+  assert.deepEqual(sliceCachedThreadReplies(messages, { latest: "1796000000.000300", inclusive: true, limit: 2 }).map((m) => m.text), ["2", "3"]);
+  assert.deepEqual(sliceCachedThreadReplies(messages, { latest: "1796000000.000300", inclusive: false }).map((m) => m.text), ["1", "2"]);
+  assert.deepEqual(sliceCachedThreadReplies(messages, { oldest: "1796000000.000200", inclusive: false }).map((m) => m.text), ["3", "4"]);
+});

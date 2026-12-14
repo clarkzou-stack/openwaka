@@ -1,0 +1,39 @@
+---
+id: link-telegram
+title: Vincular o Telegram
+summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
+source: fc318eb523cf
+---
+
+## O que faz
+
+Vincular o Telegram dá a você um chat privado e individual com a Waka da sua equipe, pelo bot da Waka no Telegram. Ele usa as mesmas habilidades, arquivos e conexões do chat na web. Você pode mandar fotos e documentos, e a Waka pode mandar arquivos de volta.
+
+## Disponibilidade e pré-requisitos
+
+- Se sua conta Waka usa um e-mail, verifique-o antes de vincular.
+- O Telegram fica disponível depois de configurado para a sua instalação (em openwaka.com ele está). Se não estiver, "Apps de mensagens" mostra o Telegram como não configurado.
+
+## Como usar
+
+- Para vincular: peça para a Waka no chat da web ou em uma conversa individual no Slack para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Vincular Telegram", depois "Abrir Telegram", e toque em "Start". O código funciona uma vez só e expira em 10 minutos. O bot confirma a qual equipe você foi vinculado. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado igual ao do perfil do Slack e entrar na equipe.
+- Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre o bot.
+- As mensagens rodam na equipe do membro que pediu o código de vínculo.
+- Arquivos que você manda: fotos e documentos, com ou sem legenda.
+- Os arquivos que a Waka manda chegam como anexo.
+- As aprovações aparecem como botões. Só você pode respondê-las, e um botão de uma conversa antiga não responde a um pedido novo.
+- Para desvincular, use "Apps de mensagens".
+
+## Limites
+
+- Só chats privados. A Waka ignora mensagens de grupos do Telegram.
+- Uma conta do Telegram pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no Telegram. Responda `/confirm_move` em até cinco minutos ou `/cancel_move` para cancelar. O histórico antigo não acompanha a mudança.
+- Mensagens de voz, áudio e vídeo não são passados para a Waka. Mande texto, uma foto ou um documento.
+- Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio Telegram também valem.
+- Na conversa, um rascunho mostra o que a Waka está fazendo e exibe a resposta à medida que ela escreve. A mensagem final substitui o rascunho. Tarefas agendadas enviam apenas o resultado. Mensagens que você manda enquanto a Waka está trabalhando esperam a vez.
+- As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
+
+## Equívocos comuns
+
+- "Vincular o Telegram me dá uma equipe nova." Não. As mensagens rodam na equipe do membro que pediu o código de vínculo.
+- "Meu chat na web e o Telegram têm o mesmo histórico." Não. Cada app mantém a própria conversa; arquivos e memória valem em todos.

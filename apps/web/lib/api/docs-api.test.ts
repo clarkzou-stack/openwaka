@@ -1,0 +1,334 @@
+import { DocError, db, publishDoc, readDocHtml, tables } from "@waka/db";
+import { MemoryBlobStore } from "@waka/db/testing";
+import { eq, inArray } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+
+import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
+import { DOC_ROBOTS_HEADER, DOC_ROBOTS_METADATA, docAttachmentResponse, docContentCsp, docDetailResponse, docFileHeaders, docFileResponse, docInlineFailure, docJson, docManageResponse, docFailure, docSnapshotParam, docVersionParam, docRestoreResponse } from "./docs-api";
+const organizationId = randomUUID(), userId = randomUUID();
+after(async () => { await db.delete(tables.organization).where(eq(tables.organization.id, organizationId)); await db.delete(tables.user).where(eq(tables.user.id, userId)); await db.$client.end(); });
+test("public response hides internal metadata, requires consent and confines HTML", async () => {
+  await db.insert(tables.organization).values({ id: organizationId, name: "Docs", slug: organizationId });
+  await db.insert(tables.user).values({ id: userId, name: "Owner", email: `${userId}@test.invalid` });
+  await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId, role: "member" });
+  const actor = { organizationId, userId, role: "admin" }, blobs = new MemoryBlobStore();
+  const csv = Buffer.from("\uFEFFsku,price\r\nA1,19.99\r\n");
+  const pdf = Buffer.from("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n%%EOF\n", "latin1");
+  const html = '<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>文档</title></head><body>Hello</body></html>';
+  const d = await publishDoc({
+    actor,
+    blobs,
+    title: "中文's doc",
+    source: Buffer.from("Hello"),
+    assets: [],
+    attachments: [
+      { path: "attachments/商品底表 (Q4).CSV", bytes: csv },
+      { path: "attachments/合同审查.pdf", bytes: pdf },
+    ],
+    bytes: Buffer.from(html),
+  });
+  const id = d.doc.id;
+  assert.equal((await docManageResponse(actor, id, { visibility: "public" })).status, 400);
+  await docManageResponse(actor, id, { visibility: "public", confirmPublic: true });
+  const response = await docDetailResponse(id, null, undefined, blobs); const body = await response.json();
+  assert.equal(body.organizationId, undefined); assert.equal(body.organizationName, undefined); assert.equal(body.canManage, false);
+  assert.equal((await (await docDetailResponse(id, userId, undefined, blobs)).json()).organizationName, "Docs");
+  assert.equal(body.version.createdByUserId, undefined);
+  assert.equal(body.attachmentsStatus, "available");
+  assert.deepEqual(body.attachments, [
+    { name: "合同审查.pdf", size: pdf.byteLength },
+    { name: "商品底表 (Q4).CSV", size: csv.byteLength },
+  ]);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  const attachment = await docAttachmentResponse({ blobs, docId: id, userId: null, snapshot: d.version.sourceSha256, name: "商品底表 (Q4).CSV" });
+  assert.equal(attachment.headers.get("content-type"), "application/octet-stream");
+  assert.equal(attachment.headers.get("cache-control"), "private, no-store");
+  assert.equal(attachment.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(attachment.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(
+    attachment.headers.get("content-disposition"),
+    `attachment; filename="____ (Q4).CSV"; filename*=UTF-8''%E5%95%86%E5%93%81%E5%BA%95%E8%A1%A8%20%28Q4%29.CSV`,
+  );
+  assert.deepEqual(Buffer.from(await attachment.arrayBuffer()), csv);
+  const pdfResponse = await docAttachmentResponse({ blobs, docId: id, userId: null, snapshot: d.version.sourceSha256, name: "合同审查.pdf" });
+  assert.equal(pdfResponse.headers.get("content-type"), "application/octet-stream");
+  assert.equal(pdfResponse.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(
+    pdfResponse.headers.get("content-disposition"),
+    `attachment; filename="attachment.pdf"; filename*=UTF-8''%E5%90%88%E5%90%8C%E5%AE%A1%E6%9F%A5.pdf`,
+  );
+  assert.deepEqual(Buffer.from(await pdfResponse.arrayBuffer()), pdf);
+  await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId: null, version: 1, name: "商品底表 (Q4).CSV" }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId: null, snapshot: "0".repeat(64), name: "商品底表 (Q4).CSV" }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId, name: "../escape.csv" }), /invalid_doc/);
+  assert.throws(() => docSnapshotParam(new URL("https://waka.test?snapshot=not-hex")), /invalid_doc/);
+  assert.equal(docSnapshotParam(new URL(`https://waka.test?snapshot=${d.version.sourceSha256}`)), d.version.sourceSha256);
+  const file = await docFileResponse({ blobs, docId: id, userId: null, mode: "inline", origin: "https://waka.test" });
+  const csp = file.headers.get("content-security-policy")!;
+  assert.match(csp, /sandbox allow-downloads allow-scripts allow-popups/); assert.ok(csp.includes('script-src https://waka.test/docs-runtime/v1/ui.js https://waka.test/docs-runtime/v1/mermaid.min.js')); assert.doesNotMatch(csp, /unsafe-inline[^;]*script-src|script-src[^;]*unsafe-inline|allow-same-origin/); assert.match(csp, /connect-src 'none'/);
+  assert.match(file.headers.get("content-disposition")!, /%27/);
+  assert.doesNotMatch(csp, /allow-modals|doc-reader/);
+  assert.equal(file.headers.get("content-length"), String(Buffer.byteLength(html)));
+  assert.equal(await file.text(), html);
+  assert.match(csp, /frame-ancestors 'self'/);
+  assert.doesNotMatch(csp, /allow-top-navigation/);
+  // The reader page frames the snapshot: the same sandbox, plus one script that hands attachment clicks to the page.
+  const framed = await docFileResponse({ blobs, docId: id, userId: null, mode: "frame", snapshot: d.version.sourceSha256, origin: "https://waka.test" });
+  const framedCsp = framed.headers.get("content-security-policy")!;
+  assert.ok(framedCsp.includes(`https://waka.test${DOC_FRAME_SCRIPT_PATH}`));
+  assert.doesNotMatch(framedCsp, /allow-modals|allow-same-origin|allow-top-navigation/);
+  assert.match(framedCsp, /connect-src 'none'/);
+  assert.match(framedCsp, /frame-ancestors 'self'/);
+  assert.match(framed.headers.get("content-disposition")!, /^inline;/);
+  assert.equal(framed.headers.get("content-length"), null);
+  assert.equal(await framed.text(), html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><script defer src="${DOC_FRAME_SCRIPT_PATH}"></script>`));
+  assert.equal(Buffer.from((await readDocHtml({ blobs, docId: id, userId: null, snapshot: d.version.sourceSha256 })).bytes).toString(), html);
+  const stale = { blobs, docId: id, userId: null, snapshot: "0".repeat(64) };
+  await assert.rejects(docFileResponse(stale), /not_found/);
+  await assert.rejects(readDocHtml(stale), /not_found/);
+  await assert.rejects(docFileResponse({ blobs, docId: id, userId: null, mode: "frame", version: 1 }), /not_found/);
+  await assert.rejects(docDetailResponse(id, null, 1), /not_found/);
+  await assert.rejects(docRestoreResponse(actor, id, { version: 1, expectedVersion: 1 }, blobs), /invalid_doc/);
+  const objects = blobs.objects();
+  const streamingStore = Object.create(objects);
+  let cancelled = false;
+  streamingStore.openStream = async () => ({
+    size: 1,
+    body: new ReadableStream({ cancel() { cancelled = true; } }),
+  });
+  const mismatch = { ...blobs, objects: () => streamingStore } as typeof blobs;
+  await assert.rejects(docFileResponse({ blobs: mismatch, docId: id, userId }), error => {
+    assert.equal(docFailure(error).status, 410);
+    return true;
+  });
+  assert.equal(cancelled, true);
+  await docManageResponse(actor, id, { visibility: "team" });
+  await assert.rejects(docFileResponse({ blobs, docId: id, userId: null }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId: null, name: "商品底表 (Q4).CSV" }), /not_found/);
+  assert.equal(await docFailure(new Error("secret connection string")).text(), '{"error":"doc_unavailable"}');
+  assert.equal(docFailure(new DocError("visibility_conflict")).status, 409);
+  for (const value of ["0", "-1", "1x", "1.5"]) assert.throws(() => docVersionParam(new URL(`https://waka.test?version=${value}`)), /invalid_doc/);
+});
+
+test("the framed reader adds its script when the charset declaration spans storage chunks", async () => {
+  const html = '<!doctype html><html><head><meta charset="utf-8"><title>文档</title></head><body>快照</body></html>';
+  const bytes = Buffer.from(html);
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of [bytes.subarray(0, 33), bytes.subarray(33, 62), bytes.subarray(62)]) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  assert.equal(await new Response(withDocFrameScript(body)).text(), html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><script defer src="${DOC_FRAME_SCRIPT_PATH}"></script>`));
+});
+
+test("an alias can load only the pinned scripts on the reader and publishing hosts", () => {
+  const csp = docContentCsp("https://alias.test", "https://published.test");
+  assert.deepEqual(csp.split("; ").find(part => part.startsWith("script-src "))?.split(" ").slice(1), [
+    "https://alias.test/docs-runtime/v1/ui.js", "https://alias.test/docs-runtime/v1/mermaid.min.js",
+    "https://published.test/docs-runtime/v1/ui.js", "https://published.test/docs-runtime/v1/mermaid.min.js",
+  ]);
+});
+
+test("docDetailResponse resolves readDoc once and lists attachments from that exact resolved version ID", async () => {
+  const orgId = randomUUID(), uid = randomUUID();
+  try {
+    await db.insert(tables.organization).values({ id: orgId, name: "RaceDocs", slug: orgId });
+    await db.insert(tables.user).values({ id: uid, name: "Owner", email: `${uid}@test.invalid` });
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId: uid, role: "admin" });
+    const actor = { organizationId: orgId, userId: uid }, blobs = new MemoryBlobStore();
+    const v1Csv = Buffer.from("sku,v\nA,1\n");
+    const v2Csv = Buffer.from("sku,v\nA,2\n");
+    const v1 = await publishDoc({
+      actor,
+      blobs,
+      title: "Race Check",
+      source: Buffer.from("# v1"),
+      assets: [],
+      attachments: [{ path: "attachments/v1-only.csv", bytes: v1Csv }],
+      bytes: Buffer.from("<html><body>v1</body></html>"),
+    });
+    const objects = blobs.objects();
+    const racingObjects = Object.create(objects) as typeof objects;
+    const listedPrefixes: string[] = [];
+    let publishedDuringRead = false;
+    racingObjects.list = async function* (prefix: string, options?: Parameters<typeof objects.list>[1]) {
+      listedPrefixes.push(prefix);
+      if (!publishedDuringRead) {
+        publishedDuringRead = true;
+        // Simulate v2 publishing right after readDoc resolved v1.
+        await publishDoc({
+          actor,
+          blobs,
+          docId: v1.doc.id,
+          expectedVersion: 1,
+          source: Buffer.from("# v2"),
+          assets: [],
+          attachments: [{ path: "attachments/v2-only.csv", bytes: v2Csv }],
+          bytes: Buffer.from("<html><body>v2</body></html>"),
+        });
+      }
+      yield* objects.list(prefix, options);
+    };
+    const racingBlobs = { ...blobs, objects: () => racingObjects } as typeof blobs;
+    const detail = await (await docDetailResponse(v1.doc.id, uid, undefined, racingBlobs)).json();
+    assert.equal(detail.version.number, 1);
+    assert.equal(detail.version.snapshot, v1.version.sourceSha256);
+    assert.equal(detail.attachmentsStatus, "available");
+    assert.deepEqual(detail.attachments, [{ name: "v1-only.csv", size: v1Csv.byteLength }]);
+    assert.deepEqual(listedPrefixes, [`${orgId}/docs/${v1.doc.id}/${v1.version.id}/attachments/`]);
+  } finally {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, uid));
+  }
+});
+
+test("docDetailResponse degrades attachment listing failures and absent blob store to unavailable without masking readDoc authorization", async () => {
+  const orgId = randomUUID(), otherOrgId = randomUUID(), uid = randomUUID(), otherUid = randomUUID();
+  try {
+    await db.insert(tables.organization).values({ id: orgId, name: "ResilientDocs", slug: orgId });
+    await db.insert(tables.organization).values({ id: otherOrgId, name: "OtherDocs", slug: otherOrgId });
+    await db.insert(tables.user).values({ id: uid, name: "Owner", email: `${uid}@test.invalid` });
+    await db.insert(tables.user).values({ id: otherUid, name: "Outsider", email: `${otherUid}@test.invalid` });
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId: uid, role: "admin" });
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId: otherOrgId, userId: otherUid, role: "admin" });
+
+    const actor = { organizationId: orgId, userId: uid }, blobs = new MemoryBlobStore();
+    const pdf = Buffer.from("%PDF-1.4\n%%EOF\n", "latin1");
+    const v1 = await publishDoc({
+      actor,
+      blobs,
+      title: "Resilience Check",
+      source: Buffer.from("# v1"),
+      assets: [],
+      attachments: [],
+      bytes: Buffer.from("<html><body>v1</body></html>"),
+    });
+    const v2 = await publishDoc({
+      actor,
+      blobs,
+      docId: v1.doc.id,
+      expectedVersion: 1,
+      source: Buffer.from("# v2"),
+      assets: [],
+      attachments: [{ path: "attachments/report.pdf", bytes: pdf }],
+      bytes: Buffer.from("<html><body>v2</body></html>"),
+    });
+
+    // Healthy v1 (genuinely 0 attachments) is explicitly "available", distinct from "unavailable".
+    const emptyOk = await (await docDetailResponse(v1.doc.id, uid, 1, blobs)).json();
+    assert.equal(emptyOk.attachmentsStatus, "available");
+    assert.deepEqual(emptyOk.attachments, []);
+
+    // Absent blob runtime (null, undefined, or null-returning factory) still serves authorized metadata with attachmentsStatus: "unavailable".
+    for (const absentBlobs of [null, undefined, () => null] as const) {
+      const res = await docDetailResponse(v1.doc.id, uid, undefined, absentBlobs);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.id, v1.doc.id);
+      assert.equal(body.version.number, 2);
+      assert.equal(body.canManage, true);
+      assert.equal(body.attachmentsStatus, "unavailable");
+      assert.deepEqual(body.attachments, []);
+    }
+
+    // Throwing blob-store factory (e.g. misconfigured S3 env) runs only after readDoc authorization and degrades to "unavailable".
+    let factoryCalls = 0;
+    const throwingFactory = () => {
+      factoryCalls += 1;
+      throw new Error("S3 bucket configured without region");
+    };
+    await assert.rejects(docDetailResponse(v1.doc.id, null, undefined, throwingFactory), /not_found/);
+    await assert.rejects(docDetailResponse(v1.doc.id, otherUid, undefined, throwingFactory), /not_found/);
+    assert.equal(factoryCalls, 0, "unauthorized requests must fail before initializing the blob store");
+    const factoryFailRes = await docDetailResponse(v1.doc.id, uid, undefined, throwingFactory);
+    assert.equal(factoryFailRes.status, 200);
+    assert.equal(factoryCalls, 1);
+    const factoryFailBody = await factoryFailRes.json();
+    assert.equal(factoryFailBody.id, v1.doc.id);
+    assert.equal(factoryFailBody.version.number, 2);
+    assert.equal(factoryFailBody.canManage, true);
+    assert.equal(factoryFailBody.attachmentsStatus, "unavailable");
+    assert.deepEqual(factoryFailBody.attachments, []);
+    const factoryOkBody = await (await docDetailResponse(v1.doc.id, uid, undefined, () => blobs)).json();
+    assert.equal(factoryOkBody.attachmentsStatus, "available");
+    assert.deepEqual(factoryOkBody.attachments, [{ name: "report.pdf", size: pdf.byteLength }]);
+
+    // Transient storage outage on attachment listing degrades to "unavailable" without breaking detail response.
+    const rawObjects = blobs.objects();
+    const outageObjects = Object.create(rawObjects) as typeof rawObjects;
+    outageObjects.list = async function* () { throw new Error("transient storage outage"); };
+    const outageBlobs = { ...blobs, objects: () => outageObjects } as typeof blobs;
+    const outageRes = await docDetailResponse(v1.doc.id, uid, undefined, outageBlobs);
+    assert.equal(outageRes.status, 200);
+    const outageBody = await outageRes.json();
+    assert.equal(outageBody.version.number, 2);
+    assert.equal(outageBody.canManage, true);
+    assert.equal(outageBody.attachmentsStatus, "unavailable");
+    assert.deepEqual(outageBody.attachments, []);
+
+    // Corrupt attachment prefix under v2 degrades to "unavailable" while v1 metadata & restore remain reachable.
+    const corruptKey = `${orgId}/docs/${v1.doc.id}/${v2.version.id}/attachments/.corrupt`;
+    await rawObjects.put(corruptKey, Buffer.from("bad"));
+    const corruptRes = await docDetailResponse(v1.doc.id, uid, undefined, blobs);
+    assert.equal(corruptRes.status, 200);
+    const corruptBody = await corruptRes.json();
+    assert.equal(corruptBody.version.number, 2);
+    assert.equal(corruptBody.attachmentsStatus, "unavailable");
+    assert.deepEqual(corruptBody.attachments, []);
+    await rawObjects.delete(corruptKey);
+
+    // readDoc authorization is NEVER masked when blobs is null or failing: anonymous & cross-org stay not_found.
+    await assert.rejects(docDetailResponse(v1.doc.id, null, undefined, null), /not_found/);
+    await assert.rejects(docDetailResponse(v1.doc.id, null, undefined, outageBlobs), /not_found/);
+    await assert.rejects(docDetailResponse(v1.doc.id, otherUid, undefined, null), /not_found/);
+    await assert.rejects(docDetailResponse(v1.doc.id, otherUid, undefined, outageBlobs), /not_found/);
+
+    // When public, anonymous latest degrades cleanly with public-only fields; anonymous history stays not_found; revocation blocks immediately.
+    await docManageResponse(actor, v1.doc.id, { visibility: "public", confirmPublic: true });
+    const pubOutage = await (await docDetailResponse(v1.doc.id, null, undefined, outageBlobs)).json();
+    assert.equal(pubOutage.organizationId, undefined);
+    assert.equal(pubOutage.canManage, false);
+    assert.equal(pubOutage.attachmentsStatus, "unavailable");
+    assert.deepEqual(pubOutage.attachments, []);
+    await assert.rejects(docDetailResponse(v1.doc.id, null, 1, null), /not_found/);
+    await assert.rejects(docDetailResponse(v1.doc.id, null, 1, outageBlobs), /not_found/);
+    await docManageResponse(actor, v1.doc.id, { visibility: "team" });
+    await assert.rejects(docDetailResponse(v1.doc.id, null, undefined, null), /not_found/);
+    await assert.rejects(docDetailResponse(v1.doc.id, null, undefined, outageBlobs), /not_found/);
+  } finally {
+    await db.delete(tables.organization).where(inArray(tables.organization.id, [orgId, otherOrgId]));
+    await db.delete(tables.user).where(inArray(tables.user.id, [uid, otherUid]));
+  }
+});
+
+test("shared doc responses, layout metadata, and Next.js route headers emit X-Robots-Tag noindex directives", async () => {
+  assert.equal(docJson({ ok: true }).headers.get("x-robots-tag"), DOC_ROBOTS_HEADER);
+  assert.equal(docFileHeaders("Report", 1, "pdf")["x-robots-tag"], DOC_ROBOTS_HEADER);
+  assert.equal(docInlineFailure(new DocError("not_found")).headers.get("x-robots-tag"), DOC_ROBOTS_HEADER);
+  assert.deepEqual(DOC_ROBOTS_METADATA, {
+    index: false,
+    follow: false,
+    noarchive: true,
+    nosnippet: true,
+    noimageindex: true,
+  });
+
+  const { default: rawConfig } = await import("../../next.config");
+  const resolvedConfig = typeof rawConfig === "function"
+    ? await (rawConfig as (phase: string, ctx: { defaultConfig: Record<string, unknown> }) => Promise<{ headers?: () => Promise<Array<{ source: string; headers: Array<{ key: string; value: string }> }>> }>)("phase-production-build", { defaultConfig: {} })
+    : (rawConfig as { headers?: () => Promise<Array<{ source: string; headers: Array<{ key: string; value: string }> }>> });
+  const headerRules = (await resolvedConfig.headers?.()) ?? [];
+  const bySource = new Map(headerRules.map((rule) => [rule.source, rule.headers]));
+  for (const source of ["/p/:path*", "/api/docs/:path*"]) {
+    const ruleHeaders = bySource.get(source);
+    assert.ok(ruleHeaders, `expected headers() rule for ${source}`);
+    assert.deepEqual(
+      ruleHeaders.find((h) => h.key.toLowerCase() === "x-robots-tag"),
+      { key: "X-Robots-Tag", value: DOC_ROBOTS_HEADER },
+    );
+  }
+  assert.ok(!headerRules.some((rule) => rule.source.startsWith("/docs/") && rule.headers.some((h) => h.key.toLowerCase() === "x-robots-tag")));
+});

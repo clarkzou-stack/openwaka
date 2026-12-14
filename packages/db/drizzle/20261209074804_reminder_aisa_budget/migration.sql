@@ -1,0 +1,2 @@
+ALTER TABLE "reminder" ADD COLUMN "aisaBudgetMicros" bigint;--> statement-breakpoint
+ALTER TABLE "reminder" ADD CONSTRAINT "reminder_aisa_budget_check" CHECK ((("aisaBudgetMicros" IS NULL) OR (("executionMode" = 'turn'::text) AND ("aisaBudgetMicros" >= 0))));

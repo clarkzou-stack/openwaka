@@ -1,0 +1,703 @@
+import { db, grantManualCredits, markedUpMicros, readCreditBalance, requireRow, tables } from "@waka/db";
+import { and, eq, isNotNull } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+import { emptySessionView, foldEvents } from "eve/events";
+import type { HookContext } from "eve/hooks";
+
+import { captureEvents } from "../../lib/event-log-fixture";
+import credits from "../hooks/credits";
+import { aisaTools, setAisaAbortSettleGraceMsForTests } from "../tools/aisa";
+
+import { conversationKey, readConversation } from "./aisa-budget";
+import { creditNotice } from "./credit-notice";
+import {
+  costMicros,
+  LOW_BALANCE_BUSY_MESSAGE,
+  LOW_BALANCE_LEASE_KEY_PREFIX,
+  recordTurnCharge,
+  setLowBalanceLeaseTtlMsForTests,
+  spendNotification,
+} from "./turn-credits";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
+
+test("records charges once, cancels when either charge exhausts credits, and keeps a positive-balance turn running", async (t) => {
+  const events = captureEvents(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+
+  await db.insert(tables.organization).values({ id: orgId, name: "Credits test", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  const chat = await db
+    .insert(tables.chat)
+    .values({
+      organizationId: orgId,
+      platform: "whatsapp",
+      channelId: "test",
+      threadRootId: memberId,
+      chatType: "p2p",
+    })
+    .returning()
+    .then(([row]) => requireRow(row));
+  const turnId = randomUUID();
+  const segmentId = randomUUID();
+  const data = { organizationId: orgId, chatId: chat.id, turnId, parts: [] };
+  await db.insert(tables.message).values({ ...data, id: turnId, role: "user" });
+  await db.insert(tables.message).values({ ...data, id: segmentId, role: "assistant", status: "unknown" });
+  const auth = { current: whatsappAuth({ orgId, userId, memberId }, { scheduledSegmentId: segmentId }) };
+  await grantManualCredits(orgId, BigInt(1_000));
+
+  const base = { auth, sessionId: "session-1", turnId: "turn_0", markup: "1.25" };
+  const model = { ...base, chargeId: "model:step-0", costMicrosUsd: costMicros(0.000082, 1_000_000) };
+  await Promise.all([recordTurnCharge(model), recordTurnCharge(model)]);
+  assert.equal(await readCreditBalance(orgId), BigInt(1_000) - markedUpMicros(82, "1.25"));
+
+  const aisa = { ...base, chargeId: "aisa:step-0", costMicrosUsd: costMicros(3) };
+  await recordTurnCharge(aisa);
+  await recordTurnCharge(aisa);
+  assert.equal(await readCreditBalance(orgId), BigInt(1_000) - markedUpMicros(82, "1.25") - markedUpMicros(3, "1.25"));
+  assert.equal(await db.$count(tables.message, and(eq(tables.message.organizationId, orgId), isNotNull(tables.message.costMicrosUsd))), 2);
+  assert.equal(await db.$count(tables.message, and(eq(tables.message.organizationId, orgId), eq(tables.message.role, "user"))), 2);
+
+  const balance = await readCreditBalance(orgId);
+  await recordTurnCharge({ ...model, chargeId: "model:failed-write", markup: "invalid" });
+  assert.equal(await readCreditBalance(orgId), balance);
+  assert.equal(await db.$count(tables.message, and(eq(tables.message.organizationId, orgId), isNotNull(tables.message.costMicrosUsd))), 2);
+  assert.equal(warn.mock.calls.length, 1);
+  assert.equal((await db.query.message.findFirst({ where: { id: segmentId } }).then(requireRow)).status, "unknown");
+
+  const previousBilling = process.env.WAKA_BILLING;
+  const previousMarkup = process.env.WAKA_CREDIT_MARKUP;
+  t.after(() => {
+    if (previousBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = previousBilling;
+    if (previousMarkup === undefined) delete process.env.WAKA_CREDIT_MARKUP;
+    else process.env.WAKA_CREDIT_MARKUP = previousMarkup;
+  });
+  process.env.WAKA_BILLING = "1";
+  process.env.WAKA_CREDIT_MARKUP = "1";
+
+  const cancel = t.mock.fn();
+  const ctx = { session: { id: "session-1", auth }, cancel } as unknown as HookContext;
+  const usage = (runId: string, costUsd: number) => credits.events["usage.recorded"]!({
+    type: "usage.recorded", scope: { turnId: "turn_0" },
+    data: { kind: "model", owner: { runId }, usage: { costUsd, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 } },
+  }, ctx);
+  await usage("positive-balance", 0.000001);
+  assert.equal(await readCreditBalance(orgId), balance - BigInt(1));
+  assert.equal(cancel.mock.callCount(), 0);
+
+  const settled = {
+    type: "call.settled", data: { callId: "drain", outcome: "completed", output: { spentMicros: Number(balance) } },
+  } as const;
+  const view = foldEvents(emptySessionView(), [
+    { type: "call.requested", data: { callId: "drain", capability: { kind: "tool", name: "aisa_run" }, owner: { turnId: "turn_0" } } },
+    settled,
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+  await credits.events["call.settled"]!(settled, { ...ctx, view });
+  assert.equal(await readCreditBalance(orgId), BigInt(0));
+  assert.deepEqual(cancel.mock.calls.map(({ arguments: args }) => args), [["The team has run out of credits."]]);
+  const segment = await db.query.message.findFirst({ where: { id: segmentId } }).then(requireRow);
+  assert.equal(segment.status, "unknown");
+  assert.equal(segment.error, "credits_exhausted");
+
+  await grantManualCredits(orgId, BigInt(2));
+  await usage("exhausted-balance", 0.000002);
+  assert.equal(await readCreditBalance(orgId), BigInt(0));
+  assert.equal(cancel.mock.callCount(), 2);
+  assert.deepEqual(events.filter(e => e.eventName === "billing.failed").map(e => e.attributes), [
+    { event: "billing.failed", org_id: orgId, reason: "credit_charge_failed" },
+  ]);
+});
+
+test("skips charges for missing chats and invalid costs without throwing", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const userId = randomUUID();
+  const auth = {
+    current: whatsappAuth({ orgId: randomUUID(), userId, memberId: randomUUID() }, { scheduledSegmentId: randomUUID() }),
+  };
+  await recordTurnCharge({ auth, sessionId: "session-1", turnId: "turn_0", chargeId: "model:step-0", costMicrosUsd: 10 });
+  assert.equal(costMicros(Infinity), 0);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: [message] }) => message), [
+    "Skipping Eve charge without a chat",
+    "Skipping invalid Eve charge",
+  ]);
+});
+
+test("detects only new balance crossings and selects the highest credit usage alert", () => {
+  const trigger = (before: number, after: number, threshold: number | null = null, period = 100) =>
+    spendNotification(BigInt(before), BigInt(after), threshold === null ? null : BigInt(threshold), BigInt(period));
+  assert.equal(trigger(31, 31, 30), undefined);
+  assert.equal(trigger(30, 29, 30), undefined);
+  assert.equal(trigger(28, 27, 30), undefined);
+  assert.deepEqual(trigger(51, 50, 50), { alertOnly: false, alert: undefined });
+  assert.deepEqual(trigger(31, 30, 30), { alertOnly: false, alert: { level: 70, remainingMicros: "30" } });
+  assert.deepEqual(trigger(31, 30), { alertOnly: true, alert: { level: 70, remainingMicros: "30" } });
+  assert.deepEqual(trigger(31, 10), { alertOnly: true, alert: { level: 90, remainingMicros: "10" } });
+  assert.deepEqual(trigger(200, 0, 0), { alertOnly: false, alert: { level: 100, remainingMicros: "0" } });
+  assert.equal(trigger(0, 0, 0), undefined);
+  assert.equal(trigger(10, 0, null, 0), undefined);
+  assert.deepEqual(trigger(100, 20, 25, -1), { alertOnly: false, alert: undefined });
+});
+
+test("charges the member's web chat and notifies only once after a committed threshold crossing", async (t) => {
+  const billing = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (billing === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = billing;
+  });
+  process.env.WAKA_BILLING = "1";
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: "Web credits test", slug: orgId,
+    autoTopUpAmountMicros: BigInt(2_000), autoTopUpThresholdMicros: BigInt(950), autoTopUpMonthlyLimitMicros: BigInt(20_000_000),
+  });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await db.insert(tables.creditGrant).values({ organizationId: orgId, source: "starter", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
+  const webThreadId = `web:${memberId}:chat`;
+  const auth = { current: memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId }) };
+
+  const input = { auth, sessionId: "session-web", turnId: "turn_0", chargeId: "model:step-0", costMicrosUsd: 40, markup: "1.25" };
+  const delivery = Promise.withResolvers<boolean>();
+  const notify = t.mock.fn(() => delivery.promise);
+  await Promise.all([recordTurnCharge(input, notify), recordTurnCharge(input, notify)]);
+  assert.equal(await readCreditBalance(orgId), BigInt(1_000 - 50));
+  await recordTurnCharge({ ...input, chargeId: "model:step-1" }, notify);
+  assert.deepEqual(notify.mock.calls.map(call => call.arguments), [[{ organizationId: orgId, alertOnly: false, alert: undefined }]]);
+  process.env.WAKA_BILLING = "0";
+  await grantManualCredits(orgId, BigInt(51));
+  await recordTurnCharge({ ...input, chargeId: "model:disabled" }, notify);
+  assert.equal(notify.mock.callCount(), 1);
+  delivery.resolve(true);
+  process.env.WAKA_BILLING = "1";
+  const spend = (id: string, cost: number) => recordTurnCharge({ ...input, markup: "1", chargeId: id, costMicrosUsd: cost }, notify);
+  await spend("usage70", 601);
+  await spend("usage90", 200);
+  await spend("usage100", 101);
+  assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [70, 90, 100].map((level, index) => [{
+    organizationId: orgId, alertOnly: true, alert: { level, remainingMicros: ["300", "100", "0"][index] },
+  }]));
+  const chats = await db.query.chat.findMany({ where: { organizationId: orgId }, columns: { platform: true, channelId: true, threadRootId: true } });
+  assert.deepEqual(chats, [{ platform: "web", channelId: webThreadId, threadRootId: memberId }]);
+});
+
+test("the shared chat notice uses the member's stored locale and role on a cancelled zero-balance turn", async (t) => {
+  const before = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (before === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = before;
+  });
+  process.env.WAKA_BILLING = "1";
+  const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Notice team", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test`, locale: "pt-BR" });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+
+  const scope = { orgId, userId, memberId };
+  const event = { turnId: "turn", outcome: "cancelled" } as const;
+  const options = { view: emptySessionView() };
+  assert.equal(await creditNotice(event, scope, options), "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.");
+  assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "zh" } }) ?? "", /你的团队积分已用完。请前往\[账单\]\(\/billing\)。/);
+  assert.equal(await creditNotice({ ...event, outcome: "completed" }, scope, options), null);
+  assert.equal(await creditNotice(event, { ...scope, memberId: "other" }, options), null);
+  process.env.WAKA_BILLING = "0";
+  assert.equal(await creditNotice(event, scope, options), null);
+});
+
+test("aisa_run separates budget occupancy from confirmed billing, settles aborted in-flight calls once within grace window, and logs OTLP-independent reconciliation", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  const prevMarkup = process.env.WAKA_CREDIT_MARKUP;
+  const prevOtel = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const prevOtelLogs = process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT;
+  t.after(() => {
+    setAisaAbortSettleGraceMsForTests();
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+    if (prevMarkup === undefined) delete process.env.WAKA_CREDIT_MARKUP;
+    else process.env.WAKA_CREDIT_MARKUP = prevMarkup;
+    if (prevOtel === undefined) delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    else process.env.OTEL_EXPORTER_OTLP_ENDPOINT = prevOtel;
+    if (prevOtelLogs === undefined) delete process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT;
+    else process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT = prevOtelLogs;
+  });
+  process.env.WAKA_BILLING = "1";
+  process.env.WAKA_CREDIT_MARKUP = "1";
+  delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  delete process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT;
+
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  const sessionId = "sess-secret-id-do-not-log";
+  const turnId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "AIsa Billing", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(100_000));
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+
+  const auth = { current: memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: `web:${memberId}:chat` }) };
+  const warns: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warns.push(args.map(String).join(" ")); });
+
+  const env: NodeJS.ProcessEnv = { NODE_ENV: "test", AISA_API_KEY: "test-aisa-key", AISA_MCP_URL: "https://aisa.test/mcp", WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1" };
+  const mixedInput = {
+    calls: [
+      { tool: "search.web", arguments: { q: "one" } },
+      { tool: "search.web", arguments: { q: "two" } },
+      { tool: "search.web", arguments: { q: "three" } },
+    ],
+  };
+  const midAbortInput = {
+    calls: [
+      { tool: "search.web", arguments: { q: "mid-one" } },
+      { tool: "search.web", arguments: { q: "mid-two" } },
+      { tool: "search.web", arguments: { q: "mid-three" } },
+    ],
+  };
+  const slowAbortInput = {
+    calls: [
+      { tool: "search.web", arguments: { q: "slow-one" } },
+      { tool: "search.web", arguments: { q: "slow-two" } },
+      { tool: "search.web", arguments: { q: "slow-three" } },
+    ],
+  };
+
+  // Build quoted turnCalls using real aisa_quote.
+  let fetchCalls = 0;
+  let batchHandler: (signal?: AbortSignal) => Promise<Response> = async () => {
+    throw new Error("unexpected fetch");
+  };
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    fetchCalls += 1;
+    const payload = JSON.parse(String(init?.body ?? "{}"));
+    if (payload.params?.name === "batch_quote") {
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          structuredContent: {
+            results: [
+              { call_id: "c1", successful: true, data: { currency: "USD", estimated_cost_micros_usd: 10_000, max_cost_micros_usd: 10_000, estimate_kind: "exact", may_exceed_estimate: false } },
+              { call_id: "c2", successful: true, data: { currency: "USD", estimated_cost_micros_usd: 12_000, max_cost_micros_usd: 12_000, estimate_kind: "exact", may_exceed_estimate: false } },
+              { call_id: "c3", successful: true, data: { currency: "USD", estimated_cost_micros_usd: 15_000, max_cost_micros_usd: 15_000, estimate_kind: "exact", may_exceed_estimate: false } },
+            ],
+          },
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return batchHandler(init?.signal ?? undefined);
+  });
+
+  const makeCtx = (callId: string, abortSignal: AbortSignal) => ({
+    callId,
+    abortSignal,
+    session: { id: sessionId, auth },
+    approval: { approved: true },
+  });
+
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+
+  await contextStorage.run(new ContextContainer(), async () => {
+    const initialTools = aisaTools(env, [], { id: sessionId, auth } as never, turnId)!;
+    const mixedQuoteOut = await initialTools.aisa_quote.execute(mixedInput, makeCtx("q1", new AbortController().signal) as never);
+    const midAbortQuoteOut = await initialTools.aisa_quote.execute(midAbortInput, makeCtx("q2", new AbortController().signal) as never);
+    const slowAbortQuoteOut = await initialTools.aisa_quote.execute(slowAbortInput, makeCtx("q3", new AbortController().signal) as never);
+    const turnCalls = [
+      { callId: "q1", name: "aisa_quote", state: "completed", input: mixedInput, output: mixedQuoteOut, turnId },
+      { callId: "q2", name: "aisa_quote", state: "completed", input: midAbortInput, output: midAbortQuoteOut, turnId },
+      { callId: "q3", name: "aisa_quote", state: "completed", input: slowAbortInput, output: slowAbortQuoteOut, turnId },
+    ] as never;
+    const tools = aisaTools(env, turnCalls, { id: sessionId, auth } as never, turnId)!;
+    type AisaRunOut = { ok: boolean; spentMicros: number; billedMicros: number };
+    const runAisa = (input: typeof mixedInput, callId: string, signal: AbortSignal) =>
+      Promise.resolve(tools.aisa_run.execute(input, makeCtx(callId, signal) as never)) as Promise<AisaRunOut>;
+    const convKey = conversationKey({ id: sessionId, auth });
+
+    // 1. Pre-aborted call is never sent, charges 0, logs 0 unreconciled records, and leaves no conversation reservation.
+    fetchCalls = 0;
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await assert.rejects(() => runAisa(mixedInput, "call-pre-abort", preAborted.signal));
+    assert.equal(fetchCalls, 0);
+    assert.equal(await readCreditBalance(orgId), BigInt(100_000));
+    assert.equal(warns.length, 0);
+    assert.equal((await readConversation(convKey)).reserved, 0);
+
+    // 2. Mixed batch: c1 succeeded (actual 8_000), c2 failed WITH reported cost (2_000), c3 missing (unknown, quoted 15_000).
+    // Response has only cf-ray (no upstream request ID) -> matchable MUST be false.
+    batchHandler = async () => new Response(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        structuredContent: {
+          results: [
+            { call_id: "c1", successful: true, customer_cost_micros_usd: 8_000, data: { ok: 1 } },
+            { call_id: "c2", successful: false, customer_cost_micros_usd: 2_000, error: { type: "upstream" } },
+          ],
+        },
+      },
+    }), { status: 200, headers: { "content-type": "application/json", "cf-ray": "ray-abc-123" } });
+
+    const mixedOut = await runAisa(mixedInput, "call-mixed", new AbortController().signal);
+    // Budget includes c3 quote (8_000 + 2_000 + 15_000 = 25_000); billed includes ONLY confirmed actuals (8_000 + 2_000 = 10_000).
+    assert.equal(mixedOut.spentMicros, 25_000);
+    assert.equal(mixedOut.billedMicros, 10_000);
+    assert.equal(warns.length, 1);
+    const mixedLog = JSON.parse(warns[0]!);
+    assert.equal(mixedLog.event, "waka.billing.aisa_unreconciled");
+    assert.equal(mixedLog.orgId, orgId);
+    assert.equal(mixedLog.callId, "call-mixed");
+    assert.equal(mixedLog.upstreamRequestId, null);
+    assert.equal(mixedLog.cfRay, "ray-abc-123");
+    assert.equal(mixedLog.matchable, false);
+    assert.equal(mixedLog.quotedMicros, 15_000);
+    assert.equal(mixedLog.reportedMicros, 10_000);
+    assert.equal(mixedLog.unknownCount, 1);
+    assert.doesNotMatch(warns[0]!, new RegExp(sessionId));
+
+    // Settle mixed call via call.settled -> deducts ONLY 10_000 (not 25_000).
+    const mixedSettled = { type: "call.settled", data: { callId: "call-mixed", outcome: "completed", output: mixedOut } } as const;
+    const mixedView = foldEvents(emptySessionView(), [
+      { type: "call.requested", data: { callId: "call-mixed", capability: { kind: "tool", name: "aisa_run" }, owner: { turnId } } },
+      mixedSettled,
+    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+    await credits.events["call.settled"]!(mixedSettled, { session: { id: sessionId, auth }, view: mixedView, cancel: () => {} } as unknown as HookContext);
+    assert.equal(await readCreditBalance(orgId), BigInt(90_000));
+
+    // 3. Aborted mid-flight, response arrives within grace window with x-request-id -> settles ONCE without call.settled(completed),
+    // and duplicate/late call.settled does not double-charge.
+    setAisaAbortSettleGraceMsForTests(200);
+    const midAbort = new AbortController();
+    batchHandler = async () => {
+      midAbort.abort();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          structuredContent: {
+            results: [
+              { call_id: "c1", successful: true, customer_cost_micros_usd: 5_000, data: { ok: 1 } },
+              { call_id: "c2", successful: true, customer_cost_micros_usd: 4_000, data: { ok: 2 } },
+              { call_id: "c3", successful: false, error: { type: "upstream" } },
+            ],
+          },
+        },
+      }), { status: 200, headers: { "content-type": "application/json", "x-request-id": "aisa-req-999" } });
+    };
+    const abortedOut = await runAisa(midAbortInput, "call-mid-abort", midAbort.signal);
+    assert.equal(abortedOut.billedMicros, 9_000);
+    assert.equal(await readCreditBalance(orgId), BigInt(81_000));
+
+    // Late call.settled(interrupted) with same callId is idempotent (still 81_000).
+    const dupSettled = { type: "call.settled", data: { callId: "call-mid-abort", outcome: "interrupted", output: abortedOut } } as const;
+    const dupView = foldEvents(emptySessionView(), [
+      { type: "call.requested", data: { callId: "call-mid-abort", capability: { kind: "tool", name: "aisa_run" }, owner: { turnId } } },
+      dupSettled,
+    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+    await credits.events["call.settled"]!(dupSettled, { session: { id: sessionId, auth }, view: dupView, cancel: () => {} } as unknown as HookContext);
+    assert.equal(await readCreditBalance(orgId), BigInt(81_000));
+
+    // 4. Aborted mid-flight and upstream exceeds grace window -> fetch aborts, 0 billed (never charges quote), unreconciled logged.
+    setAisaAbortSettleGraceMsForTests(20);
+    warns.length = 0;
+    const slowAbort = new AbortController();
+    batchHandler = async (fetchSignal) => new Promise((_resolve, reject) => {
+      slowAbort.abort();
+      fetchSignal?.addEventListener("abort", () => reject(fetchSignal.reason), { once: true });
+    });
+    const timedOutOut = await runAisa(slowAbortInput, "call-slow-abort", slowAbort.signal);
+    assert.equal(timedOutOut.ok, false);
+    assert.equal(timedOutOut.billedMicros, 0);
+    assert.equal(timedOutOut.spentMicros, 37_000);
+    assert.equal(await readCreditBalance(orgId), BigInt(81_000));
+    const finalConv = await readConversation(convKey);
+    assert.equal(finalConv.reserved, 0);
+    assert.equal(finalConv.spent, 25_000 + 9_000 + 37_000);
+    assert.equal(warns.length, 1);
+    const timeoutLog = JSON.parse(warns[0]!);
+    assert.equal(timeoutLog.event, "waka.billing.aisa_unreconciled");
+    assert.equal(timeoutLog.callId, "call-slow-abort");
+    assert.equal(timeoutLog.matchable, false);
+    assert.equal(timeoutLog.quotedMicros, 37_000);
+    assert.equal(timeoutLog.reportedMicros, 0);
+    assert.equal(timeoutLog.unknownCount, 3);
+  });
+});
+
+test("low-balance org turn lease serializes turns at <= $0.50, releases on pause/settle, respects TTL ownership, and skips high balance or card auto-top-up", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  const events = captureEvents(t);
+  t.after(() => {
+    setLowBalanceLeaseTtlMsForTests();
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+  process.env.WAKA_BILLING = "1";
+
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Low Balance", slug: orgId, starterCreditsEligible: false });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(300_000)); // $0.30 <= $0.50
+  t.after(async () => {
+    await db.delete(tables.chatStateLocks).where(and(eq(tables.chatStateLocks.keyPrefix, LOW_BALANCE_LEASE_KEY_PREFIX), eq(tables.chatStateLocks.threadId, orgId)));
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+
+  const auth = { current: memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: `web:${memberId}:chat` }) };
+  const makeHookCtx = (sessionId: string) => {
+    const cancelled: string[] = [];
+    return {
+      cancelled,
+      ctx: { session: { id: sessionId, auth }, cancel: (msg: string) => cancelled.push(msg) } as unknown as HookContext,
+    };
+  };
+
+  // 1. Concurrent turns at $0.30 -> Turn 1 wins lease, Turn 2 gets LOW_BALANCE_BUSY_MESSAGE (not credits_exhausted).
+  const turn1 = makeHookCtx("sess-1");
+  const turn2 = makeHookCtx("sess-2");
+  await Promise.all([
+    credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "t1" } } as never, turn1.ctx),
+    credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "t2" } } as never, turn2.ctx),
+  ]);
+  const winnerCount = [turn1, turn2].filter((item) => item.cancelled.length === 0).length;
+  const loser = [turn1, turn2].find((item) => item.cancelled.length > 0)!;
+  assert.equal(winnerCount, 1);
+  assert.deepEqual(loser.cancelled, [LOW_BALANCE_BUSY_MESSAGE]);
+  assert.ok(events.some((e) => e.attributes.event === "turn.failed" && e.attributes.reason === "low_balance_busy"));
+  assert.ok(!events.some((e) => e.attributes.reason === "credits_exhausted"));
+
+  const winnerSession = turn1.cancelled.length === 0 ? "sess-1" : "sess-2";
+  const winnerTurnId = turn1.cancelled.length === 0 ? "t1" : "t2";
+  const winnerCtx = turn1.cancelled.length === 0 ? turn1.ctx : turn2.ctx;
+  const loserSession = turn1.cancelled.length > 0 ? "sess-1" : "sess-2";
+  const loserTurnId = turn1.cancelled.length > 0 ? "t1" : "t2";
+
+  // creditNotice surfaces localized low-balance busy notice ONLY for the contending turn (never when the lock holder cancels itself).
+  const scope = { orgId, memberId, userId };
+  const loserNoticeZh = await creditNotice(
+    { turnId: loserTurnId, outcome: "cancelled" },
+    scope,
+    { webMember: { role: "admin", locale: "zh" }, sessionId: loserSession },
+  );
+  assert.match(loserNoticeZh ?? "", /团队余额较低且已有其他请求正在运行.*\[账单\]\(\/billing\)/);
+  const loserNoticeEnMember = await creditNotice(
+    { turnId: loserTurnId, outcome: "cancelled" },
+    scope,
+    { webMember: { role: "member", locale: "en" }, sessionId: loserSession },
+  );
+  assert.match(loserNoticeEnMember ?? "", /credit balance is low and another request is already running/);
+  assert.equal(
+    await creditNotice(
+      { turnId: winnerTurnId, outcome: "cancelled" },
+      scope,
+      { webMember: { role: "admin", locale: "zh" }, sessionId: winnerSession },
+    ),
+    null,
+    "manual cancellation of the lock-holding turn must not misreport low-balance busy",
+  );
+
+  // 2. turn.paused releases the lease so another turn can run while waiting for approval;
+  // if the paused turn resumes while the other turn holds the lease, model.requested cancels before the paid model call.
+  await credits.events["turn.paused"]!({ type: "turn.paused", data: { turnId: winnerTurnId } } as never, winnerCtx);
+  const turn3 = makeHookCtx("sess-3");
+  await credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "t3" } } as never, turn3.ctx);
+  assert.deepEqual(turn3.cancelled, []);
+  const resumedWinner = makeHookCtx(winnerSession);
+  await credits.events["model.requested"]!({ type: "model.requested", data: { runId: "r-resume", owner: { turnId: winnerTurnId } } } as never, resumedWinner.ctx);
+  assert.deepEqual(resumedWinner.cancelled, [LOW_BALANCE_BUSY_MESSAGE]);
+
+  // 3. TTL expiry allows takeover, and late settle from old owner NEVER steals the new owner's lease.
+  setLowBalanceLeaseTtlMsForTests(40);
+  const turn4 = makeHookCtx("sess-4");
+  await credits.events["turn.settled"]!({ type: "turn.settled", data: { turnId: "t3", outcome: "completed" } } as never, turn3.ctx as never);
+  await credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "t4" } } as never, turn4.ctx);
+  assert.deepEqual(turn4.cancelled, []);
+  await new Promise((r) => setTimeout(r, 70));
+  setLowBalanceLeaseTtlMsForTests(60_000);
+  const turn5 = makeHookCtx("sess-5");
+  await credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "t5" } } as never, turn5.ctx);
+  assert.deepEqual(turn5.cancelled, []);
+
+  // Late turn.settled from t4 must NOT delete t5's lock.
+  await credits.events["turn.settled"]!({ type: "turn.settled", data: { turnId: "t4", outcome: "cancelled" } } as never, turn4.ctx as never);
+  const lockRow = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } });
+  assert.ok(lockRow, "t5 lease must survive late settle from t4");
+
+  // t5 settles cleanly and clears the lock.
+  await credits.events["turn.settled"]!({ type: "turn.settled", data: { turnId: "t5", outcome: "completed" } } as never, turn5.ctx as never);
+  assert.equal(await db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } }), undefined);
+  assert.ok(winnerSession);
+
+  // 4. Card auto-top-up enabled bypasses low-balance lock even at $0.30.
+  await db.update(tables.organization).set({
+    autoTopUpMode: "card",
+    autoTopUpAmountMicros: BigInt(10_000_000),
+    autoTopUpThresholdMicros: BigInt(1_000_000),
+    autoTopUpMonthlyLimitMicros: BigInt(50_000_000),
+  }).where(eq(tables.organization.id, orgId));
+  const autoA = makeHookCtx("sess-auto-a");
+  const autoB = makeHookCtx("sess-auto-b");
+  await Promise.all([
+    credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "ta" } } as never, autoA.ctx),
+    credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "tb" } } as never, autoB.ctx),
+  ]);
+  assert.deepEqual(autoA.cancelled, []);
+  assert.deepEqual(autoB.cancelled, []);
+  assert.equal(await db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } }), undefined);
+
+  // 5. High balance (> $0.50) without auto-top-up also bypasses lock completely.
+  await db.update(tables.organization).set({
+    autoTopUpMode: null,
+    autoTopUpAmountMicros: null,
+    autoTopUpThresholdMicros: null,
+    autoTopUpMonthlyLimitMicros: null,
+  }).where(eq(tables.organization.id, orgId));
+  await grantManualCredits(orgId, BigInt(1_000_000)); // total $1.30 > $0.50
+  const highA = makeHookCtx("sess-high-a");
+  const highB = makeHookCtx("sess-high-b");
+  await Promise.all([
+    credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "ha" } } as never, highA.ctx),
+    credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "hb" } } as never, highB.ctx),
+  ]);
+  assert.deepEqual(highA.cancelled, []);
+  assert.deepEqual(highB.cancelled, []);
+  assert.equal(await db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } }), undefined);
+});
+
+test("turn.started cancels queued turns for removed members even with billing off, while allowing valid team scheduled tasks and non-member sessions", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Revoke test", slug: orgId, starterCreditsEligible: true });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+
+  // 1. Non-member session (memberScope === null, e.g. eve / eval auth) is ignored without cancelling.
+  process.env.WAKA_BILLING = "0";
+  const evalCancel = t.mock.fn();
+  await credits.events["turn.started"]!({ type: "turn.started" } as never, {
+    session: {
+      id: "eval-session",
+      auth: { current: { authenticator: "eval", principalType: "service", principalId: "eval-bot", attributes: {} } },
+    },
+    cancel: evalCancel,
+  } as unknown as HookContext);
+  assert.equal(evalCancel.mock.callCount(), 0);
+
+  // 2. Active member turn passes with billing off.
+  const memberCurrent = memberAuth("waka-web", { orgId, userId, memberId });
+  const activeCancel = t.mock.fn();
+  await credits.events["turn.started"]!({ type: "turn.started" } as never, {
+    session: { id: "web-session", auth: { current: memberCurrent } },
+    cancel: activeCancel,
+  } as unknown as HookContext);
+  assert.equal(activeCancel.mock.callCount(), 0);
+
+  // 3. After member removal, queued turn is cancelled EVEN with WAKA_BILLING=0, and also before starter credits with WAKA_BILLING=1.
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  const revokedOffCancel = t.mock.fn();
+  await credits.events["turn.started"]!({ type: "turn.started" } as never, {
+    session: { id: "web-session", auth: { current: memberCurrent } },
+    cancel: revokedOffCancel,
+  } as unknown as HookContext);
+  assert.equal(revokedOffCancel.mock.callCount(), 1);
+
+  process.env.WAKA_BILLING = "1";
+  const revokedOnCancel = t.mock.fn();
+  await credits.events["turn.started"]!({ type: "turn.started" } as never, {
+    session: { id: "web-session", auth: { current: memberCurrent } },
+    cancel: revokedOnCancel,
+  } as unknown as HookContext);
+  assert.equal(revokedOnCancel.mock.callCount(), 1);
+  // Starter credits must NOT have been granted to an org via a removed member's queued turn.
+  assert.equal(await readCreditBalance(orgId), BigInt(0));
+
+  // 4. Valid team-scheduled run (service principal with verified segment + Slack team connection + active creator member) passes with billing off.
+  process.env.WAKA_BILLING = "0";
+  const creatorUserId = randomUUID();
+  const creatorMemberId = randomUUID();
+  await db.insert(tables.user).values({ id: creatorUserId, name: "Creator", email: `${creatorUserId}@example.test`, emailVerified: true });
+  await db.insert(tables.member).values({ id: creatorMemberId, organizationId: orgId, userId: creatorUserId, role: "admin" });
+  t.after(async () => {
+    await db.delete(tables.user).where(eq(tables.user.id, creatorUserId));
+  });
+  const slackTeamId = `T_${randomUUID().slice(0, 8)}`;
+  const threadId = "C12345:1700000000.000100";
+  const chat = await db
+    .insert(tables.chat)
+    .values({ organizationId: orgId, platform: "slack", channelId: threadId, threadRootId: creatorMemberId, chatType: "group" })
+    .returning()
+    .then(([row]) => requireRow(row));
+  await db.insert(tables.slackConnection).values({
+    organizationId: orgId,
+    slackTeamId,
+    slackTeamName: "Revoke Test Team",
+    appId: "A123",
+    botUserId: "U123",
+    botTokenSealed: "sealed",
+  });
+  const schedTurnId = randomUUID();
+  const schedSegId = randomUUID();
+  await db.insert(tables.message).values([
+    { id: schedTurnId, organizationId: orgId, chatId: chat.id, turnId: schedTurnId, role: "user", createdByUserId: creatorUserId, parts: [] },
+    { id: schedSegId, organizationId: orgId, chatId: chat.id, turnId: schedTurnId, role: "assistant", status: "unknown", parts: [] },
+  ]);
+  const schedCancel = t.mock.fn();
+  await credits.events["turn.started"]!({ type: "turn.started" } as never, {
+    session: {
+      id: "sched-session",
+      auth: {
+        current: {
+          authenticator: "waka-slack",
+          principalType: "service",
+          principalId: `org:${orgId}`,
+          attributes: {
+            orgId,
+            scheduledOccurrenceId: randomUUID(),
+            scheduledSegmentId: schedSegId,
+            threadId,
+            slackTeamId,
+          },
+        },
+      },
+    },
+    cancel: schedCancel,
+  } as unknown as HookContext);
+  assert.equal(schedCancel.mock.callCount(), 0);
+});

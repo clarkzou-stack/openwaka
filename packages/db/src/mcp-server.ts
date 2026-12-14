@@ -1,0 +1,166 @@
+import * as tables from "./schema";
+import { transaction, db, hasDatabaseError, requireRow } from "./client";
+import { and, eq, sql } from "drizzle-orm";
+import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+
+/**
+ * Custom remote team MCP servers, stored in mcp_server. The agent reads enabled servers each turn (listEnabledMcpServers),
+ * and the page manages them through apps/web/lib/api/mcp-servers.ts. Every read and write is scoped by organizationId; ids from another team are treated as nonexistent.
+ */
+
+const MCP_SERVER_NAME_MAX = 40;
+
+/** Trim surrounding whitespace, collapse runs, require 1–40 characters and no control characters. Returns null if invalid. */
+export function normalizeMcpServerName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/\s+/g, " ");
+  if (!name || Array.from(name).length > MCP_SERVER_NAME_MAX) return null;
+  if (/[\u0000-\u001f\u007f]/.test(name)) return null;
+  return name;
+}
+
+/** Encrypt all headers as one ciphertext; store null when there are no headers. */
+export function sealMcpHeaders(headers: Readonly<Record<string, string>>, env: NodeJS.ProcessEnv = process.env): string | null {
+  return Object.keys(headers).length > 0 ? sealChannelSecret(JSON.stringify(headers), env) : null;
+}
+
+/** Decrypt headers. Throws if the ciphertext is corrupt or the key is wrong (the caller treats the server as unreachable). */
+export function openMcpHeaders(ciphertext: string | null, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  if (!ciphertext) return {};
+  const parsed: unknown = JSON.parse(openChannelSecret(ciphertext, env));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("mcp_headers_invalid");
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof value !== "string") throw new Error("mcp_headers_invalid");
+    out[name] = value;
+  }
+  return out;
+}
+
+/** Encrypt the OAuth grant (shape defined in @waka/connector-client mcp-oauth.ts; stored opaquely here). */
+export function sealMcpOAuth(state: object, env: NodeJS.ProcessEnv = process.env): string {
+  return sealChannelSecret(JSON.stringify(state), env);
+}
+
+/** Decrypt the OAuth grant to plain JSON; the caller validates its shape. Throws if the ciphertext is corrupt or the key is wrong. */
+export function openMcpOAuth(ciphertext: string, env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(openChannelSecret(ciphertext, env));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("mcp_oauth_invalid");
+  return parsed as Record<string, unknown>;
+}
+
+const listSelect = {
+  id: true,
+  name: true,
+  url: true,
+  enabled: true,
+  headersCiphertext: true,
+  oauthCiphertext: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+const withCreator = { createdBy: { columns: { id: true, name: true, email: true, image: true } } } as const;
+
+export type McpServerRecord = Awaited<ReturnType<typeof listMcpServers>>[number];
+
+/** All MCP servers for this team, ordered by creation time and id. Includes ciphertext; the page layer sends only header names to the browser. */
+export async function listMcpServers(organizationId: string) {
+  return db.query.mcpServer.findMany({ where: { organizationId }, columns: listSelect, with: withCreator, orderBy: { createdAt: "asc", id: "asc" } });
+}
+
+export async function readMcpServer(organizationId: string, id: string): Promise<McpServerRecord | null> {
+  return db.query.mcpServer.findFirst({ where: { organizationId, id }, columns: listSelect, with: withCreator }).then((row) => row ?? null);
+}
+
+export type EnabledMcpServer = { id: string; name: string; url: string; headersCiphertext: string | null; oauthCiphertext?: string | null };
+
+/** Read by the agent each turn: enabled servers for this team, sorted by name for stable model ordering. */
+export async function listEnabledMcpServers(organizationId: string): Promise<EnabledMcpServer[]> {
+  return db.query.mcpServer.findMany({
+    where: { organizationId, enabled: true },
+    columns: { id: true, name: true, url: true, headersCiphertext: true, oauthCiphertext: true },
+    orderBy: { name: "asc", id: "asc" },
+  });
+}
+
+export type McpServerWriteResult = { ok: true; id: string } | { ok: false; error: "name_taken" | "not_found" };
+
+/** Caller validates the name and URL and encrypts headers first. Duplicate team names return name_taken, enforced by the unique index without check-then-write. */
+export async function createMcpServer(input: {
+  organizationId: string;
+  createdByUserId: string;
+  name: string;
+  url: string;
+  headersCiphertext: string | null;
+  oauthCiphertext?: string | null;
+}): Promise<McpServerWriteResult> {
+  try {
+    const row = await db.insert(tables.mcpServer).values(input).returning({ id: tables.mcpServer.id }).then(([row]) => requireRow(row));
+    return { ok: true, id: row.id };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "name_taken" };
+    throw error;
+  }
+}
+
+/** Update only supplied fields; null clears a credential column, while omission preserves it. Switching auth types sets both columns. */
+export async function updateMcpServer(
+  organizationId: string,
+  id: string,
+  patch: { name?: string; url?: string; enabled?: boolean; headersCiphertext?: string | null; oauthCiphertext?: string | null },
+): Promise<McpServerWriteResult> {
+  try {
+    const result = await db
+      .update(tables.mcpServer)
+      .set(patch)
+      .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)))
+      .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+    return result.count === 1 ? { ok: true, id } : { ok: false, error: "not_found" };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "name_taken" };
+    throw error;
+  }
+}
+
+/**
+ * Read and rewrite a server's OAuth grant while holding its row lock (SELECT … FOR UPDATE), so two agent instances or an agent and
+ * the page cannot refresh at the same time and spend a rotated refresh token twice. fn gets the decrypted grant (null when the server
+ * does not use OAuth) and returns the value to hand back, plus next when the grant changed. Returns null when the server no longer
+ * exists in this team. Keep fn short: it runs inside the transaction, including the token request.
+ */
+export async function withMcpOAuthLock<T>(
+  organizationId: string,
+  id: string,
+  fn: (state: Record<string, unknown> | null) => Promise<{ value: T; next?: object }>,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ value: T } | null> {
+  return transaction(
+    async (tx) => {
+      const rows = await tx.execute<{ oauthCiphertext: string | null }>(sql`
+        SELECT "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+      if (rows.length === 0) return null;
+      const current = rows[0]!.oauthCiphertext;
+      const { value, next } = await fn(current ? openMcpOAuth(current, env) : null);
+      if (next !== undefined) await tx
+        .update(tables.mcpServer)
+        .set({ oauthCiphertext: sealMcpOAuth(next, env) })
+        .where(eq(tables.mcpServer.id, id))
+        .returning()
+        .then(([row]) => requireRow(row));
+      return { value };
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
+}
+
+export async function deleteMcpServer(organizationId: string, id: string): Promise<boolean> {
+  const result = await db
+    .delete(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)))
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  return result.count === 1;
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return hasDatabaseError(error, "23505");
+}

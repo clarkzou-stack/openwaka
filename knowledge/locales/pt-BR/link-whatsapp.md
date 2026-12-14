@@ -1,0 +1,41 @@
+---
+id: link-whatsapp
+title: Vincular o WhatsApp
+summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
+source: 4e0deaf7ebb9
+---
+
+## O que faz
+
+Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua equipe, pelo número comercial da Waka no WhatsApp. Ele usa as mesmas habilidades, arquivos e conexões do chat na web. Você pode mandar fotos, documentos e áudios, e a Waka pode mandar arquivos de volta.
+
+## Disponibilidade e pré-requisitos
+
+- Se sua conta Waka usa um e-mail, verifique-o antes de vincular.
+- O WhatsApp fica disponível depois de configurado para a sua instalação. Se não estiver, "Apps de mensagens" mostra o WhatsApp como não configurado.
+- As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, Islândia, Liechtenstein, Noruega, Brasil e Turquia recebem respostas. Outros números podem vincular, mas recebem o aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região. Enquanto a verificação está ativa, "Apps de mensagens" lista as regiões.
+
+## Como usar
+
+- Entre no console web com seu e-mail ou um provedor de login configurado. Em "Apps de mensagens", escolha "Vincular WhatsApp" e mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. Você recebe uma confirmação no WhatsApp.
+- Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre a conversa com o número comercial.
+- As mensagens rodam na equipe do membro que pediu o código de vínculo.
+- Arquivos que você manda: fotos, documentos e áudios. A Waka pode guardar uma cópia nos seus arquivos privados e transcreve os áudios; se não conseguir, ela pede para você digitar.
+- Os arquivos que a Waka manda chegam como anexo.
+- As aprovações chegam com botões de resposta ou uma lista numerada. Toque num botão ou responda com o número.
+- Para desvincular, use "Apps de mensagens". Sair da equipe também desvincula.
+
+## Limites
+
+- Só chats privados. A Waka não participa de grupos do WhatsApp.
+- Uma conta do WhatsApp pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no WhatsApp. Responda `CONFIRMAR` em até cinco minutos ou `CANCELAR` para cancelar. O histórico antigo não acompanha a mudança. Desvincular também apaga esse histórico.
+- Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio WhatsApp também valem.
+- O WhatsApp só permite mensagens livres até 24 horas depois da sua última mensagem. Um resultado agendado que perde essa janela fica retido. Se houver um modelo de aviso aprovado configurado, você recebe um aviso, e o resultado chega depois que você responde.
+- Cada resposta é postada quando fica pronta, não aos poucos.
+- As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
+- Se o admin trocar o número comercial, mande mensagem para o número novo ou vincule de novo.
+
+## Equívocos comuns
+
+- "Vincular o WhatsApp me dá uma equipe nova." Não. As mensagens rodam na equipe do membro que pediu o código de vínculo.
+- "Meu chat na web e o WhatsApp têm o mesmo histórico." Não. Cada app mantém a própria conversa; arquivos e memória valem em todos.

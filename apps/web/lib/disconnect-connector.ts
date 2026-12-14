@@ -1,0 +1,96 @@
+import {
+  db,
+  nullable,
+  tables,
+  visibleConnectionWhere,
+  whereSql,
+} from "@waka/db";
+import type { OomolProjectClient } from "@waka/connector-client";
+
+import type { OrgActor } from "./api/org-context";
+import { isOrgAdminRole } from "./api/org-role";
+
+const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+export type DisconnectProjectClient = Pick<OomolProjectClient, "disconnect">;
+
+export type DisconnectConnectorResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Pure Node/DB connector disconnect shared between Next.js API routes (`catalog-connection.ts`)
+ * and Eve's agent runtime (`agent/tools/connectors.ts`). Kept free of `next/*` imports so Eve
+ * can load it directly.
+ *
+ * Enforces the exact same authorization rules as the Integrations page:
+ * - Personal connections can only be seen and disconnected by their owner.
+ * - Team connections can only be disconnected by an organization admin.
+ * - Atomically deletes the local connection row via CAS and revokes remote third-party auth
+ *   (falling back to the DB delete trigger's retry queue on transient network errors).
+ */
+export async function disconnectConnectorAccount(
+  actor: OrgActor,
+  service: string,
+  id: string,
+  project: DisconnectProjectClient | null,
+): Promise<DisconnectConnectorResult> {
+  const normalizedService = service.trim();
+  if (!SERVICE_ID_RE.test(normalizedService)) return { ok: false, status: 400, error: "invalid_input" };
+
+  const row = await db.query.connection
+    .findFirst({
+      where: {
+        id,
+        ...visibleConnectionWhere(actor.organizationId, actor.userId),
+        provider: normalizedService,
+        accountLabel: { isNotNull: true },
+      },
+    })
+    .then((found) => found ?? null);
+  if (!row) return { ok: false, status: 404, error: "not_found" };
+
+  // Personal rows have already been filtered to the caller by visibleConnectionWhere.
+  if (row.ownerMemberId === null && !isOrgAdminRole(actor.role)) {
+    return { ok: false, status: 403, error: "forbidden_role" };
+  }
+  if (!project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+
+  const snapshot = {
+    id: row.id,
+    ownerMemberId: row.ownerMemberId,
+    status: row.status,
+    startAttemptId: row.startAttemptId,
+    connectedAccountId: row.connectedAccountId,
+    connectionRequestId: row.connectionRequestId,
+    providerConfigId: row.providerConfigId,
+    remoteProjectId: row.remoteProjectId,
+  };
+  const removed = await db
+    .delete(tables.connection)
+    .where(
+      whereSql("connection", {
+        ...snapshot,
+        ownerMemberId: nullable(snapshot.ownerMemberId),
+        startAttemptId: nullable(snapshot.startAttemptId),
+        connectedAccountId: nullable(snapshot.connectedAccountId),
+        connectionRequestId: nullable(snapshot.connectionRequestId),
+        providerConfigId: nullable(snapshot.providerConfigId),
+        remoteProjectId: nullable(snapshot.remoteProjectId),
+      }),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (removed.count !== 1) return { ok: false, status: 409, error: "connection_changed" };
+
+  if (snapshot.providerConfigId && snapshot.remoteProjectId && snapshot.connectedAccountId) {
+    try {
+      await project.disconnect({
+        userId: row.remoteUserId,
+        providerConfigId: snapshot.providerConfigId,
+        connectedAccountId: snapshot.connectedAccountId,
+      });
+    } catch {
+      // The delete trigger atomically saved the remote identity. The worker retries network failures after the local disconnect succeeds.
+    }
+  }
+  return { ok: true };
+}

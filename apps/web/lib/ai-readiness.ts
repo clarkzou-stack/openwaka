@@ -1,0 +1,38 @@
+import { sql } from "drizzle-orm";
+import { db } from "@waka/db";
+
+function configuredModel(): string {
+  return process.env.WAKA_MODEL?.trim() || "anthropic/claude-sonnet-5.5";
+}
+
+type Readiness = "payment_required" | "model_unavailable";
+
+export function aiReadinessError(error?: { code: string; message: string; hint?: string }): Readiness | null {
+  if (!error) return null;
+  const detail = [error.code, error.message, error.hint].join(" ");
+  if (/customer_verification_required|gateway-billing-required|(?:valid )?credit card|payment method|requires a positive credit balance|gateway-credit-exhausted/i.test(detail)) return "payment_required";
+  if (/gateway-free-tier-model-restricted|model_not_found|model-not-found|free tier users do not have access to this model|switch to a model available on the free tier|the requested model is not available/i.test(detail)) return "model_unavailable";
+  return null;
+}
+
+// This is the last observed provider setup error, scoped to the configured model. No prompt or upstream error is stored.
+export async function readAiReadiness(): Promise<{ model: string; error: Readiness | null }> {
+  const model = configuredModel();
+  const [row] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = 'openwaka:ai' AND cache_key = ${model}
+  `, "objects");
+  return { model, error: row?.value === "payment_required" || row?.value === "model_unavailable" ? row.value : null };
+}
+
+export async function recordAiReadiness(error: Readiness | null) {
+  const model = configuredModel();
+  if (error === null) {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:ai' AND cache_key = ${model}`);
+    return;
+  }
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+    VALUES ('openwaka:ai', ${model}, ${error})
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `);
+}

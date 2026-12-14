@@ -1,0 +1,40 @@
+import { calls } from "eve/events";
+import { defineHook } from "eve/hooks";
+
+import { eventMetricsEnabled, recordModelCost } from "../../lib/event-metrics";
+import { eventLogsEnabled } from "../../lib/event-log";
+import { modelFailed, turnSettled, turnStarted } from "../lib/turn-events";
+
+/** Eve records the subscribed event names at build time. */
+export function alertHook(env: Record<string, string | undefined>) {
+  const logs = eventLogsEnabled(env);
+  const metrics = eventMetricsEnabled(env);
+  return defineHook({
+    events: {
+      ...(logs && {
+        "turn.started"(event) {
+          turnStarted(event.data.turnId);
+        },
+        "turn.settled"(event, ctx) {
+          const noReply = calls(ctx.view, { name: "no_reply" }).some((call) => call.turnId === event.data.turnId);
+          turnSettled({ ...event.data, noReply }, ctx.session.auth.current);
+        },
+      }),
+      ...(metrics && {
+        "usage.recorded"({ data }) {
+          if (data.kind === "model") recordModelCost(data.usage.costUsd);
+        },
+      }),
+      ...((logs || metrics) && {
+        "model.retried"({ data }, ctx) {
+          modelFailed(data.error, ctx.session.auth.current);
+        },
+        "model.settled"({ data }, ctx) {
+          if (data.outcome === "failed") modelFailed(data.error, ctx.session.auth.current);
+        },
+      }),
+    },
+  });
+}
+
+export default alertHook(process.env);

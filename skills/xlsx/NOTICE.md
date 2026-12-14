@@ -1,0 +1,1 @@
+This package incorporates the [Anthropic xlsx skill](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/xlsx). The upstream license is in LICENSE.txt. OpenWaka added managed tool declarations and workspace delivery instructions to SKILL.md. OpenWaka uses the sandbox's native LibreOffice with an isolated profile.

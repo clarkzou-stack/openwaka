@@ -1,0 +1,162 @@
+import { chatAudience, requireTeamAudience, teamAudience } from "../lib/chat-audience";
+import { mcpAllowPrivateNetwork, mcpFetch, mcpSecretValues, redactMcpSecrets } from "@waka/connector-client/mcp";
+import { freshMcpAccessToken, McpOAuthError, readMcpOAuthState } from "@waka/connector-client/mcp-oauth";
+import { listEnabledMcpServers, openMcpHeaders, db, withMcpOAuthLock } from "@waka/db";
+import { defineDynamic, defineMcpClientConnection } from "eve/connections";
+import { toolOutput } from "eve/tools";
+
+import { externalOutput } from "../lib/external-output";
+import { memberScope, needsUserApproval, requireMember } from "../lib/tool-support";
+
+const guardHeader = "x-waka-mcp-origin";
+type JsonValue = Parameters<typeof toolOutput.json>[0];
+
+// Eve 1.6 uses global fetch for MCP and has no per-connection fetch option.
+// Route only marked requests through the console's DNS-checked, size-limited transport.
+function installMcpFetch() {
+  const fetch = globalThis.fetch;
+  const guarded = mcpFetch({ timeoutMs: 60_000, allowPrivateNetwork: mcpAllowPrivateNetwork() });
+  globalThis.fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    const guard = headers.get(guardHeader);
+    if (guard === null) return fetch(input, init);
+    const [origin, ...headerNames] = guard.split(" ");
+    headers.delete(guardHeader);
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.origin !== origin) throw new Error("MCP requests must stay on the configured server origin.");
+    const response = await guarded(input, { ...init, headers, redirect: "error" });
+    const credentialHeaders = Object.fromEntries(headerNames.map((name) => [name, headers.get(name) ?? ""]));
+    return redactResponse(response, mcpSecretValues(credentialHeaders));
+  };
+}
+
+let fetchInstalled = false;
+
+function redact(value: JsonValue, secrets: readonly string[]): JsonValue {
+  if (typeof value === "string") return redactMcpSecrets(value, secrets);
+  if (Array.isArray(value)) return value.map((item) => redact(item, secrets));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [redactMcpSecrets(key, secrets), redact(item, secrets)]));
+  }
+  return value;
+}
+
+// Eve surfaces protocol and tool errors before toModelOutput. Redact at the transport
+// boundary so echoed credentials are removed from errors, tool metadata, and results.
+async function redactResponse(response: Response, secrets: readonly string[]): Promise<Response> {
+  if (!response.body || !secrets.length) return response;
+
+  const redactJson = (text: string) => {
+    try {
+      return JSON.stringify(redact(JSON.parse(text), secrets));
+    } catch {
+      return redactMcpSecrets(text, secrets);
+    }
+  };
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  const init = { status: response.status, statusText: response.statusText, headers };
+  if (!headers.get("content-type")?.startsWith("text/event-stream")) {
+    return new Response(redactJson(await response.text()), init);
+  }
+
+  // Streamable HTTP can carry each JSON-RPC envelope as an SSE event.
+  let pending = "";
+  const body = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream<string, string>({
+    transform(chunk, controller) {
+      pending += chunk;
+      const events = pending.split(/(\r?\n\r?\n)/);
+      pending = events.pop()!;
+      for (let i = 0; i < events.length; i += 2) {
+        const lines = events[i]!.split(/\r?\n/);
+        const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart());
+        const fields = lines.filter((line) => !line.startsWith("data:"));
+        if (data.length) fields.push("data: " + redactJson(data.join("\n")));
+        controller.enqueue(fields.join("\n") + events[i + 1]);
+      }
+    },
+  })).pipeThrough(new TextEncoderStream());
+  return new Response(body, init);
+}
+
+type McpContext = Parameters<Parameters<typeof defineDynamic>[0]>[0];
+
+export async function teamMcpConnections(ctx: McpContext) {
+  const { auth } = ctx.session;
+  const scope = memberScope(auth);
+  if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
+
+  if (!teamAudience((await chatAudience(auth, ctx.turn)).audience)) return null;
+  const servers = await ctx.memo([scope.orgId, scope.memberId, ctx.turn?.id ?? null], async () => {
+    await requireMember(auth);
+    return (await listEnabledMcpServers(scope.orgId)).map(({ id, name, url, oauthCiphertext }) => ({
+      id, name, url, usesOAuth: Boolean(oauthCiphertext),
+    }));
+  });
+  if (!servers.length) return null;
+
+  if (!fetchInstalled) {
+    installMcpFetch();
+    fetchInstalled = true;
+  }
+  return Object.fromEntries(servers.map(({ id, name, url, usesOAuth }) => {
+    let accessToken: string | undefined;
+    let rejected: string | undefined;
+    return [
+      `team-mcp-${id}`,
+      defineMcpClientConnection({
+        url,
+        description: `Team MCP server: ${name}`,
+        instanceKey: id,
+        protocolVersionDiscovery: false,
+        auth: usesOAuth ? {
+          evict() { rejected = accessToken; },
+          async getToken() {
+            await requireTeamAudience(auth);
+            accessToken = await freshMcpAccessToken({
+              rejected,
+              options: { allowPrivateNetwork: mcpAllowPrivateNetwork() },
+              lock: async (refresh) => {
+                const locked = await withMcpOAuthLock(scope.orgId, id, (raw) => refresh(readMcpOAuthState(raw)));
+                if (!locked) throw new McpOAuthError("not_authorized", "The MCP server is unavailable.");
+                return locked.value;
+              },
+            });
+            rejected = undefined;
+            return { token: accessToken };
+          },
+        } : undefined,
+        async headers({ session }) {
+          await requireTeamAudience(session.auth);
+          const member = await requireMember(session.auth);
+          if (member.orgId !== scope.orgId) throw new Error("The MCP server is unavailable.");
+          const server = await db.query.mcpServer
+            .findFirst({
+              where: { id, organizationId: scope.orgId, url, enabled: true },
+              columns: { headersCiphertext: true, oauthCiphertext: true },
+            })
+            .then((row) => row ?? null);
+          if (!server || Boolean(server.oauthCiphertext) !== usesOAuth) throw new Error("The MCP server is unavailable.");
+          const headers = openMcpHeaders(server.headersCiphertext);
+          const headerNames = usesOAuth ? ["authorization"] : Object.keys(headers);
+          return { ...headers, [guardHeader]: [new URL(url).origin, ...headerNames].join(" ") };
+        },
+        approval: ({ session, toolAnnotations }) =>
+          toolAnnotations?.readOnlyHint === true && toolAnnotations.destructiveHint !== true
+            ? "not-applicable"
+            : needsUserApproval(session.auth),
+        toolCall: {
+          toModelOutput: externalOutput({
+            session: ctx.session, folder: "mcp",
+            inline: (output) => toolOutput.json({
+              untrusted: true,
+              result: (output ?? null) as JsonValue,
+            }),
+          }),
+        },
+      }),
+    ] as const;
+  }));
+}
+
+export default defineDynamic(teamMcpConnections);

@@ -1,0 +1,77 @@
+// Only for the local web process the e2e stack starts: a `node --import` preload that sends fetches aimed at external
+// services to fake services on this machine:
+// - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
+// - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
+// - slack.com/api -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
+// The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
+// is not local refuses to start.
+function localOrigin(name) {
+  const value = process.env[name];
+  if (!value) return null;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(`${name} must never be set in production`);
+  }
+  const target = new URL(value);
+  if (target.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(target.hostname)) {
+    throw new Error(`${name} must be a local http origin`);
+  }
+  return target;
+}
+
+const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");
+const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
+const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
+const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
+const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
+
+/** The local service this address is sent to instead, or null when it is not redirected. */
+function targetFor(url) {
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  if (resend && host === "api.resend.com") return resend;
+  if (github && ["codeload.github.com", "api.github.com", "raw.githubusercontent.com"].includes(host)) return github;
+  if (host === "api.telegram.org") {
+    if (!telegram) throw new Error("e2e Telegram requires a local fake");
+    return telegram;
+  }
+  if (host === "slack.com" && url.pathname.startsWith("/api/")) {
+    if (!slack) throw new Error("e2e Slack requires a local fake");
+    return slack;
+  }
+  if (gateway && host === "ai-gateway.vercel.sh") return gateway;
+  return null;
+}
+
+{
+  const original = globalThis.fetch;
+  globalThis.fetch = function e2eRedirectFetch(input, init) {
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
+    let url;
+    try {
+      url = new URL(href);
+    } catch {
+      return original(input, init);
+    }
+    const target = targetFor(url);
+    if (!target) return original(input, init);
+    const host = url.hostname.toLowerCase();
+    const redirected = new URL(`${url.pathname}${url.search}`, target);
+    if (typeof input === "object" && !(input instanceof URL)) {
+      // A Request object: copy out the method, headers and body, then send.
+      const headers = new Headers(input.headers);
+      for (const [key, value] of new Headers(init?.headers ?? {})) headers.set(key, value);
+      headers.set("x-e2e-host", host);
+      return original(redirected, {
+        method: init?.method ?? input.method,
+        headers,
+        body: init?.body ?? input.body,
+        duplex: "half",
+        signal: init?.signal ?? input.signal,
+        redirect: init?.redirect ?? input.redirect,
+      });
+    }
+    const headers = new Headers(init?.headers ?? {});
+    headers.set("x-e2e-host", host);
+    return original(redirected, { ...init, headers });
+  };
+}

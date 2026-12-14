@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
+
+describe("sanitizeNextPath", () => {
+  it("keeps same-origin paths and drops open redirects", () => {
+    assert.equal(sanitizeNextPath("/bots"), "/bots");
+    assert.equal(sanitizeNextPath("/reminders"), "/reminders");
+    assert.equal(sanitizeNextPath("/bots?tab=1"), "/bots?tab=1");
+    assert.equal(sanitizeNextPath("  /account  "), "/account");
+    assert.equal(sanitizeNextPath("/"), "/");
+
+    assert.equal(sanitizeNextPath(null), null);
+    assert.equal(sanitizeNextPath(undefined), null);
+    assert.equal(sanitizeNextPath(""), null);
+    assert.equal(sanitizeNextPath("   "), null);
+    assert.equal(sanitizeNextPath("https://evil.example"), null);
+    assert.equal(sanitizeNextPath("http://evil.example/bots"), null);
+    assert.equal(sanitizeNextPath("//evil.example"), null);
+    assert.equal(sanitizeNextPath("///evil.example"), null);
+    assert.equal(sanitizeNextPath("/\\evil.example"), null);
+    assert.equal(sanitizeNextPath("\\\\evil.example"), null);
+    assert.equal(sanitizeNextPath("/reminders?next=https://evil.example"), null);
+    assert.equal(sanitizeNextPath("/%2f%2fevil.example"), null);
+    assert.equal(sanitizeNextPath("/%2F%2Fevil.example"), null);
+    assert.equal(sanitizeNextPath("/%255Cevil.example"), null);
+    assert.equal(sanitizeNextPath("/bots bar"), null);
+    assert.equal(sanitizeNextPath("/\nevil"), null);
+    assert.equal(sanitizeNextPath("/\tevil"), null);
+    assert.equal(sanitizeNextPath("javascript:alert(1)"), null);
+    assert.equal(sanitizeNextPath("/login"), null);
+    assert.equal(sanitizeNextPath("/login/"), null);
+    assert.equal(sanitizeNextPath("/login?next=/bots"), null);
+    assert.equal(sanitizeNextPath("/login/extra"), null);
+  });
+});
+
+describe("resolvePostAuthDestination", () => {
+  const one = [{ id: "org-1" }];
+  const two = [{ id: "org-1" }, { id: "org-2" }];
+
+  it("lets a safe next win over the organization count", () => {
+    assert.deepEqual(resolvePostAuthDestination({ next: "/bots", organizations: two }), {
+      path: "/bots",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "/account", organizations: one }), {
+      path: "/account",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+  });
+
+  it("creates a team first when there is none, then follows a workbench next", () => {
+    assert.deepEqual(resolvePostAuthDestination({ next: "/bots", organizations: [] }), {
+      path: "/bots",
+      activateOrganizationId: null,
+      createTeam: true,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "/reminders?view=calendar", organizations: [] }), {
+      path: "/reminders?view=calendar",
+      activateOrganizationId: null,
+      createTeam: true,
+    });
+  });
+
+  it("does not create a team when next joins or creates one", () => {
+    for (const next of ["/invite/inv-1", "/join/tok_abc?x=1", "/onboarding/org"]) {
+      assert.deepEqual(resolvePostAuthDestination({ next, organizations: [] }), {
+        path: next,
+        activateOrganizationId: null,
+        createTeam: false,
+      }, next);
+    }
+    // Only these prefixes qualify. Lookalike paths still trigger team creation.
+    assert.equal(resolvePostAuthDestination({ next: "/invitee", organizations: [] }).createTeam, true);
+    assert.equal(resolvePostAuthDestination({ next: "/join", organizations: [] }).createTeam, true);
+    // Users who already have a team can follow invitation links normally.
+    assert.deepEqual(resolvePostAuthDestination({ next: "/invite/inv-1", organizations: one }), {
+      path: "/invite/inv-1",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+  });
+
+  it("ignores open redirects and applies the organization rule", () => {
+    assert.deepEqual(resolvePostAuthDestination({ next: "https://evil.example", organizations: [] }), {
+      path: "/chat",
+      activateOrganizationId: null,
+      createTeam: true,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "//evil.example", organizations: one }), {
+      path: "/chat",
+      activateOrganizationId: "org-1",
+      createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "/%2f%2fevil.example", organizations: two }), {
+      path: "/orgs",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "/login", organizations: two }), {
+      path: "/orgs",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+  });
+
+  it("creates a team for zero organizations, activates one, and lets many choose", () => {
+    assert.deepEqual(resolvePostAuthDestination({ next: null, organizations: [] }), {
+      path: "/chat",
+      activateOrganizationId: null,
+      createTeam: true,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "  ", organizations: one }), {
+      path: "/chat",
+      activateOrganizationId: "org-1",
+      createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: undefined, organizations: two }), {
+      path: "/orgs",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+  });
+
+  it("never silently creates a Default team when allowCreateTeam is false", () => {
+    assert.deepEqual(resolvePostAuthDestination({ next: null, organizations: [], allowCreateTeam: false }), {
+      path: "/onboarding/org",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "/bots", organizations: [], allowCreateTeam: false }), {
+      path: "/onboarding/org",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next: "/join/tok_1", organizations: [], allowCreateTeam: false }), {
+      path: "/join/tok_1",
+      activateOrganizationId: null,
+      createTeam: false,
+    });
+  });
+
+  it("builds the login return url", () => {
+    assert.equal(loginHref("/reminders"), "/login?next=%2Freminders");
+  });
+});

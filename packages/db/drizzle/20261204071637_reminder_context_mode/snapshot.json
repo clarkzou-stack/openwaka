@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d842cc48-d80c-4e61-8da5-1e8f0087a2c2",
+  "prevIds": [
+    "3d1feb1b-11f5-41c2-a8fc-a34a4b45e786"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reminder",
+        "contextMode"
+      ],
+      "writes": [
+        "s|col|public.reminder.contextMode",
+        "n|col|public.reminder.contextMode",
+        "e|col|public.reminder.contextMode"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder"
+      ],
+      "writes": [
+        "s|ck|public.reminder.reminder_context_mode_check",
+        "n|ck|public.reminder.reminder_context_mode_check",
+        "e|ck|public.reminder.reminder_context_mode_check",
+        "n|con|public.reminder.reminder_context_mode_check"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.contextMode",
+        "n|col|public.reminder.visibility"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "contextMode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "reminder_context_mode_check",
+        "value": "((\"contextMode\" IS NULL) OR (\"contextMode\" = 'task'::text) OR ((\"contextMode\" = 'conversation'::text) AND (visibility = 'personal'::text)))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

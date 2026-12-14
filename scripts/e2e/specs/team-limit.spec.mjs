@@ -1,0 +1,120 @@
+// One team per deployment (LICENSE condition 1a). Without WAKA_MULTI_TEAM=1 the first account creates the team and
+// everyone else joins it by invitation or join link. The shared stack hosts many teams, so this spec starts its own web
+// on an empty database with WAKA_MULTI_TEAM unset.
+import pg from "pg";
+
+import { createMigratedDatabase, dropDatabase } from "../../local-db.mjs";
+import { test } from "../harness.mjs";
+
+test("one team: the first account creates the team, a later sign-up asks for an invitation and joins by link", async (t) => {
+  const url = new URL(t.stack.databaseUrl);
+  url.pathname = `/${t.stack.database}_one_team`;
+  const databaseUrl = url.toString();
+  await createMigratedDatabase(databaseUrl);
+  const db = new pg.Pool({ connectionString: databaseUrl, max: 2 });
+  let web;
+  try {
+    web = await t.stack.startWeb("one-team", { DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl, WAKA_MULTI_TEAM: "" });
+    const teams = async () => (await db.query("select id, name from organization")).rows;
+    async function signIn(page, email) {
+      await page.goto(`${web.url}/login`);
+      const after = t.mailCursor();
+      await page.getByLabel("Work email").fill(email);
+      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+      await page.getByLabel("Code").fill(await t.latestSignInCode(email, { after }));
+      await page.waitForURL((next) => !next.pathname.startsWith("/login"), { timeout: 90_000 });
+    }
+
+    // The first account on an empty deployment gets the Default team, as before.
+    const admin = await t.page(null);
+    await signIn(admin, `${t.uid("e2e-")}@example.test`);
+    await admin.waitForURL((next) => next.pathname === "/chat", { timeout: 90_000 });
+    const [team, ...others] = await teams();
+    t.assert.equal(team?.name, "Default");
+    t.assert.deepEqual(others, []);
+
+    // The team menu no longer offers Create team.
+    await admin.getByRole("button", { name: "Current team" }).click({ timeout: 60_000 });
+    await admin.getByText("Manage account and teams").waitFor({ timeout: 30_000 });
+    t.assert.equal(await admin.getByText("Create team", { exact: true }).count(), 0);
+    // This web shares no agent with its database, so capture the menu alone rather than the chat behind it.
+    await t.screenshot(admin, "团队菜单-单团队部署里没有「Create team」", { locator: admin.getByRole("menu") });
+    await admin.keyboard.press("Escape");
+
+    // A later sign-up gets no team of its own and is asked for an invitation.
+    const visitorEmail = `${t.uid("e2e-")}@example.test`;
+    const visitor = await t.page(null);
+    await signIn(visitor, visitorEmail);
+    await visitor.waitForURL((next) => next.pathname === "/onboarding/org", { timeout: 90_000 });
+    await visitor.getByRole("heading", { name: "Ask for an invitation" }).waitFor({ timeout: 60_000 });
+    await visitor.getByText("This deployment hosts one team. Ask its admin for an invitation link.").waitFor();
+    t.assert.equal(await visitor.getByLabel("Team name").count(), 0);
+    await t.screenshot(visitor, "新注册的人-没有自己的团队，提示找管理员要邀请链接");
+    t.assert.equal((await teams()).length, 1);
+
+    // The server refuses a second team even when asked directly.
+    const refused = await visitor.evaluate(async () => {
+      const response = await fetch("/api/auth/organization/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Second", slug: `second-${Date.now()}` }),
+      });
+      return { status: response.status, body: await response.json() };
+    });
+    t.assert.equal(refused.status, 403);
+    t.assert.equal(refused.body.code, "TEAM_LIMIT_REACHED");
+    t.assert.equal((await teams()).length, 1);
+
+    // The admin's join link still brings the new account into the one team.
+    const { token } = await admin.evaluate(async (orgId) => {
+      const response = await fetch(`/api/orgs/${orgId}/invite-link`, { method: "POST" });
+      return response.json();
+    }, team.id);
+    await visitor.goto(`${web.url}/join/${token}`);
+    await visitor.getByRole("button", { name: "Join team" }).click({ timeout: 60_000 });
+    await visitor.waitForURL((next) => next.pathname === "/chat", { timeout: 90_000 });
+    await visitor.getByText("You joined Default.").waitFor({ timeout: 30_000 });
+    await admin.goto(`${web.url}/members`);
+    await admin.getByRole("row").filter({ hasText: visitorEmail }).waitFor({ timeout: 60_000 });
+    await t.screenshot(admin, "成员页-新账号用加入链接进了这个唯一的团队");
+    const rows = (await db.query(
+      `select m.role, m."organizationId" from member m join "user" u on u.id = m."userId" where u.email = $1`,
+      [visitorEmail],
+    )).rows;
+    t.assert.deepEqual(rows, [{ role: "member", organizationId: team.id }]);
+    t.assert.equal((await teams()).length, 1);
+    t.assert.deepEqual([...admin.errors, ...visitor.errors], []);
+  } finally {
+    await web?.stop();
+    await db.end();
+    await dropDatabase(databaseUrl);
+  }
+}, { timeout: 480_000 });
+
+test("hosted teams: billing shows the starter grant on the first team and zero on the second", async (t) => {
+  const user = await t.user("Team creator");
+  await t.team(user, "First team");
+  const page = await t.page(user);
+  await page.goto("/billing");
+  const plan = page.getByRole("region", { name: "Plan", exact: true });
+  await plan.getByText(/Free gives 10,000 credits/).waitFor({ timeout: 60_000 });
+  await t.screenshot(page, "first-team-credits", { caption: "The first team has a one-time grant of 10,000 credits at the default price." });
+
+  await t.team(user, "Second team");
+  await page.reload();
+  const credits = page.getByRole("region", { name: "Credits", exact: true });
+  await credits.getByText("0", { exact: true }).waitFor();
+  await plan.getByText("Free", { exact: true }).waitFor();
+  t.assert.equal(await plan.getByText(/Free gives/).count(), 0);
+  t.assert.doesNotMatch(await credits.innerText(), /NaN|Infinity/);
+  await t.screenshot(page, "second-team-credits", { caption: "The next team starts with zero credits and can select a paid plan." });
+
+  await page.goto("/orgs");
+  const createLink = page.getByRole("link", { name: "Create a team", exact: true });
+  await createLink.waitFor();
+  await t.team(user, "Third team");
+  await page.goto("/orgs");
+  await page.getByText("Third team", { exact: true }).first().waitFor();
+  t.assert.equal(await createLink.count(), 0);
+  t.assert.deepEqual(page.errors, []);
+}, { billing: true, stripe: true, timeout: 150_000 });

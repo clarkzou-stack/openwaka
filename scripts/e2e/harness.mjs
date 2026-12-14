@@ -1,0 +1,322 @@
+// Spec entry point. test() registers cases and passes the stack, helpers and assertions via t. See docs/testing.md#writing-a-spec.
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { openBrowser } from "./browser.mjs";
+
+const registry = [];
+
+/**
+ * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds).
+ * Cases share one stack and create their own data with t.user() and t.team() so they can run in any order.
+ */
+export function test(name, fn, opts = {}) {
+  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), file: currentFile });
+}
+
+let currentFile = null;
+export function setCurrentFile(file) {
+  currentFile = file;
+}
+export function registeredTests() {
+  return registry;
+}
+
+/** Generate a unique ID fragment for test users, teams and bots. */
+function uid(prefix = "") {
+  return `${prefix}${randomBytes(5).toString("hex")}`;
+}
+
+/** Poll fn until it returns a truthy value. On timeout, throw with the last value or error. */
+export async function waitFor(fn, { timeout = 30_000, interval = 250, message = "condition" } = {}) {
+  const deadline = Date.now() + timeout;
+  let last;
+  for (;;) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (error) {
+      last = error;
+    }
+    if (Date.now() > deadline) {
+      const detail = last instanceof Error ? last.message : JSON.stringify(last);
+      throw new Error(`timed out after ${timeout}ms waiting for ${message}${detail ? `; last: ${detail}` : ""}`);
+    }
+    await new Promise((r) => setTimeout(r, interval));
+  }
+}
+
+/** Create a per-test context. The runner calls this before each test and calls dispose() afterward. */
+/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
+export async function seedDocPdf(t, organizationId, userId, title) {
+  const id = randomUUID();
+  const versionId = randomUUID();
+  const bytes = "%PDF-1.7 channel fixture";
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  await t.query(`INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)`,
+    [id, organizationId, userId, title]);
+  await t.query(`INSERT INTO doc_version (id, "docId", "createdByUserId", number, size, sha256, "sourceSha256")
+    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, bytes.length, digest]);
+  const key = `${organizationId}/docs/${id}/${versionId}/index.pdf`;
+  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
+  await mkdir(dir, { recursive: true });
+  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType: "application/pdf", metadata: {} };
+  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+  return { id, bytes };
+}
+
+export function createContext({ stack, runOptions, artifacts }) {
+  const pages = [];
+  let browser = null;
+  const base = stack.webUrl;
+
+  async function request(path, { method = "GET", body, cookie, headers = {} } = {}) {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        origin: base,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(cookie ? { cookie } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {}
+    return { status: res.status, json, text, headers: res.headers };
+  }
+
+  /** Make an API request with cookies. Throw with status and body on non-2xx responses. */
+  async function api(user, path, opts = {}) {
+    const res = await request(path, { ...opts, cookie: user?.cookie });
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`${opts.method ?? "GET"} ${path} -> ${res.status} ${res.text.slice(0, 300)}`);
+    }
+    return res.json;
+  }
+
+  async function query(text, params = []) {
+    return (await stack.db.query(text, params)).rows;
+  }
+
+  /**
+   * The workspace files the stack has stored for an organization, in every space: `{ path, userId, sha256 }`.
+   * `path` is the path inside the space, without the leading slash: the agent sees it as `/team/<path>` when `userId`
+   * is null, and as `/member/<path>` for the member whose personal space holds the file (what their private chats work
+   * in). `userId` is null for the team's space (what groups work in, and which every chat sees). They are read from the directory the web
+   * stores into (LocalDirObjectStore: one file per object, a line of JSON naming the key and metadata, then
+   * the bytes). The store keeps no digest: `sha256` is computed from the bytes, as the workspace computes it.
+   */
+  async function storedFiles(organizationId) {
+    const dir = join(stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
+    const names = await readdir(dir).catch((error) => (error.code === "ENOENT" ? [] : Promise.reject(error)));
+    const files = [];
+    for (const name of names) {
+      if (!/^[0-9a-f]{64}$/.test(name)) continue;
+      const raw = await readFile(join(dir, name)).catch(() => null);
+      if (!raw) continue;
+      const end = raw.indexOf(0x0a);
+      if (end === -1) continue;
+      const header = JSON.parse(raw.subarray(0, end).toString("utf8"));
+      // The team's space is under team/, a member's under member/<userId>/ (fileScopePrefix).
+      const match = /^(team|member\/[^/]+)\/(.+)$/.exec(header.key.slice(organizationId.length + 1));
+      if (!header.key.startsWith(`${organizationId}/`) || !match || match[2].endsWith("/")) continue;
+      const [kind, owner] = match[1].split("/");
+      files.push({
+        path: match[2],
+        userId: kind === "member" ? owner : null,
+        sha256: createHash("sha256").update(raw.subarray(end + 1)).digest("hex"),
+      });
+    }
+    return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  }
+
+  /**
+   * Read the code from the latest sign-in email in fake Resend (fake-email.mjs). Both English and Chinese put the
+   * code first in the subject.
+   * Pass mailCursor() as after to inspect only newer mail. If sign-in changes, update this helper, signIn and
+   * signInInBrowser.
+   */
+  async function latestSignInCode(email, { after = 0 } = {}) {
+    return waitFor(
+      () =>
+        stack.mail.messages
+          .slice(after)
+          .filter((m) => m.to === email)
+          .map((m) => /^(\d{6}) /.exec(m.subject)?.[1])
+          .filter(Boolean)
+          .at(-1),
+      { timeout: 15_000, message: `sign-in code email to ${email}` },
+    );
+  }
+
+  function mailCursor() {
+    return stack.mail.cursor();
+  }
+
+  /** Sign in with an email code, registering if necessary. Return { email, cookie, cookies, userId, name }. */
+  async function signIn(email, { name } = {}) {
+    const after = mailCursor();
+    const sent = await request("/api/auth/email-otp/send-verification-otp", { method: "POST", body: { email, type: "sign-in" } });
+    if (sent.status !== 200) throw new Error(`send sign-in code -> ${sent.status} ${sent.text.slice(0, 200)}`);
+    const otp = await latestSignInCode(email, { after });
+    const res = await request("/api/auth/sign-in/email-otp", { method: "POST", body: { email, otp, ...(name ? { name } : {}) } });
+    if (res.status !== 200) throw new Error(`sign in ${email} -> ${res.status} ${res.text.slice(0, 200)}`);
+    const cookies = res.headers.getSetCookie().map((line) => line.split(";")[0]);
+    const cookie = cookies.join("; ");
+    const userId = res.json?.user?.id ?? (await request("/api/auth/get-session", { cookie })).json?.user?.id;
+    return { email, cookie, cookies, userId, name: res.json?.user?.name ?? name };
+  }
+
+  const t = {
+    stack,
+    connector: stack.connector,
+    /** Fake custom team MCP server; see fake-mcp.mjs. */
+    mcp: stack.mcp,
+    /** Fake OTLP collector in place of Grafana. The web app sends service spans and metrics here (see fake-otlp.mjs). */
+    otel: stack.otel,
+    /** Fake Resend inbox for every email sent by the web app (see fake-email.mjs). */
+    mail: stack.mail,
+    /** Fake GitHub archive downloads. Register a public repo with t.github.repo(owner, repo, ref, files). See fake-github.mjs. */
+    github: stack.github,
+    posthog: stack.posthog,
+    base,
+    options: runOptions,
+    assert,
+    waitFor,
+    uid,
+    query,
+    storedFiles,
+    request,
+    api,
+    signIn,
+    latestSignInCode,
+    mailCursor,
+    // Legacy name from when codes came from logs. Specs on other branches still use it.
+    webLogSize: mailCursor,
+
+    /** Create a new signed-in user. */
+    async user(name = "E2E User") {
+      return signIn(`${uid("e2e-")}@example.test`, { name });
+    },
+
+    /** Create and activate a team for user. Return { id, slug, name }. */
+    async team(user, name = "E2E Team") {
+      const slug = uid("e2e-");
+      const org = await api(user, "/api/auth/organization/create", { method: "POST", body: { name, slug } });
+      await api(user, "/api/auth/organization/set-active", { method: "POST", body: { organizationId: org.id } });
+      return { id: org.id, slug, name };
+    },
+
+    /**
+     * Have admin invite a new email to team. Sign the user in with a code, accept the invitation and activate the
+     * team. Return the same shape as user().
+     * role is member by default, or admin.
+     */
+    async member(admin, team, name = "E2E Member", { role = "member" } = {}) {
+      const email = `${uid("e2e-")}@example.test`;
+      const invitation = await api(admin, "/api/auth/organization/invite-member", {
+        method: "POST",
+        body: { email, role, organizationId: team.id },
+      });
+      const user = await signIn(email, { name });
+      await api(user, "/api/auth/organization/accept-invitation", { method: "POST", body: { invitationId: invitation.id } });
+      await api(user, "/api/auth/organization/set-active", { method: "POST", body: { organizationId: team.id } });
+      return user;
+    },
+
+    /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. Capture a screenshot on failure and close the page after the test. */
+    async page(user, { locale = "en", viewport, userAgent, headers, timezoneId } = {}) {
+      browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
+      const context = await browser.newContext({ viewport, userAgent, timezoneId, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      const url = new URL(base);
+      const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
+      for (const pair of user?.cookies ?? []) {
+        const index = pair.indexOf("=");
+        cookies.push({ name: pair.slice(0, index), value: pair.slice(index + 1), domain: url.hostname, path: "/" });
+      }
+      await context.addCookies(cookies);
+      const page = await context.newPage();
+      // Next's navigation insight can cover dialog and sidebar buttons, even with devIndicators disabled.
+      const navInsight = page.locator('[data-next-badge][data-insights-only="true"]');
+      await page.addLocatorHandler(navInsight, badge => badge.evaluate(element => {
+        // The Next overlay can remount while navigating. Scope this rule to informational badges in its shadow root.
+        const style = document.createElement("style");
+        style.textContent = '[data-next-badge-root]:has([data-next-badge][data-insights-only="true"]) { display: none !important; }';
+        element.getRootNode().appendChild(style);
+      }));
+      page.errors = [];
+      // Label screenshots and recordings with the page user and language, plus viewport width for mobile pages.
+      page.label = [user ? (user.name ?? user.email) : "未登录", locale, viewport ? `${viewport.width}px` : null].filter(Boolean).join(" · ");
+      page.on("pageerror", (error) => page.errors.push(`pageerror: ${error.message}`));
+      page.on("console", (msg) => {
+        if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);
+      });
+      page.on("response", (res) => {
+        if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
+      });
+      const goto = page.goto.bind(page);
+      page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);
+      pages.push(page);
+      return page;
+    },
+
+    /**
+     * Start at /login on a guest page from t.page(null), enter the email, continue and fill in the code.
+     * Leave the browser at its post-sign-in destination and return the email.
+     */
+    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`) {
+      await page.goto("/login");
+      const after = mailCursor();
+      await page.getByLabel("Work email").fill(email);
+      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+      const otp = await latestSignInCode(email, { after });
+      await page.getByLabel("Code").fill(otp);
+      await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
+      return email;
+    },
+
+    /**
+     * Save a full-page screenshot in the test directory, or capture only locator for a local change.
+     * In --report, caption appears below the image and defaults to name. Number and display screenshots in capture
+     * order.
+     */
+    async screenshot(page, name, { caption, locator, fullPage = true } = {}) {
+      const file = artifacts.shot(name, { caption, page: page.label });
+      if (locator) await locator.screenshot({ path: file, animations: "disabled" });
+      else await page.screenshot({ path: file, fullPage, animations: "disabled" });
+      return file;
+    },
+  };
+
+  t.dispose = async ({ failed }) => {
+    const shots = [];
+    if (failed) {
+      for (const [i, page] of pages.entries()) {
+        try {
+          const file = artifacts.shot(`fail-${i + 1}`, { caption: `失败时的页面 ${i + 1}`, page: page.label });
+          await page.screenshot({ path: file, fullPage: true });
+          shots.push(file);
+        } catch {}
+      }
+    }
+    // A route handler still waiting on route.fetch() rejects once its page closes, and that unhandled rejection ends
+    // the whole run. Drop the routes first and ignore what the handlers in flight still throw.
+    for (const page of pages) await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
+    for (const page of pages) await page.context().close().catch(() => {});
+    // Recordings finish writing after the page closes. Record files and page labels in page-open order.
+    const videos = [];
+    for (const page of pages) {
+      const file = await page.video()?.path().catch(() => null);
+      if (file) videos.push({ file, label: page.label });
+    }
+    if (browser) await browser.close().catch(() => {});
+    return { shots, pageErrors: pages.flatMap((p) => p.errors), videos };
+  };
+  return t;
+}

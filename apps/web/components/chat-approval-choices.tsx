@@ -1,0 +1,233 @@
+"use client";
+
+import { useState } from "react";
+import { batchCopy, type webBatchCard } from "@/lib/batch-selection";
+import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
+import type { Locale } from "@/lib/locale";
+import { Check, X } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import type { ChatPromptOption } from "@/lib/web-chat";
+
+export type ChatApprovalChoicesProps = {
+  options: readonly ChatPromptOption[];
+  disabled: boolean;
+  selectedLabel?: string | null;
+  groupLabel: string;
+  onSelect: (option: ChatPromptOption) => void;
+  className?: string;
+};
+
+export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
+  heading: string;
+  details: readonly string[];
+};
+
+const BASE_BUTTON =
+  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border px-4 py-1.5 text-left text-sm leading-5 font-medium transition-colors duration-150 ease-out select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9";
+
+const ACTIVE_TONE: Record<ChatPromptOption["tone"], string> = {
+  primary:
+    "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover",
+  recommended:
+    "border-primary/45 bg-primary/5 text-foreground hover:border-primary hover:bg-primary/10 dark:border-primary/60 dark:bg-primary/15 dark:hover:bg-primary/25",
+  default:
+    "border-input bg-card text-foreground hover:border-input-hover hover:bg-muted",
+};
+
+/**
+ * Clickable response buttons for an open Eve approval, usage-limit check, or choice question in web chat.
+ * Active buttons follow Waka's flat, rounded console controls; once clicked or superseded, all buttons lock in place.
+ */
+export function ChatApprovalChoices({
+  options,
+  disabled,
+  selectedLabel = null,
+  groupLabel,
+  onSelect,
+  className,
+}: ChatApprovalChoicesProps) {
+  if (options.length === 0) return null;
+
+  return (
+    <div
+      role="group"
+      aria-label={groupLabel}
+      data-slot="chat-approval-choices"
+      className={cn("mt-3 flex flex-wrap items-center gap-2", className)}
+    >
+      {options.map((option) => {
+        const selected = disabled && selectedLabel === option.label;
+        return (
+          <button
+            key={`${option.index}:${option.label}`}
+            type="button"
+            disabled={disabled}
+            data-option-index={option.index}
+            data-option-tone={option.tone}
+            data-selected={selected ? "true" : undefined}
+            onClick={() => {
+              if (!disabled) onSelect(option);
+            }}
+            className={cn(
+              BASE_BUTTON,
+              disabled
+                ? selected
+                  ? "cursor-default border-border bg-muted text-foreground"
+                  : "cursor-default border-border/80 bg-transparent text-muted-foreground opacity-55"
+                : cn("cursor-pointer", ACTIVE_TONE[option.tone]),
+            )}
+          >
+            {selected ? <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} /> : null}
+            <span>{option.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function approvalCardLocale(
+  options: readonly ChatPromptOption[],
+  heading: string,
+  details: readonly string[],
+): Locale {
+  const first = options[0]?.label.trim().toLowerCase();
+  if (first === APPROVAL_COPY.zh.approve.toLowerCase()) return "zh";
+  if (first === APPROVAL_COPY["pt-BR"].approve.toLowerCase()) return "pt-BR";
+  if (first === APPROVAL_COPY.en.approve.toLowerCase()) return "en";
+  return inferApprovalLocale([heading, ...details].join("\n"));
+}
+
+/**
+ * Structured confirmation card for approvals in web chat: bold heading, localized waiting status,
+ * clearly separated detail lines, and embedded response buttons while open; once settled (live or reloaded
+ * from history), replaces the buttons with a single localized outcome status (Approved / Denied / Stopped / Expired).
+ */
+export function ChatApprovalCard({
+  heading,
+  details,
+  options,
+  disabled,
+  selectedLabel = null,
+  groupLabel,
+  onSelect,
+  className,
+}: ChatApprovalCardProps) {
+  if (options.length === 0) return null;
+
+  const locale = approvalCardLocale(options, heading, details);
+  const copy = APPROVAL_COPY[locale];
+  const outcome = !disabled
+    ? "open"
+    : options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget))
+      ? "approved"
+      : selectedLabel === options.at(-1)?.label
+        ? "declined"
+        : "expired";
+  const isStopOption = options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
+  const settledText =
+    outcome === "approved"
+      ? copy.approved
+      : outcome === "declined"
+        ? (isStopOption ? copy.stopped : copy.denied)
+        : copy.expired;
+
+  return (
+    <div
+      data-slot="chat-approval-card"
+      data-state={disabled ? "settled" : "open"}
+      data-outcome={disabled ? outcome : undefined}
+      className={cn("mt-1 max-w-[520px] rounded-xl border border-border bg-card", className)}
+    >
+      <div className="px-4 py-3">
+        <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
+        {!disabled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
+      </div>
+      <div className="border-t border-border px-4 py-3.5">
+        {details.length > 0 ? (
+          <div data-slot="chat-approval-details" className="mb-3.5 flex flex-col gap-2">
+            {details.map((line, index) => (
+              <p
+                key={`${index}:${line}`}
+                className={cn(
+                  "break-words",
+                  index === 0 && details.length > 1
+                    ? "text-[13px] leading-5 text-muted-foreground tabular-nums"
+                    : "text-sm leading-6 text-foreground",
+                )}
+              >
+                {line}
+              </p>
+            ))}
+          </div>
+        ) : null}
+        {disabled ? (
+          <div
+            data-slot="chat-approval-status"
+            data-outcome={outcome}
+            className={cn(
+              "inline-flex items-center gap-1.5 text-sm leading-5 font-medium",
+              outcome === "approved"
+                ? "text-success"
+                : outcome === "declined"
+                  ? "text-destructive"
+                  : "text-muted-foreground",
+            )}
+          >
+            {outcome === "approved" ? (
+              <Check aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
+            ) : outcome === "declined" ? (
+              <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
+            ) : null}
+            <span>{settledText}</span>
+          </div>
+        ) : (
+          <ChatApprovalChoices
+            options={options}
+            disabled={false}
+            selectedLabel={null}
+            groupLabel={groupLabel}
+            onSelect={onSelect}
+            className="mt-0"
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function BatchApprovalChoices({ card, disabled, onSelect }: {
+  card: NonNullable<ReturnType<typeof webBatchCard>>;
+  disabled: boolean;
+  onSelect: (option: ChatPromptOption) => void;
+}) {
+  const copy = batchCopy[inferApprovalLocale(card.heading)];
+  const [checked, setChecked] = useState(() => card.rows.map(() => true));
+  const selected = checked.flatMap((on, i) => on ? [i + 1] : []);
+  function submit(deny: boolean) {
+    const selection = deny ? "NONE" : selected.join(",");
+    if (deny) setChecked(card.rows.map(() => false));
+    onSelect({ label: deny ? copy.deny : copy.sent + " " + selected.join(", "), index: deny ? 2 : 1,
+      tone: deny ? "default" : "primary", batch: { interactionId: card.id, selection, preview: JSON.stringify([card.heading, card.rows]) } });
+  }
+  return (
+    <fieldset disabled={disabled} className="mt-3 min-w-0" data-slot="chat-batch-approval">
+      <legend className="font-medium">{card.heading}</legend>
+      <div className="mt-2 divide-y divide-border">
+        {card.rows.map((row, i) => (
+          <label key={i} className="flex items-start gap-3 py-2 leading-6">
+            <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
+              onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
+            <span className="min-w-0 wrap-anywhere">{i + 1}. {row.replace(/\\([\\`*_\[\]<>~|])/g, "$1")}</span>
+          </label>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button type="button" disabled={!selected.length} className={cn(BASE_BUTTON, ACTIVE_TONE.primary, "disabled:opacity-50")}
+          onClick={() => submit(false)}>{copy.send} ({selected.length})</button>
+        <button type="button" className={cn(BASE_BUTTON, ACTIVE_TONE.default)} onClick={() => submit(true)}>{copy.deny}</button>
+      </div>
+    </fieldset>
+  );
+}

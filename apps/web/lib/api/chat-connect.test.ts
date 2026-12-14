@@ -1,0 +1,368 @@
+import {
+  db,
+  listConnectionAccounts,
+  requireRow,
+  tables,
+} from "@waka/db";
+import { eq, inArray, sql } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
+
+import { setSessionResolverForTests } from "../auth/session-user";
+import { sealConnectLink, type ConnectLink } from "../connect-link";
+import { CatalogTeamFixture } from "./catalog-team-fixture";
+import { setOomolProjectClientForTests, setOomolTeamClientForTests } from "./catalog-connection";
+import { GET as connectIcon } from "../../app/(app)/connect/[token]/icon/route";
+import {
+  connectsDirectly,
+  directStartPath,
+  finishChatConnect,
+  isDirectNavigation,
+  readChatConnect,
+  setConnectCallbackDeliveryForTests,
+  startChatConnect,
+  startChatConnectDirect,
+} from "./chat-connect";
+
+const orgId = randomUUID();
+const adminUser = randomUUID();
+const memberUser = randomUUID();
+const adminMember = randomUUID();
+const memberMember = randomUUID();
+const CALLBACK = "https://waka.test/eve/connections/connector/callback/attempt/secret";
+
+let fixture: CatalogTeamFixture;
+let delivered: { url: string; params: Record<string, string> }[] = [];
+let deliveryResult: "delivered" | "ended" | "failed" = "delivered";
+
+before(async () => {
+  process.env.CHANNEL_SECRET_KEY ||= "test-channel-secret-key-32chars!!";
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  await db.insert(tables.user).values([
+    { id: adminUser, name: "Admin", email: `${adminUser}@example.com` },
+    { id: memberUser, name: "Mia", email: `${memberUser}@example.com` },
+  ]);
+  await db.insert(tables.organization).values({ id: orgId, name: "Chat Org", slug: `chat-${orgId.slice(0, 8)}` });
+  await db.insert(tables.member).values([
+    { id: adminMember, organizationId: orgId, userId: adminUser, role: "admin" },
+    { id: memberMember, organizationId: orgId, userId: memberUser, role: "member" },
+  ]);
+  setConnectCallbackDeliveryForTests(async (url, params) => {
+    delivered.push({ url, params });
+    return deliveryResult;
+  });
+});
+
+beforeEach(async () => {
+  delivered = [];
+  deliveryResult = "delivered";
+  setSessionResolverForTests(async () => null);
+  fixture = new CatalogTeamFixture();
+  setOomolTeamClientForTests(await fixture.start());
+  setOomolProjectClientForTests(fixture.projectClient());
+  await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'connect-link'`);
+});
+
+afterEach(async () => {
+  await fixture.close();
+});
+
+after(async () => {
+  setConnectCallbackDeliveryForTests(null);
+  setOomolTeamClientForTests(undefined);
+  setOomolProjectClientForTests(undefined);
+  setSessionResolverForTests(undefined);
+  await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+  await db.delete(tables.member).where(eq(tables.member.organizationId, orgId));
+  await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+  await db.delete(tables.user).where(inArray(tables.user.id, [adminUser, memberUser]));
+  await db.$client.end();
+});
+
+function link(overrides: Partial<ConnectLink> = {}): ConnectLink {
+  return {
+    orgId, userId: memberUser, memberId: memberMember, service: "github", scope: "personal",
+    callbackUrl: CALLBACK, expiresAt: Date.now() + 60_000, ...overrides,
+  };
+}
+
+function post(fields: Record<string, string>, headers: Record<string, string> = {}) {
+  return new Request("http://localhost:3000/api/connect/start", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: "http://localhost:3000", ...headers },
+    body: new URLSearchParams(fields).toString(),
+  });
+}
+
+function cookiesOf(response: Response): string {
+  return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+}
+
+function doneOf(response: Response) {
+  assert.equal(response.status, 303);
+  const location = new URL(response.headers.get("location") ?? "", "http://localhost:3000");
+  assert.equal(location.pathname, "/connect/done");
+  return Object.fromEntries(location.searchParams);
+}
+
+/** Start a personal sign-in from a chat link and return the attempt's cookie and connection request. */
+async function startPersonal(callbackUrl = CALLBACK) {
+  const response = await startChatConnect(post({ token: sealConnectLink(link({ callbackUrl })) }));
+  assert.equal(response.status, 303);
+  assert.match(response.headers.get("location") ?? "", /^https:/);
+  const started = fixture.recorded.find((call) => call.method === "POST" && call.path === "/v1/saas/connected-accounts/link");
+  assert.equal(started?.body?.returnUri, "http://localhost:3000/connect/callback");
+  const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "github" } }).then(requireRow);
+  assert.equal(row.status, "pending");
+  const cookie = cookiesOf(response);
+  assert.match(response.headers.getSetCookie()[0] ?? "", /HttpOnly; SameSite=Lax/);
+  return { cookie, row };
+}
+
+function callback(cookie: string) {
+  return finishChatConnect(new Request("http://localhost:3000/connect/callback?code=x", { headers: { cookie } }));
+}
+
+describe("connecting an account from a chat link", { concurrency: 1 }, () => {
+  it("shows the link read-only, and a personal account is usable as soon as the sign-in finishes", async () => {
+    const token = sealConnectLink(link());
+    const read = await readChatConnect(token, null);
+    assert.ok(read.ok);
+    if (!read.ok) return;
+    assert.equal(read.summary.memberName, "Mia");
+    assert.equal(read.summary.serviceName, "GitHub");
+    assert.equal(read.adminRequired, false);
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "reading the link starts nothing");
+
+    const { cookie, row } = await startPersonal();
+    // Back before the provider reported: wait and try again, nothing resumes yet.
+    assert.equal(doneOf(await callback(cookie)).state, "processing");
+    assert.equal(delivered.length, 0);
+
+    fixture.markConnected(row.connectionRequestId!, "app_mia");
+    const response = await callback(cookie);
+    const done = doneOf(response);
+    assert.equal(done.state, "connected");
+    assert.equal(done.service, "GitHub");
+    assert.match(response.headers.getSetCookie()[0] ?? "", /Max-Age=0/);
+    assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow)).status, "active");
+    assert.deepEqual(delivered, [{ url: CALLBACK, params: { outcome: "connected", connection: row.id } }]);
+    const [account] = await listConnectionAccounts(orgId, "github", memberUser);
+    assert.equal(account?.status, "active");
+  });
+
+  it("keeps an account a second callback activated while this one was still settling it", async () => {
+    const { cookie, row } = await startPersonal();
+    fixture.markConnected(row.connectionRequestId!, "app_race");
+    const client = fixture.projectClient();
+    // While this callback asks OOMOL, another one settles the attempt.
+    setOomolProjectClientForTests(new Proxy(client, {
+      get(target, key, receiver) {
+        if (key !== "getConnectionRequest") return Reflect.get(target, key, receiver);
+        return async (...args: Parameters<typeof client.getConnectionRequest>) => {
+          const remote = await client.getConnectionRequest(...args);
+          await db.update(tables.connection).set({ status: "active", connectedAccountId: "app_race", accountLabel: "race" }).where(eq(tables.connection.id, row.id));
+          return remote;
+        };
+      },
+    }));
+    await callback(cookie);
+    const kept = await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow);
+    assert.equal(kept.status, "active");
+    assert.equal(kept.connectedAccountId, "app_race");
+    assert.equal(fixture.recorded.filter((call) => call.method === "DELETE").length, 0, "the activated account is not revoked");
+  });
+
+  it("tells the chat when the sign-in failed and when the chat stopped waiting", async () => {
+    const failed = await startPersonal();
+    fixture.setConnectionRequest(failed.row.connectionRequestId!, { status: "failed" });
+    assert.equal(doneOf(await callback(failed.cookie)).state, "failed");
+    assert.deepEqual(delivered.at(-1)?.params, { outcome: "failed", error: "connect_failed" });
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.id, failed.row.id)), 0);
+
+    deliveryResult = "ended";
+    const ended = await startPersonal(`${CALLBACK}/2`);
+    fixture.markConnected(ended.row.connectionRequestId!, "app_3");
+    const done = doneOf(await callback(ended.cookie));
+    assert.equal(done.state, "connected");
+    assert.equal(done.delivery, "ended");
+    // The account stays saved: asking again in the chat finds it connected.
+    assert.equal((await listConnectionAccounts(orgId, "github", memberUser))[0]?.status, "active");
+  });
+
+  it("connects a team account only for a signed-in admin, and makes it usable at once", async () => {
+    const memberTeam = sealConnectLink(link({ scope: "team" }));
+    assert.equal(doneOf(await startChatConnect(post({ token: memberTeam }))).state, "admin_required");
+
+    const adminTeam = sealConnectLink(link({ scope: "team", userId: adminUser, memberId: adminMember }));
+    assert.equal(doneOf(await startChatConnect(post({ token: adminTeam }))).state, "admin_required", "not signed in");
+    setSessionResolverForTests(async () => adminUser);
+    const response = await startChatConnect(post({ token: adminTeam }));
+    assert.equal(response.status, 303);
+    const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "github" } }).then(requireRow);
+    assert.equal(row.ownerMemberId, null);
+    fixture.markConnected(row.connectionRequestId!, "app_team");
+    assert.equal(doneOf(await callback(cookiesOf(response))).state, "connected");
+    assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow)).status, "active");
+  });
+
+  it("offers an account that already works instead of a new sign-in", async () => {
+    const first = await startPersonal();
+    fixture.markConnected(first.row.connectionRequestId!, "app_1");
+    await callback(first.cookie);
+    delivered = [];
+    const second = `${CALLBACK}/2`;
+    const token = sealConnectLink(link({ callbackUrl: second }));
+    const read = await readChatConnect(token, null);
+    assert.ok(read.ok && read.summary.usable.length === 1);
+    const done = doneOf(await startChatConnect(post({ token, use: first.row.id })));
+    assert.equal(done.state, "used");
+    assert.deepEqual(delivered, [{ url: second, params: { outcome: "connected", connection: first.row.id } }]);
+    assert.equal(doneOf(await startChatConnect(post({ token, use: first.row.id }))).state, "expired", "the link was used");
+    assert.equal(doneOf(await startChatConnect(post({ token: sealConnectLink(link({ callbackUrl: `${CALLBACK}/3` })), use: randomUUID() }))).state, "expired");
+  });
+
+  it("uses a link once: a second open or click neither adds an account nor restarts a finished reconnect", async () => {
+    const token = sealConnectLink(link());
+    const { cookie, row } = await startPersonal();
+    fixture.markConnected(row.connectionRequestId!, "app_once");
+    assert.equal(doneOf(await callback(cookie)).state, "connected");
+    assert.equal((await readChatConnect(token, null)).ok, false, "the page shows the link as used");
+    assert.equal(doneOf(await startChatConnect(post({ token }))).state, "expired");
+    const kept = await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow);
+    assert.equal(kept.status, "active");
+    assert.equal(kept.connectedAccountId, "app_once");
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 1);
+
+    // A reconnect link used once cannot reset the account it just reconnected.
+    const reconnect = sealConnectLink(link({ callbackUrl: `${CALLBACK}/re`, connectionId: row.id }));
+    const started = await startChatConnect(post({ token: reconnect }));
+    assert.equal(started.status, 303);
+    const pending = await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow);
+    fixture.markConnected(pending.connectionRequestId!, "app_once_2");
+    assert.equal(doneOf(await callback(cookiesOf(started))).state, "connected");
+    assert.equal(doneOf(await startChatConnect(post({ token: reconnect }))).state, "expired");
+    const after = await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow);
+    assert.equal(after.status, "active");
+    assert.equal(after.connectedAccountId, "app_once_2");
+  });
+
+  it("lets the same link try again when the sign-in could not start", async () => {
+    const token = sealConnectLink(link());
+    fixture.failNextPost("/connected-accounts/link", "upstream_error", "down");
+    assert.equal(doneOf(await startChatConnect(post({ token }))).state, "error");
+    const retried = await startChatConnect(post({ token }));
+    assert.equal(retried.status, 303);
+    assert.match(retried.headers.get("location") ?? "", /^https:/);
+  });
+
+  it("skips the page only for the person the link is for, signed in, with one sign-in to start", async () => {
+    const token = sealConnectLink(link());
+    const direct = () => startChatConnectDirect(new Request(`http://localhost:3000${directStartPath(token)}`));
+    const backToPage = (response: Response) => {
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get("location"), `/connect/${token}?stay=1`);
+    };
+
+    // A link preview or a forwarded link: no session, or someone else's. The page stays and nothing starts.
+    for (const session of [null, adminUser]) {
+      setSessionResolverForTests(async () => session);
+      const read = await readChatConnect(token, session);
+      assert.ok(read.ok);
+      if (!read.ok) return;
+      assert.equal(connectsDirectly(read, session), false);
+      backToPage(await direct());
+    }
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "nothing started");
+    assert.equal((await readChatConnect(token, null)).ok, true, "the link is still unused");
+
+    // The person's own browser prefetching, prerendering, sending HEAD or embedding the link: the page stays too.
+    setSessionResolverForTests(async () => memberUser);
+    const url = `http://localhost:3000${directStartPath(token)}`;
+    for (const init of [
+      { method: "HEAD" },
+      { headers: { "sec-purpose": "prefetch" } },
+      { headers: { "sec-purpose": "prefetch;prerender" } },
+      { headers: { purpose: "prefetch" } },
+      { headers: { "next-router-prefetch": "1" } },
+      { headers: { "sec-fetch-mode": "no-cors", "sec-fetch-dest": "image" } },
+      { headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" } },
+      { headers: { "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" } },
+    ] as RequestInit[]) {
+      backToPage(await startChatConnectDirect(new Request(url, init)));
+    }
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "still nothing started");
+    assert.equal(isDirectNavigation(new Headers({ "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" }), "GET"), true);
+    assert.equal(isDirectNavigation(new Headers(), "GET"), true, "a browser without Fetch Metadata");
+
+    // The person themself opening it goes straight to the service's sign-in, and the link is used.
+    const read = await readChatConnect(token, memberUser);
+    assert.ok(read.ok && connectsDirectly(read, memberUser));
+    const started = await direct();
+    assert.equal(started.status, 303);
+    assert.match(started.headers.get("location") ?? "", /^https:/);
+    const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "github" } }).then(requireRow);
+    fixture.markConnected(row.connectionRequestId!, "app_direct");
+    assert.equal(doneOf(await callback(cookiesOf(started))).state, "connected");
+    assert.deepEqual(delivered, [{ url: CALLBACK, params: { outcome: "connected", connection: row.id } }]);
+    assert.equal(doneOf(await direct()).state, "expired", "a second open does not start again");
+
+    // With an account to choose from, the page stays so the person can pick it.
+    const choose = sealConnectLink(link({ callbackUrl: `${CALLBACK}/choose` }));
+    const withAccount = await readChatConnect(choose, memberUser);
+    assert.ok(withAccount.ok && withAccount.summary.usable.length === 1);
+    assert.equal(connectsDirectly(withAccount, memberUser), false);
+
+    // A team link for a member who is not an admin stays on the page too.
+    const team = await readChatConnect(sealConnectLink(link({ scope: "team", callbackUrl: `${CALLBACK}/team` })), memberUser);
+    assert.ok(team.ok && team.adminRequired);
+    assert.equal(connectsDirectly(team, memberUser), false);
+  });
+
+  it("points the web chat card at the service's catalog logo, without using the link", async () => {
+    const icon = (token: string) => connectIcon(new Request("http://localhost:3000/connect/x/icon"), { params: Promise.resolve({ token }) });
+    const withLogo = await icon(sealConnectLink(link({ service: "document_service" })));
+    assert.equal(withLogo.status, 302);
+    assert.equal(withLogo.headers.get("location"), "https://example.test/document-service.svg");
+    assert.equal((await icon(sealConnectLink(link()))).status, 404, "GitHub has no logo in the fixture");
+    assert.equal((await icon("not-a-token")).status, 404);
+    assert.equal((await readChatConnect(sealConnectLink(link({ service: "document_service" })), null)).ok, true, "the link is still unused");
+  });
+
+  it("refuses cross-site posts, expired links and a member who left", async () => {
+    const token = sealConnectLink(link());
+    assert.equal((await startChatConnect(post({ token }, { origin: "https://evil.example" }))).status, 403);
+    assert.equal(doneOf(await startChatConnect(post({ token: sealConnectLink(link({ expiresAt: Date.now() - 1 })) }))).state, "expired");
+    assert.equal(doneOf(await startChatConnect(post({ token: sealConnectLink(link({ memberId: adminMember })) }))).state, "expired");
+    assert.equal(doneOf(await callback("")).state, "expired");
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0);
+  });
+
+  it("distinguishes web-only services from unsupported services on the connect page and start route", async () => {
+    const apiKeyToken = sealConnectLink(link({ service: "notification_webhook", callbackUrl: `${CALLBACK}/web-only-key` }));
+    const apiKeyRead = await readChatConnect(apiKeyToken, null);
+    assert.ok(apiKeyRead.ok);
+    if (apiKeyRead.ok) assert.equal(apiKeyRead.summary.mode, "web_only");
+    assert.equal(doneOf(await startChatConnect(post({ token: apiKeyToken }))).state, "unavailable");
+
+    const customToken = sealConnectLink(link({ service: "notification_app", callbackUrl: `${CALLBACK}/web-only-custom` }));
+    const customRead = await readChatConnect(customToken, null);
+    assert.ok(customRead.ok);
+    if (customRead.ok) assert.equal(customRead.summary.mode, "web_only");
+    assert.equal(doneOf(await startChatConnect(post({ token: customToken }))).state, "unavailable");
+
+    const unsupportedToken = sealConnectLink(link({ service: "shopee", callbackUrl: `${CALLBACK}/unsupported-shopee` }));
+    const unsupportedRead = await readChatConnect(unsupportedToken, null);
+    assert.ok(unsupportedRead.ok);
+    if (unsupportedRead.ok) assert.equal(unsupportedRead.summary.mode, "unsupported");
+    assert.equal(doneOf(await startChatConnect(post({ token: unsupportedToken }))).state, "unsupported");
+
+    const extraFieldToken = sealConnectLink(link({ service: "document_service", callbackUrl: `${CALLBACK}/unsupported-doc` }));
+    const extraFieldRead = await readChatConnect(extraFieldToken, null);
+    assert.ok(extraFieldRead.ok);
+    if (extraFieldRead.ok) assert.equal(extraFieldRead.summary.mode, "unsupported");
+    assert.equal(doneOf(await startChatConnect(post({ token: extraFieldToken }))).state, "unsupported");
+  });
+});

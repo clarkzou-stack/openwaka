@@ -1,0 +1,178 @@
+import { openChannelSecret, sealChannelSecret } from "@waka/db";
+
+import { appBaseURL } from "./auth/origin";
+
+/**
+ * A chat sign-in link (`/connect/<token>`) and the browser cookie that follows its sign-in. Both are encrypted, not just
+ * signed: they carry eve's callback URL, which resumes the waiting chat turn for whoever holds it.
+ */
+
+/** How long a link stays usable, the same window as a sign-in attempt. */
+export const CONNECT_LINK_TTL_MS = 60 * 60 * 1000;
+export const CONNECT_COOKIE_PREFIX = "waka_connect_";
+
+export type ConnectScope = "personal" | "team";
+type ConnectKind = "connector" | "channel";
+export type ChatAppChannel = "telegram" | "slack";
+
+export function isChatAppChannel(value: string): value is ChatAppChannel {
+  return value === "telegram" || value === "slack";
+}
+
+/** Official SVG icons matching components/brand-icons.tsx for chat sign-in cards and landing pages. */
+export function chatAppIconSvg(channel: ChatAppChannel): string {
+  if (channel === "telegram") {
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">`,
+      `<defs><linearGradient id="tg" x1="50%" x2="50%" y1="0%" y2="99.258%"><stop offset="0%" stop-color="#2AABEE"/><stop offset="100%" stop-color="#229ED9"/></linearGradient></defs>`,
+      `<circle cx="64" cy="64" r="64" fill="url(#tg)"/>`,
+      `<path fill="#FFF" d="M28.9700376,63.3244248 C47.6273373,55.1957357 60.0684594,49.8368063 66.2934036,47.2476366 C84.0668845,39.855031 87.7600616,38.5708563 90.1672227,38.528 C90.6966555,38.5191258 91.8804274,38.6503351 92.6472251,39.2725385 C93.294694,39.7979149 93.4728387,40.5076237 93.5580865,41.0057381 C93.6433345,41.5038525 93.7494885,42.63857 93.6651041,43.5252052 C92.7019529,53.6451182 88.5344133,78.2034783 86.4142057,89.5379542 C85.5170662,94.3339958 83.750571,95.9420841 82.0403991,96.0994568 C78.3237996,96.4414641 75.5015827,93.6432685 71.9018743,91.2836143 C66.2690414,87.5912212 63.0868492,85.2926952 57.6192095,81.6896017 C51.3004058,77.5256038 55.3966232,75.2369981 58.9976911,71.4967761 C59.9401076,70.5179421 76.3155302,55.6232293 76.6324771,54.2720454 C76.6721165,54.1030573 76.7089039,53.4731496 76.3346867,53.1405352 C75.9604695,52.8079208 75.4081573,52.921662 75.0095933,53.0121213 C74.444641,53.1403447 65.4461175,59.0880351 48.0140228,70.8551922 C45.4598218,72.6091037 43.1463059,73.4636682 41.0734751,73.4188859 C38.7883453,73.3695169 34.3926725,72.1268388 31.1249416,71.0646282 C27.1169366,69.7617838 23.931454,69.0729605 24.208838,66.8603276 C24.3533167,65.7078514 25.9403832,64.5292172 28.9700376,63.3244248 Z"/>`,
+      `</svg>`,
+    ].join("");
+  }
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">`,
+    `<path fill="#E01E5A" d="M26.8925 80.886C26.8925 88.2866 20.8469 94.3323 13.4463 94.3323C6.04561 94.3323 0 88.2866 0 80.886C0 73.4853 6.04561 67.4397 13.4463 67.4397H26.8925V80.886Z"/>`,
+    `<path fill="#E01E5A" d="M33.6675 80.886C33.6675 73.4853 39.7131 67.4397 47.1137 67.4397C54.5144 67.4397 60.56 73.4853 60.56 80.886V114.554C60.56 121.954 54.5144 128 47.1137 128C39.7131 128 33.6675 121.954 33.6675 114.554V80.886Z"/>`,
+    `<path fill="#36C5F0" d="M47.1137 26.8925C39.7131 26.8925 33.6675 20.8469 33.6675 13.4463C33.6675 6.0456 39.7131 0 47.1137 0C54.5144 0 60.56 6.0456 60.56 13.4463V26.8925H47.1137Z"/>`,
+    `<path fill="#36C5F0" d="M47.114 33.6678C54.5147 33.6678 60.5603 39.7134 60.5603 47.114C60.5603 54.5147 54.5147 60.5603 47.114 60.5603H13.4463C6.0456 60.5603 0 54.5147 0 47.114C0 39.7134 6.0456 33.6678 13.4463 33.6678H47.114Z"/>`,
+    `<path fill="#2EB67D" d="M101.107 47.114C101.107 39.7134 107.153 33.6678 114.554 33.6678C121.954 33.6678 128 39.7134 128 47.114C128 54.5147 121.954 60.5603 114.554 60.5603H101.107V47.114Z"/>`,
+    `<path fill="#2EB67D" d="M94.3322 47.114C94.3322 54.5147 88.2866 60.5603 80.8859 60.5603C73.4853 60.5603 67.4397 54.5147 67.4397 47.114V13.4463C67.4397 6.0456 73.4853 0 80.8859 0C88.2866 0 94.3322 6.0456 94.3322 13.4463V47.114Z"/>`,
+    `<path fill="#ECB22E" d="M80.8859 101.107C88.2866 101.107 94.3322 107.153 94.3322 114.554C94.3322 121.954 88.2866 128 80.8859 128C73.4853 128 67.4397 121.954 67.4397 114.554V101.107H80.8859Z"/>`,
+    `<path fill="#ECB22E" d="M80.8859 94.3323C73.4853 94.3323 67.4397 88.2866 67.4397 80.886C67.4397 73.4853 73.4853 67.4397 80.8859 67.4397H114.554C121.954 67.4397 128 73.4853 128 80.886C128 88.2866 121.954 94.3323 114.554 94.3323H80.8859Z"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+/** What a chat asked to connect, for whom, and where to report back. */
+export type ConnectLink = {
+  /** Defaults to "connector" when omitted (backward-compatible with earlier links). */
+  kind?: ConnectKind;
+  orgId: string;
+  userId: string;
+  memberId: string;
+  service: string;
+  scope: ConnectScope;
+  /** Reconnect this account instead of adding one. */
+  connectionId?: string;
+  callbackUrl: string;
+  expiresAt: number;
+};
+
+/** One sign-in started from a link, kept in an HttpOnly cookie until the browser comes back to /connect/callback. */
+export type ConnectAttempt = Omit<ConnectLink, "connectionId"> & {
+  connectionId: string;
+  attemptId: string;
+  requestId: string;
+};
+
+const SERVICE_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+const ID_RE = /^[A-Za-z0-9_:-]{1,200}$/;
+
+function seal(purpose: string, value: object): string {
+  return sealChannelSecret(JSON.stringify({ p: purpose, ...value })).slice(3);
+}
+
+function open(purpose: string, sealed: string): Record<string, unknown> | null {
+  if (!/^[A-Za-z0-9_-]{40,4000}$/.test(sealed)) return null;
+  try {
+    const value = JSON.parse(openChannelSecret(`v1:${sealed}`)) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    return record.p === purpose ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+function readLink(value: Record<string, unknown> | null, now: number): ConnectLink | null {
+  if (!value) return null;
+  const { kind, orgId, userId, memberId, service, scope, connectionId, callbackUrl, expiresAt } = value;
+  if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
+      typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
+      typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" || !SERVICE_RE.test(service) ||
+      (scope !== "personal" && scope !== "team") || typeof callbackUrl !== "string" || !callbackUrl.startsWith("http") ||
+      (connectionId !== undefined && (typeof connectionId !== "string" || !ID_RE.test(connectionId))) ||
+      typeof expiresAt !== "number" || expiresAt <= now) return null;
+  if (kind === "channel") {
+    if (!isChatAppChannel(service)) return null;
+    if ((service === "telegram" && scope !== "personal") || (service === "slack" && scope !== "team")) return null;
+  }
+  return {
+    ...(kind ? { kind } : {}),
+    orgId, userId, memberId, service, scope, ...(connectionId ? { connectionId } : {}), callbackUrl, expiresAt,
+  };
+}
+
+export function sealConnectLink(link: ConnectLink): string {
+  return seal("connect-link", link);
+}
+
+export function openConnectLink(token: string, now = Date.now()): ConnectLink | null {
+  return readLink(open("connect-link", token), now);
+}
+
+/** The link a chat shows. Null when the deployment has no public origin to build it from. */
+export function connectLinkUrl(link: ConnectLink, env: Record<string, string | undefined> = process.env): string | null {
+  const base = appBaseURL(env) ?? (env.NODE_ENV === "production" ? undefined : "http://localhost:3000");
+  if (!base) return null;
+  const url = new URL(base);
+  url.pathname = `/connect/${sealConnectLink(link)}`;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+export function sealConnectAttempt(attempt: ConnectAttempt): string {
+  return seal("connect-attempt", attempt);
+}
+
+export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAttempt | null {
+  const value = open("connect-attempt", sealed);
+  const link = readLink(value, now);
+  if (!link || !value) return null;
+  const { connectionId, attemptId, requestId } = value;
+  if (typeof connectionId !== "string" || !ID_RE.test(connectionId) || typeof attemptId !== "string" || !ID_RE.test(attemptId) ||
+      typeof requestId !== "string" || !ID_RE.test(requestId)) return null;
+  return { ...link, connectionId, attemptId, requestId };
+}
+
+/** One cookie per attempt, so two sign-ins started in the same browser do not overwrite each other. */
+export function connectCookieName(connectionId: string): string {
+  return `${CONNECT_COOKIE_PREFIX}${connectionId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+}
+
+export type CallbackDelivery = "delivered" | "ended" | "failed";
+
+/**
+ * Tell the waiting chat turn how the sign-in ended. eve answers 404 both when the turn no longer waits (the person
+ * moved on) and when it could not hand the result over, so a 404 is retried before it counts as ended.
+ */
+export async function deliverConnectCallback(
+  callbackUrl: string,
+  params: Record<string, string>,
+  options: { fetch?: typeof fetch; attempts?: number; delayMs?: number } = {},
+): Promise<CallbackDelivery> {
+  const send = options.fetch ?? fetch;
+  const attempts = options.attempts ?? 3;
+  let last: CallbackDelivery = "failed";
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, (options.delayMs ?? 500) * attempt));
+    try {
+      const response = await send(callbackUrl, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(params).toString(),
+        redirect: "error",
+        signal: AbortSignal.timeout(10_000),
+      });
+      await response.body?.cancel().catch(() => undefined);
+      if (response.ok) return "delivered";
+      last = response.status === 404 ? "ended" : "failed";
+      if (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 429) return last;
+    } catch {
+      last = "failed";
+    }
+  }
+  return last;
+}

@@ -1,0 +1,30 @@
+{
+  "name": "waka",
+  "version": "0.1.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "dev": "node scripts/with-root-env.mjs pnpm --filter @waka/web dev",
+    "dev:all": "node scripts/dev-all.mjs",
+    "evals": "node scripts/with-root-env.mjs pnpm --filter @waka/web evals",
+    "e2e": "node scripts/e2e/run.mjs",
+    "build": "node scripts/with-root-env.mjs pnpm --filter @waka/web build",
+    "start": "node scripts/with-root-env.mjs pnpm --filter @waka/web start",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "knip": "knip",
+    "test": "node scripts/test-db.mjs pnpm -r --if-present test && pnpm run test:scripts",
+    "test:scripts": "node scripts/check-migrations.mjs && python3 -B -m unittest discover -s scripts -p 'test_*.py' && node --test scripts/amazon-category-collector.test.mjs scripts/check-deploy-env.test.mjs scripts/check-migrations.test.mjs scripts/next-release-tag.test.mjs scripts/run-tests-shard.test.mjs scripts/dev-all.test.mjs scripts/e2e/e2e.test.mjs scripts/vercel-waf.test.mjs",
+    "db:generate": "pnpm --filter @waka/db generate",
+    "db:migrate": "node scripts/with-root-env.mjs pnpm --filter @waka/db migrate:deploy",
+    "credits:grant": "pnpm --filter @waka/db exec tsx scripts/grant-credits.ts",
+    "check:deploy-env": "node scripts/check-deploy-env.mjs",
+    "waf": "node scripts/vercel-waf.mjs"
+  },
+  "devDependencies": {
+    "knip": "6.50.0",
+    "pg": "8.23.1",
+    "playwright-core": "1.64.0"
+  }
+}

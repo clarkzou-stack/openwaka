@@ -1,0 +1,48 @@
+---
+id: link-whatsapp
+title: Link WhatsApp
+summary: Link your WhatsApp account from Chat apps to chat with Waka privately, send photos, documents and voice notes, and get files back.
+category: chat-apps
+visibility: public
+status: shipped
+coversTools: [save_attachment]
+coversSkills: []
+coversChannels: [whatsapp]
+ownerDoc: docs/channels.md
+---
+
+## What it does
+
+Linking WhatsApp gives you a private one-to-one chat with your team's Waka through Waka's WhatsApp business number. It uses the same skills, files and connections as web chat. You can send photos, documents and voice notes, and Waka can send files back.
+
+## Availability and prerequisites
+
+- If your Waka account uses an email address, verify it before linking.
+
+- WhatsApp is available once it is set up for your installation. If not, Chat apps lists it as not set up.
+- AI replies on WhatsApp are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies; other numbers can link but receive an "unavailable for this number" notice. The installation's admin can turn this check off or exempt a team so its linked members can chat from any region. Chat apps lists the regions while the check is on.
+
+## How to use it
+
+- Sign in to the web console with email or a configured sign-in provider. Open Chat apps, choose Link WhatsApp, then send the prefilled code to the business number (or scan the QR code). The code works once and expires after 10 minutes. You get a confirmation in WhatsApp.
+- Once linked, Chat apps shows Open chat, which opens the conversation with the business number.
+- Messages run in the team of the member that requested the link code.
+- Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes; if it cannot, it asks you to type.
+- Files Waka sends arrive as attachments.
+- Approvals arrive with reply buttons or a numbered list; tap a button or reply with the number.
+- Unlink on Chat apps. Leaving the team also unlinks.
+
+## Limits and boundaries
+
+- Private chats only. Waka does not take part in WhatsApp groups.
+- One WhatsApp account belongs to one member at a time. To move it to another member, check both team names and the requesting email in WhatsApp. Reply `CONFIRM MOVE` within five minutes, or `CANCEL MOVE` to cancel. The previous conversation history stays behind. Unlinking also deletes that history.
+- Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. WhatsApp's own limits also apply.
+- WhatsApp only allows free-form messages within 24 hours of your last message. A scheduled result that misses this window is held. If an approved notice template is set up, you get a notice, and the result arrives after you reply.
+- Each reply is posted when it is complete, not streamed.
+- Replies avoid tables and use short paragraphs or numbered lines.
+- If your admin changes the business number, message the new number or link again.
+
+## Common misconceptions
+
+- "Linking WhatsApp gives me a new team." No. Messages run in the team of the member that requested the link code.
+- "My web chat and WhatsApp share one history." No. Each app keeps its own conversation; files and memory carry across.

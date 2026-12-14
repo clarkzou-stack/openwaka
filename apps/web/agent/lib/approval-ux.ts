@@ -1,0 +1,543 @@
+import { offeredBudget } from "../../lib/aisa-choices";
+import { slackBatchControls } from "./batch-channel-controls";
+import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
+import {
+  APPROVAL_COPY,
+  inferApprovalLocale,
+  localizeApprovalOptionLabel,
+  localizeApprovalOutcome,
+  parseTypedApprovalDecision,
+  type ApprovalDecision,
+} from "../../lib/approval-copy";
+import type { Locale } from "../../lib/locale";
+
+export type PendingApprovalRecord = {
+  interactionId: string;
+  locale: Locale;
+  optionIds: string[];
+  options?: ApprovalOption[];
+  prompt: string;
+  messageId?: string;
+};
+
+export type ApprovalUxState = {
+  wakaPendingApprovals?: Record<string, PendingApprovalRecord>;
+  wakaOpenOtherPrompts?: string[];
+  wakaPromptOrder?: string[];
+};
+
+export type ApprovalOption = {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly style?: "primary" | "danger" | "default";
+};
+
+export type TypedApprovalResolution =
+  | { kind: "passthrough" }
+  | { kind: "answer"; answer: { interactionId: string; optionId: string }; locale: Locale }
+  | { kind: "ambiguous"; locale: Locale; hint: string };
+
+const TELEGRAM_HITL_CALLBACK_PREFIX = "eve:";
+const TELEGRAM_PROMPT_MAX_LENGTH = 4000;
+
+export function trackOpenedInteraction(
+  state: ApprovalUxState,
+  input: {
+    interactionId: string;
+    kind?: string;
+    prompt?: string;
+    options?: readonly ApprovalOption[];
+    messageId?: string;
+  },
+  locale: Locale,
+) {
+  if (input.kind === "sign-in") return;
+  const order = state.wakaPromptOrder ?? [];
+  if (!order.includes(input.interactionId)) {
+    state.wakaPromptOrder = [...order, input.interactionId];
+  }
+  if (input.kind === "approval") {
+    state.wakaPendingApprovals = {
+      ...state.wakaPendingApprovals,
+      [input.interactionId]: {
+        interactionId: input.interactionId,
+        locale,
+        optionIds: (input.options ?? []).map((option) => option.id),
+        options: (input.options ?? []).map((option) => ({
+          id: option.id,
+          label: option.label,
+          ...(option.description ? { description: option.description } : {}),
+          ...(option.style ? { style: option.style } : {}),
+        })),
+        prompt: input.prompt ?? "",
+        ...(input.messageId ? { messageId: input.messageId } : {}),
+      },
+    };
+    return;
+  }
+  const existing = state.wakaOpenOtherPrompts ?? [];
+  if (!existing.includes(input.interactionId)) {
+    state.wakaOpenOtherPrompts = [...existing, input.interactionId];
+  }
+}
+
+export function trackSettledInteraction(state: ApprovalUxState, interactionId: string): PendingApprovalRecord | undefined {
+  const existing = state.wakaPendingApprovals?.[interactionId];
+  if (existing && state.wakaPendingApprovals) {
+    const rest = Object.fromEntries(
+      Object.entries(state.wakaPendingApprovals).filter(([id]) => id !== interactionId),
+    );
+    state.wakaPendingApprovals = Object.keys(rest).length ? rest : undefined;
+  }
+  if (state.wakaOpenOtherPrompts?.length) {
+    const next = state.wakaOpenOtherPrompts.filter((id) => id !== interactionId);
+    state.wakaOpenOtherPrompts = next.length ? next : undefined;
+  }
+  if (state.wakaPromptOrder?.length) {
+    const nextOrder = state.wakaPromptOrder.filter((id) => id !== interactionId);
+    state.wakaPromptOrder = nextOrder.length ? nextOrder : undefined;
+  }
+  return existing;
+}
+
+export function clearTrackedInteractions(state: ApprovalUxState) {
+  state.wakaPendingApprovals = undefined;
+  state.wakaOpenOtherPrompts = undefined;
+  state.wakaPromptOrder = undefined;
+}
+
+/** Extract plain text from a message only when it contains no file/image attachments. */
+export function extractPlainMessageText(message: unknown): string | null {
+  if (typeof message === "string") return message;
+  if (!Array.isArray(message) || message.length === 0) return null;
+  const texts: string[] = [];
+  for (const part of message) {
+    if (!part || typeof part !== "object" || (part as { type?: unknown }).type !== "text") return null;
+    const text = (part as { text?: unknown }).text;
+    if (typeof text !== "string") return null;
+    texts.push(text);
+  }
+  return texts.join("\n");
+}
+
+/** Strip Slack bot mentions (`<@U12345>` / `<@U12345|waka>`) before checking for standalone typed approvals. */
+export function stripSlackBotMention(text: string): string {
+  return text.replace(/<@[A-Z0-9]+(?:\|[^>]*)?>/gu, "").trim();
+}
+
+function matchDecisionOptionId(decision: ApprovalDecision, optionIds: readonly string[]): string | null {
+  if (decision === "approve") {
+    return optionIds.includes("approve") ? "approve" : null;
+  }
+  if (optionIds.includes("deny")) return "deny";
+  if (optionIds.includes("stop")) return "stop";
+  if (optionIds.includes("cancel")) return "cancel";
+  return null;
+}
+
+/**
+ * Resolve a standalone typed confirmation/cancellation against currently open approvals for this member session.
+ * - `multiApproval: "ambiguous"` (default, for channels with per-card interactionId callbacks like Telegram/Slack/WhatsApp):
+ *   never matches when non-approval prompts are open; resolves when 1 approval is open; returns `ambiguous` for 2+.
+ * - `multiApproval: "head"` (for Web chat, which shows one FIFO prompt at a time and sends plain text on button click):
+ *   resolves the head prompt when it is an approval, and passes through when an earlier non-approval prompt is at the head.
+ */
+export function resolveTypedApprovalInput(
+  state: ApprovalUxState,
+  rawText: string | null | undefined,
+  options?: { multiApproval?: "ambiguous" | "head" },
+): TypedApprovalResolution {
+  if (!rawText) return { kind: "passthrough" };
+  const decision = parseTypedApprovalDecision(rawText);
+  if (!decision) return { kind: "passthrough" };
+
+  const pendingMap = state.wakaPendingApprovals ?? {};
+  const pending = Object.values(pendingMap);
+  if (pending.length === 0) return { kind: "passthrough" };
+
+  if (options?.multiApproval === "head") {
+    const headId = state.wakaPromptOrder?.[0];
+    if (headId) {
+      const head = pendingMap[headId];
+      if (!head) return { kind: "passthrough" };
+      const optionId = matchDecisionOptionId(decision, head.optionIds);
+      if (!optionId) return { kind: "passthrough" };
+      return {
+        kind: "answer",
+        answer: { interactionId: head.interactionId, optionId },
+        locale: head.locale,
+      };
+    }
+    if ((state.wakaOpenOtherPrompts?.length ?? 0) > 0) return { kind: "passthrough" };
+    const [first] = pending;
+    const optionId = matchDecisionOptionId(decision, first!.optionIds);
+    if (!optionId) return { kind: "passthrough" };
+    return {
+      kind: "answer",
+      answer: { interactionId: first!.interactionId, optionId },
+      locale: first!.locale,
+    };
+  }
+
+  if ((state.wakaOpenOtherPrompts?.length ?? 0) > 0) return { kind: "passthrough" };
+  if (pending.length > 1) {
+    const locale = pending[pending.length - 1]!.locale;
+    return { kind: "ambiguous", locale, hint: APPROVAL_COPY[locale].multiplePendingHint };
+  }
+
+  const [only] = pending;
+  const optionId = matchDecisionOptionId(decision, only!.optionIds);
+  if (!optionId) return { kind: "passthrough" };
+  return {
+    kind: "answer",
+    answer: { interactionId: only!.interactionId, optionId },
+    locale: only!.locale,
+  };
+}
+
+function truncateText(value: string, max: number): string {
+  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+}
+
+export type TelegramHitlState = ApprovalUxState & {
+  hitlCallbacks?: Record<string, { interactionId: string; optionId: string }>;
+  hitlPrompts?: Record<string, { messageId: string; text: string; options: { id: string; label: string }[] }>;
+  nextHitlCallbackId?: number;
+};
+
+/**
+ * Render a localized Telegram approval card and register Eve-compatible `eve:<id>` callback keys in channel state.
+ */
+export function buildLocalizedTelegramApproval(
+  state: TelegramHitlState,
+  interactionId: string,
+  request: { prompt: string; options?: readonly ApprovalOption[] },
+  locale: Locale,
+) {
+  const options = (request.options ?? []).map((option) => ({
+    id: option.id,
+    label: localizeApprovalOptionLabel(option, locale),
+  }));
+  const buttons: { text: string; callback_data: string }[] = [];
+  const nextCallbacks = { ...state.hitlCallbacks };
+  let counter = state.nextHitlCallbackId ?? 0;
+
+  for (const option of options) {
+    const key = `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
+    counter += 1;
+    nextCallbacks[key] = { interactionId, optionId: option.id };
+    buttons.push({ text: truncateText(option.label, 64), callback_data: key });
+  }
+
+  const offer = offeredBudget(request.prompt);
+  if (offer) buttons.splice(1, 0, { text: offer.label, callback_data: `eve:a:${interactionId}:${offer.micros}` });
+  state.hitlCallbacks = nextCallbacks;
+  state.nextHitlCallbackId = counter;
+
+  const rows: { text: string; callback_data: string }[][] = [];
+  const width = offer ? 1 : 2;
+  for (let i = 0; i < buttons.length; i += width) {
+    rows.push(buttons.slice(i, i + width));
+  }
+
+  return {
+    text: truncateText(request.prompt, TELEGRAM_PROMPT_MAX_LENGTH),
+    options,
+    reply_markup: { inline_keyboard: rows },
+  };
+}
+
+export function formatTelegramSettledApproval(
+  promptText: string,
+  outcome: string | undefined,
+  locale: Locale,
+  answeredBy?: string,
+): string {
+  const label = truncateText(localizeApprovalOutcome(outcome, locale, answeredBy), 90);
+  return `${promptText}\n\n${label}`;
+}
+
+type SlackBlock = Record<string, unknown>;
+type SlackCardMessageLike = {
+  readonly blocks: readonly SlackBlock[];
+  readonly text: string;
+};
+type SlackInteractionCardPartsLike = {
+  readonly controls: SlackCardMessageLike;
+  readonly details?: SlackCardMessageLike;
+};
+
+function localizeSlackOpenBlock(node: unknown, locale: Locale): unknown {
+  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale));
+  if (!node || typeof node !== "object") return node;
+
+  const record = node as Record<string, unknown>;
+  const copy = APPROVAL_COPY[locale];
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    out[key] = localizeSlackOpenBlock(value, locale);
+  }
+
+  // Localize button labels while keeping action_id and value verbatim for Eve's control validator.
+  if (out.type === "button" && typeof out.value === "string" && out.text && typeof out.text === "object") {
+    const textObj = out.text as Record<string, unknown>;
+    if (typeof textObj.text === "string") {
+      const label = localizeApprovalOptionLabel({ id: out.value, label: textObj.text }, locale);
+      out.text = { ...textObj, text: label };
+    }
+  }
+
+  // Localize Eve's approval paused subtext / container subtitle.
+  for (const field of ["subtext", "subtitle"] as const) {
+    const sub = out[field];
+    if (sub && typeof sub === "object" && typeof (sub as Record<string, unknown>).text === "string") {
+      const current = (sub as Record<string, unknown>).text as string;
+      if (current.includes("I've paused until someone approves or denies.")) {
+        out[field] = {
+          ...(sub as Record<string, unknown>),
+          text: current.replace("I've paused until someone approves or denies.", copy.waitingStatus),
+        };
+      } else if (current.includes("Waiting for your approval")) {
+        out[field] = {
+          ...(sub as Record<string, unknown>),
+          text: current.replace("Waiting for your approval", copy.waitingStatus),
+        };
+      }
+    }
+  }
+
+  return out;
+}
+
+function escapeSlackMrkdwn(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function effectiveSlackOutcome(
+  outcome: string | undefined,
+  answer: unknown,
+): string | undefined {
+  if (outcome !== undefined) return outcome;
+  const optionId = answer && typeof answer === "object" ? (answer as { optionId?: unknown }).optionId : undefined;
+  if (optionId === "approve") return "accepted";
+  if (optionId === "deny" || optionId === "cancel" || optionId === "stop") return "declined";
+  return undefined;
+}
+
+function localizeSlackSettledControls(
+  prompt: string,
+  outcome: string | undefined,
+  locale: Locale,
+  answeredBy?: string,
+): SlackCardMessageLike {
+  const mention = answeredBy ? `<@${answeredBy}>` : undefined;
+  const label = localizeApprovalOutcome(outcome, locale, mention);
+  const plainLabel = localizeApprovalOutcome(outcome, locale, answeredBy);
+  const icon = outcome === "accepted" ? ":white_check_mark:" : outcome === "declined" ? ":no_entry_sign:" : ":information_source:";
+  const summaryLine = `${icon} *${label}*`;
+  const text = `${truncateText(escapeSlackMrkdwn(prompt), 2900)}\n${summaryLine}`;
+  return {
+    blocks: [{ type: "section", text: { type: "mrkdwn", text } }],
+    text: plainLabel,
+  };
+}
+
+function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean): readonly SlackBlock[] {
+  const localized = localizeSlackOpenBlock(blocks, locale) as SlackBlock[];
+  const offer = offeredBudget(prompt);
+  const lines = prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 2 && !structured) return localized;
+
+  const [heading, ...detailLines] = lines;
+  // Keep long recipient lists visible below Slack's short container title.
+  const shortHeading = (heading?.length ?? 0) <= 140;
+  const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação" }[locale];
+  const details = (shortHeading ? detailLines : lines).join("\n");
+  const detailText = structured ? { type: "plain_text", text: details } : { type: "mrkdwn", text: truncateText(escapeSlackMrkdwn(details), 2900) };
+  function buttons(elements: SlackBlock[]) {
+    if (!offer) return elements;
+    return elements.flatMap(button => button.value === "approve" ? [button, {
+      type: "button", text: { type: "plain_text", text: offer.label },
+      action_id: `waka_budget:${offer.micros}:${button.action_id}`, value: "approve",
+    }] : [button]);
+  }
+  return localized.map((block) => {
+    if (block.type === "card" && Array.isArray(block.actions)) return { ...block, actions: buttons(block.actions) };
+    if (block.type !== "container" || !Array.isArray(block.child_blocks)) return block;
+    const childBlocks = (block.child_blocks as SlackBlock[]).flatMap((child) => {
+      if (child.type === "actions" && Array.isArray(child.elements)) return [{ ...child, elements: buttons(child.elements) }];
+      if (child.type !== "rich_text") return [child];
+      return details ? [{ type: "section", text: detailText }] : [];
+    });
+    return {
+      ...block,
+      title: { type: "plain_text", text: title },
+      child_blocks: childBlocks,
+    };
+  });
+}
+
+/**
+ * Localize a Slack approval card produced by Eve's default renderer while keeping Eve's `action_id` and `value` intact.
+ */
+export function localizeSlackApprovalCard(
+  card: {
+    readonly answeredBy?: string;
+    readonly interaction: {
+      readonly interactionId?: string;
+      readonly status: string;
+      readonly call?: { readonly name: string };
+      readonly outcome?: string;
+      readonly answer?: unknown;
+      readonly request: { readonly kind: string; readonly prompt: string };
+    };
+  },
+  parts: SlackInteractionCardPartsLike,
+  fallbackLocale: Locale = "en",
+): SlackInteractionCardPartsLike {
+  if (card.interaction.request.kind !== "approval") return parts;
+  const locale = inferApprovalLocale(card.interaction.request.prompt, fallbackLocale);
+  // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
+  const tool = card.interaction.call?.name;
+  const structured = tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget";
+  if (locale === "en" && !structured) return parts;
+
+  if (card.interaction.status === "open" && card.interaction.answer === undefined) {
+    const prompt = card.interaction.request.prompt;
+    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured);
+    return { ...parts, controls: { ...parts.controls, blocks:
+      tool === "connector_execute_batch" && card.interaction.interactionId
+        ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };
+  }
+
+  return {
+    ...parts,
+    controls: localizeSlackSettledControls(
+      card.interaction.request.prompt,
+      effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
+      locale,
+      card.answeredBy,
+    ),
+  };
+}
+
+function encodeChatSdkInputAction(prefix: string, interactionId: string, optionId: string): string {
+  return `${prefix}${encodeURIComponent(interactionId)}:${encodeURIComponent(optionId)}`;
+}
+
+/** Extract the Eve interaction ID from a Chat SDK prompt card built with `actionPrefix` button IDs. */
+export function extractChatSdkCardInteractionId(payload: unknown, actionPrefix: string): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const card = (payload as { card?: unknown }).card;
+  if (!card || typeof card !== "object") return null;
+  const children = (card as { children?: unknown }).children;
+  if (!Array.isArray(children)) return null;
+  for (const child of children) {
+    if (!child || typeof child !== "object" || (child as { type?: unknown }).type !== "actions") continue;
+    const buttons = (child as { children?: unknown }).children;
+    if (!Array.isArray(buttons)) continue;
+    for (const button of buttons) {
+      const id = button && typeof button === "object" ? (button as { id?: unknown }).id : undefined;
+      if (typeof id !== "string" || !id.startsWith(actionPrefix)) continue;
+      const rest = id.slice(actionPrefix.length);
+      const colon = rest.indexOf(":");
+      if (colon <= 0) continue;
+      try {
+        return decodeURIComponent(rest.slice(0, colon));
+      } catch {
+        return rest.slice(0, colon);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Build a localized Chat SDK approval payload descriptor (used by WhatsApp) with Eve's exact `eve_input:` button IDs.
+ */
+export function buildLocalizedChatSdkApproval(
+  interaction: {
+    readonly interactionId: string;
+    readonly request: { readonly prompt: string; readonly options?: readonly ApprovalOption[] };
+  },
+  inputActionPrefix: string,
+  locale: Locale,
+) {
+  const batch = batchRows(interaction.request.prompt);
+  if (batch) {
+    const prompt = whatsappBatchText(batch.heading, batch.rows, locale);
+    return { prompt, fallbackText: prompt, buttons: [] };
+  }
+  const buttons = (interaction.request.options ?? []).map((option) => ({
+    id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, option.id),
+    label: localizeApprovalOptionLabel(option, locale),
+    style: option.style === "primary" || option.style === "danger" ? option.style : ("default" as const),
+    value: option.id,
+  }));
+  const offer = offeredBudget(interaction.request.prompt);
+  if (offer) buttons.splice(1, 0, {
+    id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "budget-" + offer.micros),
+    label: offer.label.length <= 20 ? offer.label : offer.label.replace("US$", "$"),
+    style: "default", value: "approve",
+  });
+  const fallbackText = buttons.length > 0
+    ? [
+        interaction.request.prompt,
+        "",
+        ...buttons.map((option, index) => `${index + 1}. ${option.label}`),
+        "",
+        APPROVAL_COPY[locale].replyWithNumberHint,
+      ].join("\n")
+    : interaction.request.prompt;
+
+  return {
+    prompt: interaction.request.prompt,
+    buttons,
+    fallbackText,
+  };
+}
+
+/**
+ * Wrap Eve's compiled `chatSdkChannel` `committed` handler so Eve performs its own `snapshotOf` + prompt-queue
+ * selection on raw projection tables, while outgoing approval cards tracked on `interaction.opened` are localized.
+ */
+export function wrapChatSdkCommitted<
+  TThread extends { post: (...args: never[]) => Promise<unknown> },
+  TCtx extends { state: ApprovalUxState; thread?: TThread | null },
+>(
+  defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
+  actionPrefix: string,
+  renderApprovalPayload: (localized: ReturnType<typeof buildLocalizedChatSdkApproval>) => unknown,
+): (event: unknown, ctx: TCtx) => Promise<void> {
+  return async (event: unknown, ctx: TCtx) => {
+    const thread = ctx.thread;
+    if (!thread) {
+      await defaultCommitted(event, ctx);
+      return;
+    }
+    const localizedThread = new Proxy(thread, {
+      get(target, prop) {
+        if (prop === "post") {
+          return async (payload: unknown, ...rest: unknown[]) => {
+            const postFn = target.post as (message: unknown, ...args: unknown[]) => Promise<unknown>;
+            const interactionId = extractChatSdkCardInteractionId(payload, actionPrefix);
+            const pending = interactionId ? ctx.state.wakaPendingApprovals?.[interactionId] : undefined;
+            if (pending) {
+              const localized = buildLocalizedChatSdkApproval(
+                { interactionId: pending.interactionId, request: { prompt: pending.prompt, options: pending.options } },
+                actionPrefix,
+                pending.locale,
+              );
+              return postFn.call(target, renderApprovalPayload(localized), ...rest);
+            }
+            return postFn.call(target, payload, ...rest);
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await defaultCommitted(event, { ...ctx, thread: localizedThread });
+  };
+}

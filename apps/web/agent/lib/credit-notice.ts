@@ -1,0 +1,76 @@
+import { billingEnabled, db, readCreditBalance } from "@waka/db";
+import { runs, type SessionView, type TurnSettledData } from "eve/events";
+
+import { isOrgAdminRole } from "../../lib/api/org-role";
+import { authBaseURL } from "../../lib/auth/origin";
+import { isLocale } from "../../lib/locale";
+import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
+
+const outOfCredits = {
+  en: {
+    admin: (url: string) => `Your team is out of credits. Go to [Billing](${url}).`,
+    member: "Your team is out of credits. Ask an admin to top up.",
+  },
+  zh: {
+    admin: (url: string) => `你的团队积分已用完。请前往[账单](${url})。`,
+    member: "你的团队积分已用完。请联系管理员充值。",
+  },
+  "pt-BR": {
+    admin: (url: string) => `Sua equipe está sem créditos. Acesse [Faturamento](${url}).`,
+    member: "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+  },
+};
+
+const lowBalanceBusy = {
+  en: {
+    admin: (url: string) => `Your team's credit balance is low and another request is already running. Retry once it finishes or add credits in [Billing](${url}).`,
+    member: "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.",
+  },
+  zh: {
+    admin: (url: string) => `你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或前往[账单](${url})充值。`,
+    member: "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或联系管理员充值。",
+  },
+  "pt-BR": {
+    admin: (url: string) => `O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou adicione créditos em [Faturamento](${url}).`,
+    member: "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou peça a um administrador para adicionar créditos.",
+  },
+};
+
+type ChatMember = { orgId: string; memberId: string | null; userId: string | null };
+type NoticeMember = { role: string; locale: string | null };
+
+/** Eve omits the cancelling hook from the delivery, so confirm the balance or low-balance lease on a pre-model cancellation. */
+export async function creditNotice(
+  data: TurnSettledData,
+  scope: ChatMember | null,
+  options: { view?: SessionView; webMember?: NoticeMember; sessionId?: string },
+): Promise<string | null> {
+  const { view, webMember, sessionId } = options;
+  if (data.outcome !== "cancelled" || !billingEnabled() ||
+      (view && runs(view, { turnId: data.turnId }).length) || !scope?.memberId || !scope.userId) return null;
+  const balance = await readCreditBalance(scope.orgId);
+  let kind: "exhausted" | "low_balance_busy" | null = null;
+  if (balance <= BigInt(0)) {
+    kind = "exhausted";
+  } else if (
+    balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS &&
+    await hasCompetingLowBalanceLease({ orgId: scope.orgId, sessionId, turnId: data.turnId })
+  ) {
+    kind = "low_balance_busy";
+  }
+  if (!kind) return null;
+  const member = webMember ?? await db.query.member
+    .findFirst({
+      where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId },
+      columns: { role: true },
+      with: { user: { columns: { locale: true } } },
+    })
+    .then((row) => row ?? null)
+    .then((row) => row && { role: row.role, locale: row.user.locale });
+  if (!member) return null;
+  const locale = isLocale(member.locale) ? member.locale : "en";
+  const copy = kind === "exhausted" ? outOfCredits[locale] : lowBalanceBusy[locale];
+  return isOrgAdminRole(member.role)
+    ? copy.admin(webMember ? "/billing" : new URL("/billing", authBaseURL()).href)
+    : copy.member;
+}

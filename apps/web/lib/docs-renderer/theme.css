@@ -1,0 +1,1292 @@
+/*
+ * Waka Markdown document theme — Direction 3 (Craft / Notion soft card-on-desk) with indigo-slate accents.
+ * Compiled at build time; the compiled bytes are embedded in every rendered snapshot and hashed into the theme ID.
+ * source(none): only the classes listed in @source inline are generated, so app classes never leak into snapshots.
+ * Custom rules below are unlayered on purpose: they override Typography (layered, :where()) without !important.
+ */
+@import "tailwindcss" source(none);
+@plugin "@tailwindcss/typography";
+@source inline("prose sr-only");
+
+:root {
+  color-scheme: light;
+  --doc-desk: #f6f6f8;
+  --doc-paper: #ffffff;
+  --doc-surface: #fafafb;
+  --doc-muted: #f3f4f6;
+  --doc-ink: #0f172a;
+  --doc-text: #1e293b;
+  --doc-secondary: #475569;
+  --doc-subtle: #64748b;
+  --doc-faint: #94a3b8;
+
+  /* Indigo-slate accent palette */
+  --doc-accent: #2945db;
+  --doc-accent-strong: #1e36b0;
+  --doc-accent-soft: #f5f7ff;
+  --doc-accent-tint: #eaeeff;
+  --doc-accent-border: #c7d2fe;
+
+  --doc-border: #e6e7eb;
+  --doc-border-subtle: #eff0f3;
+  --doc-shadow-card: 0 1px 3px rgb(15 18 24 / 0.03), 0 10px 32px rgb(15 18 24 / 0.035);
+  --doc-shadow-inner: 0 1px 2px rgb(15 18 24 / 0.025);
+  --doc-shadow-float: 0 6px 24px rgb(15 18 24 / 0.1);
+
+  --doc-radius-card: 16px;
+  --doc-radius-block: 10px;
+  --doc-radius-pill: 999px;
+
+  --doc-font: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  --doc-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Card-on-desk geometry: 49.5rem (792px) card minus 2 * 3.5rem (112px) padding = 680px inner reading measure. */
+  --doc-card-w: 49.5rem;
+  --doc-toc-w: 14rem; /* 224px */
+  --doc-gutter: 2.5rem; /* 40px between TOC and card edge */
+  --doc-inset: 1.5rem; /* minimum viewport edge distance */
+  --doc-top: 2.75rem; /* desk top breathing room */
+  --doc-reserve-open: calc(var(--doc-inset) + var(--doc-toc-w) + var(--doc-gutter));
+  --doc-reserve-closed: 8.5rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+:lang(zh) {
+  line-break: strict;
+}
+
+body {
+  margin: 0;
+  background: var(--doc-desk);
+  color: var(--doc-text);
+  font-family: var(--doc-font);
+  font-size: 16px;
+  line-height: 1.8;
+  font-feature-settings: "kern" 1, "liga" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgb(41 69 219 / 0.14);
+}
+
+/* ---------- Page & Soft Card Layout ---------- */
+
+.doc-main {
+  min-width: 0;
+  padding: 1rem 0 6.5rem;
+}
+
+.doc-article {
+  width: min(var(--doc-card-w), calc(100% - 1.25rem));
+  margin-inline: auto;
+  padding: 1.875rem 1.25rem 2.5rem;
+  border: 1px solid var(--doc-border);
+  border-radius: 14px;
+  background: var(--doc-paper);
+  box-shadow: var(--doc-shadow-card);
+}
+
+@media (min-width: 640px) {
+  .doc-main {
+    padding-top: var(--doc-top);
+  }
+  .doc-article {
+    width: min(var(--doc-card-w), calc(100% - 3rem));
+    padding: 3.25rem 3.5rem 4rem;
+    border-radius: var(--doc-radius-card);
+  }
+}
+
+@media (min-width: 1024px) {
+  .doc-main {
+    padding-bottom: 6rem;
+  }
+  .doc-has-toc .doc-main {
+    --doc-reserve: var(--doc-reserve-open);
+  }
+  .doc-toc-desktop:not([open]) ~ .doc-main {
+    --doc-reserve: var(--doc-reserve-closed);
+  }
+  /* Centered when there is room; otherwise pushed right of the contents column. Wide screens never move on collapse. */
+  .doc-has-toc .doc-article {
+    --doc-left: max(var(--doc-reserve), calc((100% - var(--doc-card-w)) / 2));
+    margin-left: var(--doc-left);
+    margin-right: 0;
+    width: min(var(--doc-card-w), calc(100% - var(--doc-left) - 1.75rem));
+    padding: 3.5rem 3.5rem 4.25rem;
+    transition:
+      margin-left 0.2s ease,
+      width 0.2s ease;
+  }
+}
+
+/* ---------- Contents: shared list ---------- */
+
+.doc-toc-desktop,
+.doc-toc-sheet,
+.doc-toc-open {
+  display: none;
+}
+
+.doc-toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-toc-list a {
+  position: relative;
+  display: block;
+  padding: 0.34rem 0.625rem;
+  border-radius: 7px;
+  color: var(--doc-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.doc-toc-list .toc-item > a {
+  font-weight: 450;
+}
+
+.doc-toc-list .toc-sub > a {
+  padding: 0.25rem 0.625rem 0.25rem 1.375rem;
+  color: var(--doc-subtle);
+  font-size: 0.75rem;
+}
+
+.doc-toc-list a:hover {
+  color: var(--doc-ink);
+  background: rgb(24 24 27 / 0.04);
+}
+
+.doc-toc-list a[data-active="true"] {
+  color: var(--doc-accent-strong);
+  background: var(--doc-accent-tint);
+  font-weight: 550;
+}
+
+.doc-toc-list a[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0.375rem;
+  bottom: 0.375rem;
+  left: 0.125rem;
+  width: 2.5px;
+  border-radius: 99px;
+  background: var(--doc-accent);
+}
+
+.doc-toc-list a:focus-visible,
+.doc-toc-toggle:focus-visible,
+.doc-toc-open:focus-visible,
+.doc-toc-close:focus-visible,
+.doc-code-copy:focus-visible,
+.doc-diagram-btn:focus-visible {
+  outline: 2px solid var(--doc-accent);
+  outline-offset: -2px;
+}
+
+.doc-toc-icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: none;
+}
+
+/* ---------- Contents: desktop floating column (native <details>, open by default) ---------- */
+
+@media (min-width: 1024px) {
+  .doc-toc-desktop {
+    display: block;
+    position: fixed;
+    z-index: 20;
+    top: calc(var(--doc-top) + 0.5rem);
+    /* Matches the card's left edge math so the toggle never moves when collapsed/expanded. */
+    left: max(
+      var(--doc-inset),
+      calc(max(var(--doc-reserve-open), calc((100% - var(--doc-card-w)) / 2)) - var(--doc-gutter) - var(--doc-toc-w))
+    );
+  }
+  .doc-toc-desktop[open] {
+    bottom: 2rem;
+    width: var(--doc-toc-w);
+  }
+
+  .doc-toc-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    height: 2rem;
+    padding: 0 0.75rem 0 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--doc-subtle);
+    font-size: 0.78125rem;
+    font-weight: 500;
+    line-height: 1;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      color 0.15s ease,
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .doc-toc-toggle::-webkit-details-marker {
+    display: none;
+  }
+  .doc-toc-toggle::marker {
+    content: "";
+  }
+  .doc-toc-toggle:hover {
+    color: var(--doc-ink);
+    background: rgb(24 24 27 / 0.045);
+  }
+  .doc-toc-desktop:not([open]) > .doc-toc-toggle {
+    border-color: var(--doc-border);
+    background: var(--doc-paper);
+    color: var(--doc-ink);
+    box-shadow: var(--doc-shadow-inner);
+  }
+  .doc-toc-desktop:not([open]) > .doc-toc-toggle:hover {
+    border-color: #d4d6dc;
+    background: #fcfcfd;
+  }
+  .doc-toc-desktop[open] .doc-toc-icon-closed,
+  .doc-toc-desktop:not([open]) .doc-toc-icon-open {
+    display: none;
+  }
+
+  .doc-toc-desktop > .doc-toc-nav {
+    position: absolute;
+    top: 2.5rem;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+    scrollbar-color: #d8dade transparent;
+  }
+}
+
+/* ---------- Contents: narrow screens (semi-transparent dark backdrop; page stays visible underneath!) ---------- */
+
+@media (max-width: 1023.98px) {
+  .doc-has-toc .doc-toc-open {
+    display: inline-flex;
+    position: fixed;
+    z-index: 20;
+    right: 1.125rem;
+    bottom: 1.125rem;
+    align-items: center;
+    gap: 0.4375rem;
+    height: 2.375rem;
+    padding: 0 0.9375rem 0 0.75rem;
+    border: 1px solid var(--doc-border);
+    border-radius: var(--doc-radius-pill);
+    background: rgb(255 255 255 / 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--doc-ink);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    box-shadow: var(--doc-shadow-float);
+  }
+  .doc-toc-open .doc-toc-icon {
+    color: var(--doc-accent);
+  }
+  .doc-toc-open:hover {
+    background: var(--doc-paper);
+  }
+
+  .doc-toc-sheet:target {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+  }
+  .doc-toc-sheet:target ~ .doc-toc-open {
+    display: none;
+  }
+  body:has(.doc-toc-sheet:target) {
+    overflow: hidden;
+  }
+
+  /* True semi-transparent dark backdrop: the white article card remains visible behind it on the right. */
+  .doc-toc-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(17 19 24 / 0.44);
+    backdrop-filter: blur(1.5px);
+    -webkit-backdrop-filter: blur(1.5px);
+  }
+  .doc-toc-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    width: min(19.5rem, 82vw);
+    border-right: 1px solid var(--doc-border);
+    border-radius: 0 16px 16px 0;
+    background: var(--doc-paper);
+    box-shadow: 16px 0 48px rgb(15 18 24 / 0.18);
+  }
+  .doc-toc-panel-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: 3.375rem;
+    padding: 0 0.625rem 0 1.25rem;
+    border-bottom: 1px solid var(--doc-border-subtle);
+    color: var(--doc-ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .doc-toc-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    color: var(--doc-subtle);
+  }
+  .doc-toc-close:hover {
+    color: var(--doc-ink);
+    background: var(--doc-muted);
+  }
+  .doc-toc-panel > .doc-toc-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.75rem 0.875rem 1.75rem;
+  }
+  .doc-toc-panel .doc-toc-list a {
+    padding: 0.5rem 0.625rem;
+    font-size: 0.875rem;
+  }
+  .doc-toc-panel .doc-toc-list .toc-sub > a {
+    padding-left: 1.5rem;
+    font-size: 0.8125rem;
+  }
+}
+
+/* ---------- Reading progress ---------- */
+
+.doc-progress {
+  display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .doc-progress {
+    display: block;
+    position: fixed;
+    z-index: 25;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 2.5px;
+    background: linear-gradient(90deg, #5b73e8, var(--doc-accent));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    animation: doc-progress linear both;
+    animation-timeline: scroll(root block);
+    pointer-events: none;
+  }
+}
+
+@keyframes doc-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------- Article typography (Craft / Notion soft card + indigo-slate accents) ---------- */
+
+.doc-article {
+  --tw-prose-body: var(--doc-text);
+  --tw-prose-headings: var(--doc-ink);
+  --tw-prose-lead: var(--doc-secondary);
+  --tw-prose-links: var(--doc-accent-strong);
+  --tw-prose-bold: var(--doc-ink);
+  --tw-prose-counters: var(--doc-subtle);
+  --tw-prose-bullets: #8193e8;
+  --tw-prose-hr: var(--doc-border);
+  --tw-prose-quotes: #334155;
+  --tw-prose-quote-borders: var(--doc-accent);
+  --tw-prose-captions: var(--doc-secondary);
+  --tw-prose-kbd: var(--doc-ink);
+  --tw-prose-code: var(--doc-ink);
+  --tw-prose-pre-code: var(--doc-text);
+  --tw-prose-pre-bg: var(--doc-surface);
+  --tw-prose-th-borders: var(--doc-border);
+  --tw-prose-td-borders: var(--doc-border-subtle);
+  max-width: none;
+  color: var(--doc-text);
+  font-size: 1rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.doc-article > :first-child {
+  margin-top: 0;
+}
+
+.doc-article > :last-child {
+  margin-bottom: 0;
+}
+
+.doc-article :is(h1, h2, h3, h4):not(.sr-only) {
+  position: relative;
+  color: var(--doc-ink);
+  text-wrap: balance;
+  scroll-margin-top: 1.5rem;
+}
+
+.doc-article h1:not(.sr-only) {
+  margin: 0 0 1.75rem;
+  padding-bottom: 1.25rem;
+  background: linear-gradient(90deg, var(--doc-accent) 0 2.75rem, var(--doc-border-subtle) 2.75rem 100%) bottom / 100% 2px no-repeat;
+  font-size: 2.0625rem;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+  line-height: 1.26;
+}
+
+.doc-article h2:not(.sr-only) {
+  margin: 2.75rem 0 0.875rem;
+  font-size: 1.3125rem;
+  font-weight: 630;
+  letter-spacing: -0.016em;
+  line-height: 1.38;
+}
+
+.doc-article h1 + h2:not(.sr-only) {
+  margin-top: 1.875rem;
+}
+
+.doc-article h3:not(.sr-only) {
+  margin: 1.875rem 0 0.55rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.48;
+}
+
+.doc-article h4:not(.sr-only) {
+  margin: 1.5rem 0 0.45rem;
+  font-size: 0.96875rem;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.doc-article h2 + h3:not(.sr-only) {
+  margin-top: 1.125rem;
+}
+
+/* After a contents/fragment jump: a warm amber marker in the margin. */
+.doc-article :is(h2, h3, h4):target::before {
+  content: "";
+  position: absolute;
+  top: 0.25em;
+  bottom: 0.25em;
+  left: -0.875rem;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--doc-accent);
+}
+
+.doc-article p {
+  margin: 0 0 1.125em;
+  text-wrap: pretty;
+}
+
+.doc-article strong {
+  color: var(--doc-ink);
+  font-weight: 600;
+}
+
+.doc-article a {
+  color: var(--doc-accent-strong);
+  font-weight: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(41 69 219 / 0.35);
+  text-underline-offset: 0.22em;
+  transition:
+    color 0.15s ease,
+    text-decoration-color 0.15s ease;
+}
+
+.doc-article a:hover {
+  color: var(--doc-accent);
+  text-decoration-color: var(--doc-accent);
+}
+
+.doc-article a:focus-visible {
+  outline: 2px solid var(--doc-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.doc-article :is(ul, ol) {
+  margin: 0 0 1.2em;
+  padding-left: 1.375em;
+}
+
+.doc-article li {
+  margin: 0.35em 0;
+  text-wrap: pretty;
+}
+
+.doc-article li > :is(ul, ol) {
+  margin: 0.35em 0 0;
+}
+
+/* Soft Craft-style indigo-slate callout card */
+.doc-article blockquote {
+  margin: 1.75rem 0;
+  padding: 0.875rem 1.125rem;
+  border: 1px solid var(--doc-accent-border);
+  border-left: 3.5px solid var(--doc-accent);
+  border-radius: var(--doc-radius-block);
+  background: var(--doc-accent-soft);
+  color: #334155;
+  font-size: 0.9375rem;
+  font-style: normal;
+  font-weight: inherit;
+  line-height: 1.75;
+  quotes: none;
+}
+
+.doc-article blockquote p::before,
+.doc-article blockquote p::after {
+  content: none;
+}
+
+.doc-article blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.doc-article hr {
+  margin: 2.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--doc-border);
+}
+
+/* Inline code */
+.doc-article :not(pre) > code {
+  padding: 0.15em 0.42em;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #f4f6fb;
+  color: #1e3a8a;
+  font-family: var(--doc-mono);
+  font-size: 0.85em;
+  font-weight: 450;
+}
+
+.doc-article code::before,
+.doc-article code::after {
+  content: none;
+}
+
+/* Code cards with top language bar + copy button */
+.doc-article .doc-code-card {
+  max-width: 100%;
+  min-width: 0;
+  margin: 1.75rem 0;
+  overflow: hidden;
+  border: 1px solid var(--doc-border);
+  border-radius: var(--doc-radius-block);
+  background: var(--doc-surface);
+  box-shadow: var(--doc-shadow-inner);
+}
+
+.doc-article .doc-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.25rem;
+  padding: 0 0.75rem 0 1rem;
+  border-bottom: 1px solid var(--doc-border-subtle);
+  background: #f5f5f7;
+}
+
+.doc-article .doc-code-lang {
+  color: var(--doc-subtle);
+  font-family: var(--doc-mono);
+  font-size: 0.71875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.doc-article .doc-code-copy {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--doc-secondary);
+  font-family: var(--doc-font);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.doc-article .doc-code-copy:hover {
+  border-color: var(--doc-border);
+  background: var(--doc-paper);
+  color: var(--doc-ink);
+}
+
+.doc-article .doc-code-copy[data-copied="true"] {
+  border-color: var(--doc-accent-border);
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent-strong);
+}
+
+.doc-article pre {
+  max-width: 100%;
+  margin: 0;
+  padding: 1rem 1.125rem;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--doc-surface) !important;
+  color: var(--doc-text);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+
+.doc-article > pre {
+  margin: 1.75rem 0;
+  border: 1px solid var(--doc-border);
+  border-radius: var(--doc-radius-block);
+}
+
+.doc-article pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--doc-mono);
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* Tables: rounded soft-bordered card with tabular numerals */
+.doc-article .table-scroll {
+  max-width: 100%;
+  margin: 1.875rem 0;
+  overflow-x: auto;
+  border: 1px solid var(--doc-border);
+  border-radius: var(--doc-radius-block);
+  background: var(--doc-paper);
+  box-shadow: var(--doc-shadow-inner);
+}
+
+.doc-article .table-scroll table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-article .table-scroll :is(th, td) {
+  min-width: 4.5em;
+  padding: 0.7rem 0.875rem;
+  vertical-align: baseline;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.doc-article .table-scroll thead th {
+  border-bottom: 1px solid var(--doc-border);
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.doc-article .table-scroll tbody tr + tr {
+  border-top: 1px solid var(--doc-border-subtle);
+}
+
+.doc-article .table-scroll tbody tr:has(> td:first-child > strong:only-child) {
+  border-top: 1px solid #cbd5e1;
+  background: #f8faff;
+}
+
+.doc-article .table-scroll :is(th, td)[align="left"] {
+  text-align: left;
+}
+
+.doc-article .table-scroll :is(th, td)[align="center"] {
+  text-align: center;
+}
+
+.doc-article .table-scroll :is(th, td)[align="right"] {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Images */
+.doc-article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.875rem auto;
+  border-radius: var(--doc-radius-block);
+}
+
+/* Interactive Mermaid Diagram Card */
+.doc-article .doc-diagram {
+  position: relative;
+  margin: 1.875rem 0;
+  border: 1px solid var(--doc-border);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: var(--doc-shadow-inner);
+  overflow: hidden;
+}
+
+.doc-article .doc-diagram-toolbar {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--doc-border);
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgb(15 18 24 / 0.05);
+}
+
+.doc-article .doc-diagram[data-rendered="true"] .doc-diagram-toolbar {
+  display: inline-flex;
+}
+
+.doc-article .doc-diagram-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.625rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--doc-secondary);
+  font-family: var(--doc-font);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.doc-article .doc-diagram-btn:hover {
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent-strong);
+}
+
+.doc-article .doc-diagram-zoom-label {
+  min-width: 2.75rem;
+  font-size: 0.6875rem;
+}
+
+.doc-article .doc-diagram-viewport {
+  padding: 2.75rem 1.25rem 1.5rem;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.doc-article .doc-diagram[data-rendered="true"] .doc-diagram-viewport {
+  cursor: grab;
+}
+
+.doc-article .doc-diagram .doc-diagram-viewport[data-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.doc-article .doc-diagram-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+}
+
+.doc-article .doc-diagram .doc-diagram-viewport[data-dragging="true"] .doc-diagram-stage {
+  transition: none;
+}
+
+.doc-article .doc-diagram-stage svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 36rem;
+  height: auto;
+}
+
+.doc-article .doc-diagram-stage .node rect {
+  rx: 8px;
+  ry: 8px;
+}
+
+.doc-article .doc-mermaid-source {
+  width: 100%;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 0;
+  background: var(--doc-surface) !important;
+  color: var(--doc-secondary);
+  font-family: var(--doc-mono);
+  font-size: 0.78125rem;
+  white-space: pre-wrap;
+}
+
+/* Task lists */
+.doc-article .task-list-item {
+  position: relative;
+  list-style: none;
+}
+
+.doc-article .task-list-item input[type="checkbox"] {
+  position: absolute;
+  top: 0.42em;
+  left: -1.375em;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  appearance: none;
+  border: 1.5px solid #c4c7d0;
+  border-radius: 4px;
+  background: var(--doc-paper);
+  opacity: 1;
+}
+
+.doc-article .task-list-item input[type="checkbox"]:checked {
+  border-color: var(--doc-accent);
+  background: var(--doc-accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E")
+    center / 10px no-repeat;
+}
+
+.doc-article .contains-task-list .contains-task-list {
+  margin-top: 0.35em;
+}
+
+/* Footnotes */
+.doc-article sup {
+  line-height: 0;
+}
+
+.doc-article [data-footnote-ref] {
+  padding: 0.05em 0.28em;
+  border-radius: 4px;
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent-strong);
+  font-size: 0.72em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.doc-article [data-footnote-ref]:hover {
+  background: var(--doc-accent-tint);
+}
+
+.doc-article .footnotes {
+  margin-top: 3.25rem;
+  padding-top: 1.375rem;
+  border-top: 1px solid var(--doc-border);
+  color: var(--doc-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.72;
+}
+
+.doc-article .footnotes ol {
+  margin: 0;
+  padding-left: 1.25em;
+}
+
+.doc-article .footnotes li {
+  scroll-margin-top: 1.5rem;
+}
+
+.doc-article .footnotes li:target {
+  border-radius: 4px;
+  background: var(--doc-accent-soft);
+  outline: 0.375rem solid var(--doc-accent-soft);
+}
+
+.doc-article .data-footnote-backref {
+  margin-left: 0.25em;
+  color: var(--doc-accent);
+  text-decoration: none;
+}
+
+/* Attachments card (downloadable files published with this version) */
+.doc-article .doc-attachments {
+  margin: 0 0 2rem;
+  border: 1px solid var(--doc-border);
+  border-radius: var(--doc-radius-block);
+  background: var(--doc-surface);
+  box-shadow: var(--doc-shadow-inner);
+  overflow: hidden;
+}
+
+.doc-article .doc-attachments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--doc-border-subtle);
+  background: #f8fafc;
+}
+
+.doc-article .doc-attachments-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.doc-article .doc-attachments-icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  color: var(--doc-accent);
+  flex: none;
+}
+
+.doc-article .doc-attachments-title {
+  color: var(--doc-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.doc-article .doc-attachments-count {
+  color: var(--doc-subtle);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.doc-article .doc-attachments-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-article .doc-attachment-item {
+  margin: 0;
+}
+
+.doc-article .doc-attachment-item + .doc-attachment-item {
+  border-top: 1px solid var(--doc-border-subtle);
+}
+
+.doc-article a.doc-attachment-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  color: var(--doc-ink);
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.doc-article a.doc-attachment-link:hover {
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent-strong);
+}
+
+.doc-article a.doc-attachment-link:focus-visible {
+  outline: 2px solid var(--doc-accent);
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+.doc-article .doc-attachment-main {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.doc-article .doc-attachment-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem 0.4rem;
+  border: 1px solid var(--doc-accent-border);
+  border-radius: 5px;
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent-strong);
+  font-family: var(--doc-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  flex: none;
+}
+
+.doc-article .doc-attachment-name {
+  min-width: 0;
+  font-family: var(--doc-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.doc-article .doc-attachment-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex: none;
+}
+
+.doc-article .doc-attachment-size {
+  color: var(--doc-subtle);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.doc-article .doc-attachment-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--doc-border);
+  border-radius: 6px;
+  background: var(--doc-paper);
+  color: var(--doc-accent-strong);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.doc-article a.doc-attachment-link:hover .doc-attachment-action {
+  border-color: var(--doc-accent-border);
+  background: var(--doc-paper);
+}
+
+.doc-article .doc-attachment-download-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  flex: none;
+}
+
+/* ---------- Narrow screens ---------- */
+
+@media (max-width: 639.98px) {
+  .doc-article a.doc-attachment-link {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .doc-article .doc-attachment-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .doc-article {
+    font-size: 0.96875rem;
+    line-height: 1.76;
+  }
+  .doc-article h1:not(.sr-only) {
+    margin-bottom: 1.375rem;
+    padding-bottom: 1rem;
+    font-size: 1.625rem;
+  }
+  .doc-article h2:not(.sr-only) {
+    margin-top: 2.25rem;
+    font-size: 1.21875rem;
+  }
+  .doc-article h3:not(.sr-only) {
+    font-size: 1.03125rem;
+  }
+  .doc-article pre {
+    font-size: 0.78125rem;
+  }
+  .doc-article .doc-diagram-toolbar {
+    position: static;
+    top: auto;
+    right: auto;
+    width: 100%;
+    justify-content: flex-end;
+    padding: 0.375rem 0.5rem;
+    border: 0;
+    border-bottom: 1px solid var(--doc-border-subtle);
+    border-radius: 0;
+    background: var(--doc-surface);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .doc-article .doc-diagram[data-rendered="true"] .doc-diagram-toolbar {
+    display: flex;
+  }
+  .doc-article .doc-diagram-viewport {
+    padding: 1rem 0.75rem 1.125rem;
+  }
+  .doc-article :is(h2, h3, h4):target::before {
+    left: -0.6875rem;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-has-toc .doc-article,
+  .doc-toc-list a,
+  .doc-toc-toggle,
+  .doc-article a,
+  .doc-diagram-stage {
+    transition: none;
+  }
+}
+
+/* ---------- Print ---------- */
+
+@media print {
+  .doc-toc-desktop,
+  .doc-toc-sheet,
+  .doc-toc-open,
+  .doc-progress,
+  .doc-diagram-toolbar,
+  .doc-code-copy {
+    display: none !important;
+  }
+  body,
+  body:has(.doc-toc-sheet:target) {
+    overflow: visible;
+    background: #fff;
+    font-size: 10.5pt;
+  }
+  .doc-main {
+    padding: 0;
+  }
+  .doc-article,
+  .doc-has-toc .doc-article {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 10.5pt;
+    line-height: 1.65;
+  }
+  .doc-article .doc-code-card {
+    box-shadow: none;
+    border: 1px solid #d4d4d4;
+  }
+  .doc-article pre {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+  .doc-article pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .doc-article .doc-diagram {
+    box-shadow: none;
+    border: 1px solid #e5e5e5;
+    overflow: visible;
+  }
+  .doc-article .doc-diagram-stage {
+    transform: none !important;
+  }
+  .doc-article .table-scroll {
+    overflow: visible;
+    border: 1px solid #e5e5e5;
+    box-shadow: none;
+  }
+  .doc-article .table-scroll table {
+    table-layout: fixed;
+  }
+  .doc-article .table-scroll :is(th, td) {
+    min-width: 0;
+    padding: 0.35em 0.5em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .doc-article :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  .doc-article :is(.doc-code-card, pre, blockquote, img, .doc-diagram, tr) {
+    break-inside: avoid;
+  }
+  .doc-article .doc-attachment-action {
+    display: none !important;
+  }
+  .doc-article .doc-attachments {
+    box-shadow: none;
+    border: 1px solid #d4d4d4;
+    break-inside: avoid;
+  }
+  .doc-article a[href^="http"]:not(.doc-attachment-link)::after {
+    content: " (" attr(href) ")";
+    color: var(--doc-secondary);
+    font-size: 0.85em;
+  }
+  .doc-article :is(h2, h3, h4):target::before {
+    display: none;
+  }
+}
+
+html:not([data-doc-runtime]) .doc-code-copy { display: none; }
+@media screen and (max-width: 1023.98px) {
+  html:not([data-doc-runtime]) .doc-toc-sheet:target ~ .doc-main { visibility: hidden; }
+}

@@ -1,0 +1,183 @@
+import { db, hasDatabaseError, requireRow, tables } from "@waka/db";
+import { createHash, randomUUID } from "node:crypto";
+import { callSlackApi } from "eve/channels/slack";
+
+import { isPlaceholderEmail, isSlackPlaceholderEmail, SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "../../lib/auth/placeholder-email";
+import { removeRevokedSlackConnection, slackConnectionForTeam, slackTokenRevoked } from "../../lib/slack-connection";
+import { slackWebhookContext } from "./slack-webhook";
+
+const PROFILE_TTL_MS = 5 * 60_000;
+const MAX_CACHED_USERS = 1_000;
+const memberSelect = { id: true, organizationId: true, userId: true } as const;
+
+type Member = { memberId: string; orgId: string; userId: string };
+type SlackProfile = { email: string | null; name: string; internalMember: boolean; guest: boolean };
+/** A sender Waka serves, or a Slack guest it refuses; null for anyone else it cannot serve. */
+export type SlackSender = { member: Member } | { guest: true } | null;
+type SlackUser = {
+  id?: string;
+  team_id?: string;
+  deleted?: boolean;
+  is_bot?: boolean;
+  is_stranger?: boolean;
+  is_external?: boolean;
+  is_restricted?: boolean;
+  is_ultra_restricted?: boolean;
+  real_name?: string;
+  profile?: { email?: unknown; real_name?: string; display_name?: string };
+};
+
+async function memberByEmail(email: string, organizationId: string) {
+  const users = await db.query.user.findMany({
+    where: { email: { ilike: email.replace(/[\\%_]/g, "\\$&") }, emailVerified: true },
+    columns: {},
+    with: { members: { where: { organizationId }, columns: memberSelect } },
+    limit: 2,
+  });
+  return users.length === 1 ? users[0].members[0] : undefined;
+}
+
+function placeholderEmail(teamId: string, slackUserId: string) {
+  const hash = createHash("sha256").update(`${teamId}:${slackUserId}`).digest("hex").slice(0, 24);
+  return `${slackPlaceholderPrefix(teamId)}${hash}@${SLACK_EMAIL_DOMAIN}`;
+}
+
+async function slackMember(organizationId: string, slackTeamId: string, userId: string, name: string, create: boolean, profileEmail: string | null) {
+  const email = placeholderEmail(slackTeamId, userId);
+  const emails = profileEmail ? [profileEmail, email] : [email];
+  const blocked = (database: Pick<typeof db, "query">) => database.query.slackAutoJoinBlock.findFirst({
+    where: { organizationId, email: { in: emails } }, columns: { email: true },
+  });
+  const find = () => db.query.member.findFirst({ where: { organizationId, user: { email } }, columns: memberSelect }).then((row) => row ?? null);
+  const found = await find();
+  if (found) return await blocked(db) ? null : found;
+  if (!create) return null;
+
+  // The nested write creates the user and membership atomically. Both have unique keys.
+  try {
+    return await db.transaction(async (tx) => {
+      if (await blocked(tx)) return null;
+      await tx.insert(tables.user).values({ id: randomUUID(), email, name, emailVerified: false }).onConflictDoNothing({ target: tables.user.email });
+      const user = await tx.query.user.findFirst({ where: { email }, columns: { id: true } }).then(requireRow);
+      const [member] = await tx.insert(tables.member).values({ id: randomUUID(), organizationId, userId: user.id, role: "member" }).returning();
+      return requireRow(member);
+    });
+  } catch (error) {
+    if (hasDatabaseError(error, "23505")) {
+      const created = await find();
+      if (created) return await blocked(db) ? null : created;
+    }
+    throw error;
+  }
+}
+
+function slackProfile(user: SlackUser | undefined, userId: string, teamId: string): SlackProfile | null {
+  if (user?.id !== userId || user.team_id !== teamId || user.deleted || user.is_bot || user.is_stranger) return null;
+  const address = user.profile?.email;
+  const name = [user.profile?.real_name, user.real_name, user.profile?.display_name]
+    .find((value) => typeof value === "string" && value.trim())?.trim();
+  return {
+    email: typeof address === "string" ? address.trim().toLowerCase() || null : null,
+    name: name || "Slack user",
+    internalMember: user.is_restricted === false && !user.is_ultra_restricted && !user.is_external,
+    guest: user.is_restricted === true || user.is_ultra_restricted === true,
+  };
+}
+
+// Slack cannot look up a Waka placeholder address. Match its workspace-scoped
+// Slack user ID against directory pages when a scheduled channel run has no DM peer.
+async function scheduledPlaceholderPeer(botToken: string, teamId: string, email: string) {
+  const seen = new Set<string>();
+  let cursor = "";
+  do {
+    seen.add(cursor);
+    const page = await callSlackApi({ botToken, operation: "users.list", body: { team_id: teamId, cursor, limit: 200 } });
+    if (!page.ok || !Array.isArray(page.members)) return;
+    for (const user of page.members as SlackUser[]) {
+      if (typeof user?.id === "string" && placeholderEmail(teamId, user.id) === email) return user.id;
+    }
+    const next = (page.response_metadata as { next_cursor?: unknown } | undefined)?.next_cursor;
+    if (typeof next !== "string" || !next || seen.has(next)) return;
+    cursor = next;
+  } while (cursor);
+}
+
+export async function scheduledSlackMember(
+  botToken: string, teamId: string, organizationId: string, email: string, dmPeer?: string,
+) {
+  if (isSlackPlaceholderEmail(email)) {
+    const peer = dmPeer ?? await scheduledPlaceholderPeer(botToken, teamId, email);
+    if (!peer || placeholderEmail(teamId, peer) !== email) return;
+    const member = await resolveSlackMember(peer, teamId, false, true);
+    return member?.orgId === organizationId ? { id: member.memberId } : undefined;
+  }
+  const response = await callSlackApi({
+    botToken, operation: dmPeer ? "users.info" : "users.lookupByEmail",
+    body: dmPeer ? { user: dmPeer } : { email },
+  });
+  const user = response.user as SlackUser | undefined;
+  if (!response.ok || !user?.id) return;
+  const profile = slackProfile(user, dmPeer ?? user.id, teamId);
+  if (!profile?.internalMember || profile.email !== email.toLowerCase()) return;
+  return memberByEmail(profile.email, organizationId);
+}
+
+/**
+ * Resolves a Slack sender to a team member. A verified email that matches one account on the team uses that account.
+ * Otherwise a full workspace member gets their own Slack-only member, created on the first DM or @mention. Slack guests
+ * (single- and multi-channel) get no member: they are refused, and a member created for them before is no longer used.
+ */
+export function createSlackSenderResolver(
+  request: typeof callSlackApi = callSlackApi,
+  now = Date.now,
+) {
+  const cache = new Map<string, { profile: SlackProfile | null; expiresAt: number }>();
+  return async function resolveSlackSender(userId: string, teamId: string | undefined, create = true, verify: boolean | "fresh" = false): Promise<SlackSender> {
+    const fresh = verify !== false;
+    const verifyInternalMember = verify === true;
+    const verified = !fresh && slackWebhookContext.getStore()?.connection;
+    const connection = verified ? (verified.slackTeamId === teamId ? verified : null) : await slackConnectionForTeam(teamId, fresh);
+    if (!connection) return null;
+    const { organizationId, slackTeamId, botToken, botTokenSealed } = connection;
+    const key = JSON.stringify([botTokenSealed, userId]);
+    const cached = cache.get(key);
+    let profile = cached?.profile;
+    if (fresh || !cached || cached.expiresAt <= now()) {
+      const response = await request({ botToken, operation: "users.info", body: { user: userId } });
+      if (!response.ok) {
+        if (slackTokenRevoked(response.error)) await removeRevokedSlackConnection(connection);
+        if (response.error === "user_not_found") return null;
+        throw new Error("Slack could not verify the sender.");
+      }
+      profile = slackProfile(response.user as SlackUser | undefined, userId, slackTeamId);
+      cache.delete(key);
+      if (cache.size >= MAX_CACHED_USERS) cache.delete(cache.keys().next().value!);
+      cache.set(key, { profile, expiresAt: now() + PROFILE_TTL_MS });
+    }
+    if (!profile || (verifyInternalMember && !profile.internalMember)) return null;
+    const matched = profile.email && !isPlaceholderEmail(profile.email)
+      ? await memberByEmail(profile.email, organizationId)
+      : undefined;
+    if (!matched && profile.guest) return { guest: true };
+    const member = matched ?? await slackMember(organizationId, slackTeamId, userId, profile.name, create, profile.email);
+    return member ? { member: { memberId: member.id, orgId: member.organizationId, userId: member.userId } } : null;
+  };
+}
+
+/** The member a Slack sender acts as, or null when Waka does not serve them (including Slack guests). */
+export function createSlackMemberResolver(
+  request: typeof callSlackApi = callSlackApi,
+  now = Date.now,
+) {
+  return memberOf(createSlackSenderResolver(request, now));
+}
+
+function memberOf(resolve: ReturnType<typeof createSlackSenderResolver>) {
+  return async function resolveSlackMember(...args: Parameters<typeof resolve>): Promise<Member | null> {
+    const sender = await resolve(...args);
+    return sender && "member" in sender ? sender.member : null;
+  };
+}
+
+export const resolveSlackSender = createSlackSenderResolver();
+export const resolveSlackMember = memberOf(resolveSlackSender);

@@ -1,0 +1,3 @@
+ALTER TABLE "organization" ADD COLUMN "autoTopUpMode" text;--> statement-breakpoint
+ALTER TABLE "organization" ADD CONSTRAINT "organization_auto_top_up_mode_check" CHECK ("autoTopUpMode" IN ('card', 'reminder'));--> statement-breakpoint
+ALTER TABLE "credit_grant" DROP CONSTRAINT "credit_grant_top_up_check", ADD CONSTRAINT "credit_grant_top_up_check" CHECK (((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0))));

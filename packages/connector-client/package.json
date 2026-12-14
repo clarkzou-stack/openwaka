@@ -1,0 +1,26 @@
+{
+  "name": "@waka/connector-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/team.test.ts src/project.test.ts src/mcp.test.ts src/mcp-oauth.test.ts src/real.test.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./mcp": "./src/mcp.ts",
+    "./mcp-oauth": "./src/mcp-oauth.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "undici": "^7.30.1"
+  }
+}
