@@ -16,13 +16,15 @@ Accounts and team membership are checked on every tool call: a connector call re
 
 ## Actions that need a member's approval
 
-These calls stop and ask the member in the chat to approve or decline ([how each chat shows it](channels.md)). A scheduled run cannot ask, so it is refused and the reply tells the person to ask in chat ([`needsUserApproval`](../apps/web/agent/lib/tool-support.ts)).
+These calls stop and ask the requester in the chat to approve or decline ([how each chat shows it](channels.md)). A scheduled run cannot ask, so it is refused and the reply tells the person to ask in chat ([`needsUserApproval`](../apps/web/agent/lib/tool-support.ts)).
+
+In [Slack Connect channels](channels.md#slack-connect-permissions) that accept external requests, an external participant can approve their own team actions. The installation, Slack user and thread isolate approval responses. Personal resources and console access remain unavailable.
 
 | Action | Rule | Code |
 | --- | --- | --- |
 | Connector action | Always for `destructive`. For `write`, when the catalog operation sends, posts, publishes, broadcasts, notifies, invites, shares or requests payment. Calendar and meeting writes also ask when nested inputs include participants or enable notifications. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
 | Custom MCP tool | Every tool, unless its server marks it read-only and not destructive | [mcp.ts](../apps/web/agent/connections/mcp.ts) |
-| Paid AIsa batch | Over $0.10 per call or $0.30 per turn by default, or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requesting member’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
+| Paid AIsa batch | Over $0.10 per call or $0.30 per turn by default, or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
 | Session spending | The session pauses at `WAKA_SESSION_USD_LIMIT` (default $5) until the member continues | [agent.md](agent.md#entry-point) |
 
@@ -45,7 +47,7 @@ On Vercel, each chat session runs its commands in its own [Vercel Sandbox](https
 | `/member` | The current member's private files | Read and write, only in that member's turns |
 | `/linked-member` | Another member's files | Read-only, only when the session carries a `linkedUserId`; no channel sets one today |
 
-Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development and the [Docker Compose stack](../docker/README.md#sandbox) use Docker with session-local files and no mounts.
+Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Except for [enabled Slack Connect channels](channels.md#slack-connect-permissions), Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development and the [Docker Compose stack](../docker/README.md#sandbox) use Docker with session-local files and no mounts.
 
 ## Who can install skills
 

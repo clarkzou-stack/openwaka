@@ -4,7 +4,7 @@ import { mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { createReminder, db, LocalDirBlobStore, sandboxSpaceMounts, tables } from "@waka/db";
+import { createReminder, db, grantManualCredits, readCreditBalance, LocalDirBlobStore, sandboxSpaceMounts, tables } from "@waka/db";
 import type { SandboxRunOptions } from "eve/sandbox";
 import type { DynamicContext, ToolContext, ToolModelOutputContext } from "eve/tools";
 
@@ -24,7 +24,13 @@ import sendFile from "../tools/send_file";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { slackWorkspace } from "./slack-room-fixture";
-import { record } from "./tool-support";
+import { memberScope, needsUserApproval, record, requireMember, sameInteractiveRequester } from "./tool-support";
+import { chatAudience, requireTeamAudience } from "./chat-audience";
+import { conversationKey } from "./aisa-budget";
+import { memoryGrant } from "./memory-scope";
+import { memberAuth } from "./whatsapp-auth";
+import { acquireOrRenewLowBalanceLease, recordTurnCharge } from "./turn-credits";
+import { eq } from "drizzle-orm";
 import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
 import { searchWorkspaceFiles } from "./workspace-search";
 
@@ -271,4 +277,100 @@ test("Slack stages scratch files, uploads internal files, rejects escaping symli
     await assert.rejects(async () => sendFile.execute({ path: "report.txt" }, tool), /Slack audience changed before file delivery/);
   }
   assert.equal(post.mock.callCount(), 1);
+});
+
+test("verified external participants use team capabilities and host credits without personal access", async t => {
+  const { orgId, room, makeContext, userId, memberId } = await slackWorkspace(t);
+  const ctx = makeContext("CPUBLIC");
+  const { teamId } = ctx.channel.metadata;
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  room.external = true;
+  const [policy] = await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: teamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto",
+  }).returning();
+  const identity = { orgId, userId: null, memberId: null };
+  const principal = memberAuth("waka-slack", identity, {
+    slackTeamId: teamId, slackThreadId: "CPUBLIC:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+  });
+  const auth = ctx.session.auth = { current: principal, initiator: principal };
+  assert.deepEqual(memberScope(auth), identity);
+  assert.deepEqual(await requireMember(auth), identity);
+  assert.equal(await requireTeamAudience(auth), "external");
+  assert.deepEqual(sandboxSpaceMounts(await sandboxSpace(auth)), { team: orgId + "/team", member: null, linkedMember: null });
+  assert.equal(needsUserApproval(auth), "user-approval");
+  assert.ok(sameInteractiveRequester(principal, principal));
+  const budgetKey = conversationKey(ctx.session);
+  assert.ok(budgetKey);
+  assert.notEqual(budgetKey, conversationKey({ id: ctx.session.id, auth: { current: {
+    ...principal, attributes: { ...principal.attributes, slackUserId: "UOTHER" },
+  } } }));
+  for (const key of ["slackUserId", "slackTeamId", "slackThreadId", "orgId"]) {
+    assert.equal(sameInteractiveRequester(principal, { ...principal, attributes: { ...principal.attributes, [key]: "other" } }), false);
+  }
+  const dyn = ctx as unknown as DynamicContext;
+  const reminders = await reminderTools(dyn);
+  assert.ok(reminders);
+  const approved = { ...ctx, approval: {} } as unknown as ToolContext;
+  const task = { title: "Digest", instruction: "Check news", kind: "interval" as const, everyMinutes: 60 };
+  await assert.rejects(async () => reminders.schedule_task.execute({ ...task, visibility: "personal" }, approved), /direct chat/);
+  await assert.rejects(async () => reminders.schedule_task.execute(task, approved), /DM preview/);
+  await db.update(tables.slackChannelPolicy).set({ newPostsMode: "auto" }).where(eq(tables.slackChannelPolicy.id, policy.id));
+  const created = await reminders.schedule_task.execute(task, approved);
+  assert.ok("task" in created && created.task.visibility === "org" && created.task.creator === null);
+  const id = created.task.id;
+  const other = makeContext("COTHER");
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: teamId,
+    slackChannelId: "COTHER", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+  const otherPrincipal = memberAuth("waka-slack", identity, {
+    slackTeamId: teamId, slackThreadId: "COTHER:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+  });
+  other.session.auth = { current: otherPrincipal, initiator: otherPrincipal };
+  const otherTool = { ...other, approval: {} } as unknown as ToolContext;
+  const otherList = await reminders.list_scheduled_tasks.execute({}, otherTool);
+  assert.ok("tasks" in otherList && otherList.tasks.length === 0 && otherList.timeZone === "UTC");
+  await assert.rejects(async () => reminders.update_scheduled_task.execute({ id, status: "paused" }, otherTool), /not found/);
+  await assert.rejects(async () => reminders.cancel_scheduled_task.execute({ id }, otherTool), /not found/);
+  const list = await reminders.list_scheduled_tasks.execute({}, approved);
+  assert.ok("tasks" in list && list.tasks.some(row => row.id === id));
+  await assert.rejects(async () => reminders.update_scheduled_task.execute({ id, visibility: "personal" }, approved), /direct chat/);
+  await reminders.update_scheduled_task.execute({ id, instruction: "Check updates" }, approved);
+  await reminders.update_scheduled_task.execute({ id, status: "paused" }, approved);
+  await reminders.cancel_scheduled_task.execute({ id }, approved);
+  assert.equal((await db.query.reminder.findFirst({ where: { id } }))?.status, "cancelled");
+  const instructions = (await dynamicEvaluate(externalSlack)(dyn)).content;
+  assert.match(instructions, /directly in this thread/);
+  assert.match(instructions, /shared Slack channel/);
+  const docs = await dynamicEvaluate(dynamicDocs)(dyn);
+  assert.ok(docs.publish_doc);
+  assert.deepEqual((await docs.list_docs.execute({}, ctx)).items, []);
+  const connectors = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!;
+  await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", accountLabel: "Private",
+    ownerMemberId: memberId, connectedByUserId: userId, connectedAccountId: "ca", providerConfigId: "pc",
+    remoteUserId: userId, remoteProjectId: "project", status: "active" });
+  const tool = ctx as unknown as ToolContext;
+  await assert.rejects(async () => connectors.connector_execute_action.execute({ scope: "personal", actionId: "gmail.get", input: {} }, tool), /direct chat/);
+  const grant = (slot: "organization" | "personal" | "channel") => memoryGrant(slot, auth, ctx.abortSignal);
+  assert.deepEqual(await grant("organization"), { scope: [orgId], writable: true });
+  assert.deepEqual(await grant("channel"), { scope: [orgId, "slack", teamId, "CPUBLIC"], writable: true });
+  assert.equal(await grant("personal"), undefined);
+  await grantManualCredits(orgId, BigInt(10));
+  const turn = { turnId: ctx.turn.id, sessionId: ctx.session.id };
+  await recordTurnCharge({ auth, ...turn, chargeId: "model:one", costMicrosUsd: 10, markup: "1" }, async () => true);
+  assert.equal(await readCreditBalance(orgId), BigInt(0));
+  assert.equal((await acquireOrRenewLowBalanceLease({ orgId, ...turn })).status, "exhausted");
+  room.external = false;
+  assert.equal((await chatAudience(auth)).audience, "unknown");
+  await assert.rejects(requireMember(auth), /no longer available/);
+  room.external = true;
+  await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: false }).where(eq(tables.slackChannelPolicy.id, policy.id));
+  await assert.rejects(requireMember(auth), /no longer available/);
+  assert.equal(await memoryGrant("organization", auth, ctx.abortSignal, true), undefined);
+  await db.update(tables.slackChannelPolicy).set({ threadReplyMode: "preview" }).where(eq(tables.slackChannelPolicy.id, policy.id));
+  const internal = makeContext("CPUBLIC");
+  await markExternalSlackTurn(orgId, internal.session.id, internal.turn.id, userId);
+  const preview = (await dynamicEvaluate(externalSlack)(internal)).content;
+  assert.match(preview, /reviews it and any files in a DM/);
+  assert.doesNotMatch(preview, /workspace search are unavailable/);
+  assert.ok((await dynamicEvaluate(dynamicDocs)(internal)).list_docs);
+  assert.equal((await memoryGrant("organization", internal.session.auth, internal.abortSignal))?.writable, true);
 });

@@ -28,18 +28,36 @@ export type DocActor = {
   organizationId: string;
   userId: string;
 };
+// A server-verified team service can read this team's publications without impersonating a member.
+// A symbol keeps the grant out of serialized request bodies and out of write APIs (DocActor).
+const teamRead = Symbol("teamDocReader");
+export function teamDocReader(organizationId: string) {
+  return { organizationId, userId: null, [teamRead]: true } as const;
+}
+
+// Only server code can issue this publication grant. It carries no member or sharing privileges.
+const teamPublish = Symbol("teamDocPublisher");
+export function teamDocPublisher(organizationId: string) {
+  return { ...teamDocReader(organizationId), [teamPublish]: true } as const;
+}
+type Publisher = DocActor | ReturnType<typeof teamDocPublisher>;
+
 export class DocError extends Error {
   constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources") { super(code); }
 }
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 
-async function authority(actor: DocActor, db: Database = database) {
+async function authority(actor: Publisher, db: Database = database) {
+  if (actor.userId === null) {
+    if (!actor[teamPublish]) throw new DocError("not_found");
+    return { owner: null, admin: false };
+  }
   const own = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId } }).then((row) => row ?? null);
   if (!own) throw new DocError("not_found");
-  return { owners: [own.userId], admin: own.role === "admin" };
+  return { owner: own.userId, admin: own.role === "admin" };
 }
 function mayManage(auth: Awaited<ReturnType<typeof authority>>, creator: string | null) {
-  return auth.admin || (creator !== null && auth.owners.includes(creator));
+  return auth.admin || auth.owner === creator;
 }
 function prefix(org: string, id: string) { return `${org}/docs/${id}/`; }
 function key(org: string, id: string, version: string) { return `${prefix(org, id)}${version}/index.html`; }
@@ -97,14 +115,14 @@ export function validateDocHtml(bytes: Uint8Array, options?: { allowedRuntimeOri
   }
   return { size: bytes.byteLength, sha256: sha256Hex(bytes) };
 }
-async function authorizeDocEdit(actor: DocActor, docId: string) {
+async function authorizeDocEdit(actor: Publisher, docId: string) {
   const auth = await authority(actor);
   const doc = await database.query.doc.findFirst({ where: { id: docId, organizationId: actor.organizationId } }).then((row) => row ?? null);
   if (!doc) throw new DocError("not_found");
   if (!mayManage(auth, doc.createdByUserId)) throw new DocError("forbidden");
   return doc;
 }
-async function managed(tx: Database, actor: DocActor, id: string) {
+async function managed(tx: Database, actor: Publisher, id: string) {
   await tx.execute(sql`SELECT id FROM doc WHERE id = ${id} AND "organizationId" = ${actor.organizationId} FOR UPDATE`, "objects");
   const doc = await tx.query.doc.findFirst({ where: { id, organizationId: actor.organizationId } }).then((row) => row ?? null);
   if (!doc) throw new DocError("not_found");
@@ -114,7 +132,7 @@ async function managed(tx: Database, actor: DocActor, id: string) {
 
 /** Upload immutable bytes before committing metadata; unknown commits are never blindly replayed. */
 type PublicationInput = {
-  actor: DocActor; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
+  actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: "team" | "public";
   forceVersion?: boolean; allowedRuntimeOrigin?: string;
 };
@@ -188,8 +206,9 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
     throw error;
   }
 }
-export async function listDocs(actor: DocActor, options: { query?: string; offset?: number; limit?: number; sort?: string; visibility?: string; creator?: string } = {}) {
-  const auth = await authority(actor);
+export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReader>, options: { query?: string; offset?: number; limit?: number; sort?: string; visibility?: string; creator?: string } = {}) {
+  const auth = actor.userId !== null || teamPublish in actor ? await authority(actor) : null;
+  if (actor.userId === null && !actor[teamRead]) throw new DocError("not_found");
   const offset = options.offset ?? 0, limit = options.limit ?? 30;
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || (options.query?.length ?? 0) > 200
     || (options.sort !== undefined && !["created", "updated"].includes(options.sort))
@@ -218,22 +237,23 @@ export async function listDocs(actor: DocActor, options: { query?: string; offse
     database.selectDistinct({ id: tables.doc.createdByUserId, name: tables.user.name }).from(tables.doc).leftJoin(tables.user, eq(tables.doc.createdByUserId, tables.user.id)).where(eq(tables.doc.organizationId, actor.organizationId)),
   ]);
   if (ordered) { const positions = new Map(ordered.map((d, i) => [d.id, i])); rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!); }
-  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, creatorName: creator?.name ?? null, canManage: mayManage(auth, doc.createdByUserId), version: versions[0] ?? null })),
+  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc.createdByUserId), version: versions[0] ?? null })),
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
 }
-export async function readDoc(input: { docId: string; userId?: string | null; version?: number; organizationId?: string }) {
+export async function readDoc(input: { [teamRead]?: true; [teamPublish]?: true; docId: string; userId?: string | null; version?: number; organizationId?: string }) {
   const doc = await database.query.doc.findFirst({ where: { id: input.docId } }).then((row) => row ?? null);
   if (!doc || (input.organizationId && doc.organizationId !== input.organizationId)) throw new DocError("not_found");
   const member = input.userId ? await database.query.member.findFirst({ where: { organizationId: doc.organizationId, userId: input.userId } }).then((row) => row ?? null) : null;
-  if (!member && (input.organizationId || doc.visibility !== "public" || input.version !== undefined)) throw new DocError("not_found");
+  const teamReader = input[teamRead] && input.organizationId === doc.organizationId && input.userId === null;
+  if (!member && !teamReader && (input.organizationId || doc.visibility !== "public" || input.version !== undefined)) throw new DocError("not_found");
   if (input.version !== undefined && (!Number.isSafeInteger(input.version) || input.version < 1)) throw new DocError("invalid_doc");
   const current = await database.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
   const version = input.version === undefined || input.version === current?.number ? current
     : await database.query.docVersion.findFirst({ where: { docId: doc.id, number: input.version } }).then((row) => row ?? null);
   if (!version || !current) throw new DocError("not_found");
   const auth = member ? await authority({ organizationId: doc.organizationId, userId: member.userId }) : null;
-  return { doc, version, currentVersion: current.number, member: Boolean(member), canManage: auth ? mayManage(auth, doc.createdByUserId) : false };
+  return { doc, version, currentVersion: current.number, member: Boolean(member), canManage: auth ? mayManage(auth, doc.createdByUserId) : !!teamReader && !!input[teamPublish] && doc.createdByUserId === null };
 }
 type DocHtmlInput = Parameters<typeof readDoc>[0] & { blobs: BlobStore; snapshot?: string };
 
@@ -313,10 +333,10 @@ async function readVerifiedVersionSource(
   catch { throw new DocError("missing_file"); }
   return { source, assets, attachments };
 }
-/** Source drafts are member-only even when the rendered snapshot is public. */
+/** Source drafts require team access even when the rendered snapshot is public. */
 export async function readDocSource(input: Parameters<typeof readDocHtml>[0]) {
   const found = await readDoc(input);
-  if (!found.member) throw new DocError("not_found");
+  if (!found.member && !input[teamRead]) throw new DocError("not_found");
   const verified = await readVerifiedVersionSource(input.blobs, {
     organizationId: found.doc.organizationId,
     docId: found.doc.id,
@@ -331,7 +351,7 @@ export async function readDocSource(input: Parameters<typeof readDocHtml>[0]) {
  * nonexistent/stale `expectedVersion`), and latest version match (`version_conflict`) before reading blobs.
  */
 export async function readDocCarryForwardAttachments(input: {
-  actor: DocActor;
+  actor: Publisher;
   docId: string;
   expectedVersion?: number;
   title?: string;

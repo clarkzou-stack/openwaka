@@ -13,12 +13,13 @@ import {
   readDocCarryForwardAttachments,
   readDocSource,
   sha256Hex,
+  teamDocPublisher,
   validateDocAttachmentBytes,
   type BlobStore,
   type DocAttachment,
 } from "@waka/db";
 import type { SandboxSession } from "eve/sandbox";
-import { defineDynamic, defineTool } from "eve/tools";
+import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -30,12 +31,12 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
 import type { Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
-import { chatAudience, requireTeamAudience, teamAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience, slackNeedsReview } from "../lib/chat-audience";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
-import { memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
@@ -51,7 +52,7 @@ const PUBLISH_DOC_DESCRIPTION =
   "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique safe basenames, no symlinks), pass their workspace paths in attachments so readers of the Doc page or shared link can download them directly (in addition to send_file when sending files in chat); " +
   "on update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list. " +
   "Create: pass title (no docId or expectedVersion); new Docs are team-only. " +
-  "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requesting member's approval. " +
+  "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requester's approval. " +
   "Unchanged source, images, and attachments adds no new version. Returns the reader URL, metadata, and any rendering warnings; link to the returned URL in the reply using a standard Markdown link (e.g. [Title](url)).";
 
 const publishInputSchema = z
@@ -120,41 +121,14 @@ function validatePublishArgs(args: PublishArgs): string | null {
   return null;
 }
 
-function sameDocMemberResponder({
-  request: { principal: requester },
-  response: { principal: responder },
-}: {
-  request: {
-    principal?: {
-      principalType: string;
-      principalId: string;
-      authenticator: string;
-      issuer?: string;
-      attributes: Record<string, unknown>;
-    } | null;
-  };
-  response: {
-    principal: {
-      principalType: string;
-      principalId: string;
-      authenticator: string;
-      issuer?: string;
-      attributes: Record<string, unknown>;
-    };
-  };
+function sameDocMemberResponder({ request, response }: {
+  request: { principal?: MemberAuth["current"] };
+  response: { principal: MemberAuth["current"] };
 }) {
-  if (
-    requester?.principalType === "user" &&
-    responder.principalType === "user" &&
-    requester.principalId === responder.principalId &&
-    requester.authenticator === responder.authenticator &&
-    requester.issuer === responder.issuer &&
-    typeof requester.attributes.memberId === "string" &&
-    requester.attributes.memberId === responder.attributes.memberId
-  ) {
+  if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
-  return { status: "rejected" as const, reason: "Only the member who requested this Doc update can answer." };
+  return { status: "rejected" as const, reason: "Only the person who requested this Doc update can answer." };
 }
 
 function formatPublicDocUpdatePrompt(target: {
@@ -285,6 +259,17 @@ async function readBoundedWorkspaceFile(
 
 class StoredSourceVerificationError extends Error {}
 
+async function docReader(session: ToolContext["session"]) {
+  const audience = await requireTeamAudience(session.auth);
+  const { orgId, userId } = await requireMember(session.auth);
+  if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
+  if (!userId) throw new Error("A current workspace member is required.");
+  if (audience !== "external" && await hasSlackReview(session, session.turn?.id)) {
+    throw new Error("Team resources are unavailable in this chat.");
+  }
+  return { organizationId: orgId, userId };
+}
+
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
@@ -297,14 +282,9 @@ export function listDocsTool(origin = authBaseURL()) {
       })
       .strict(),
     async execute(args, ctx) {
-      await requireTeamAudience(ctx.session.auth);
-      const { orgId, userId } = await requireMember(ctx.session.auth);
-      if (!userId) throw new Error("A current workspace member is required.");
-      if (await hasSlackReview(ctx.session, ctx.session.turn?.id)) {
-        throw new Error("Team resources are unavailable in this chat.");
-      }
+      const reader = await docReader(ctx.session);
       const publicOrigin = docsPublicOrigin();
-      const result = await listDocs({ organizationId: orgId, userId }, args);
+      const result = await listDocs(reader, args);
       return {
         items: result.items.map((doc) => ({
           docId: doc.id,
@@ -332,18 +312,12 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       })
       .strict(),
     async execute({ docId, version }, ctx) {
-      await requireTeamAudience(ctx.session.auth);
-      const { orgId, userId } = await requireMember(ctx.session.auth);
-      if (!userId) throw new Error("A current workspace member is required.");
-      if (await hasSlackReview(ctx.session, ctx.session.turn?.id)) {
-        throw new Error("Team resources are unavailable in this chat.");
-      }
+      const reader = await docReader(ctx.session);
       const publicOrigin = docsPublicOrigin();
       const found = await readDocSource({
         docId,
         version,
-        userId,
-        organizationId: orgId,
+        ...reader,
         blobs: blobs(),
       });
       const directory = await workspaceDirectory(ctx);
@@ -411,7 +385,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         try {
           await requireTeamAudience(session.auth);
           const { orgId, userId } = await requireMember(session.auth);
-          if (!userId) return { type: "denied", reason: "A current workspace member is required." };
+          if (!userId && !isExternalSlackSender(session.auth)) return { type: "denied", reason: "A current workspace member is required." };
           if (await hasSlackReview(session, session.turn?.id)) {
             return { type: "denied", reason: "Team resources are unavailable in this chat." };
           }
@@ -424,10 +398,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           if (!doc) {
             return { type: "denied", reason: "The document could not be found in this team." };
           }
-          const member = await db.query.member
-            .findFirst({ where: { organizationId: orgId, userId }, columns: { role: true } })
-            .then((row) => row ?? null);
-          if (!member || (member.role !== "admin" && doc.createdByUserId !== userId)) {
+          const member = userId ? await db.query.member
+            .findFirst({ where: { organizationId: orgId, userId }, columns: { role: true } }) : null;
+          if ((userId && !member) || (member?.role !== "admin" && doc.createdByUserId !== userId)) {
             return { type: "denied", reason: "Only the document creator or a workspace admin can update this document." };
           }
           const latest = await db.query.docVersion
@@ -442,9 +415,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           if (doc.visibility !== "public") {
             return "not-applicable";
           }
-          const user = await db.query.user
+          const user = userId ? await db.query.user
             .findFirst({ where: { id: userId }, columns: { locale: true } })
-            .catch(() => null);
+            .catch(() => null) : null;
           const target: PublicUpdateTarget = {
             docId: doc.id,
             title: doc.title,
@@ -483,7 +456,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         await requireTeamAudience(auth);
       }
       const { orgId, userId } = await requireMember(auth);
-      if (!userId) throw new Error("A current workspace member is required.");
+      if (!userId && !isExternalSlackSender(auth)) throw new Error("A current workspace member is required.");
 
       if (updating) {
         if (await hasSlackReview(ctx.session, turn?.id)) {
@@ -494,15 +467,15 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const review =
         !updating &&
         interactiveSlack &&
-        (!teamAudience((await chatAudience(auth)).audience) || (await hasSlackReview(ctx.session, turn?.id)));
-      if (review && (!sessionId || !turn?.id)) {
+        (slackNeedsReview(await chatAudience(auth)) || (await hasSlackReview(ctx.session, turn?.id)));
+      if (review && (!sessionId || !turn?.id || !userId)) {
         throw new Error("Slack turn is unavailable.");
       }
 
       const validationError = validatePublishArgs(args);
       if (validationError) throw new Error(validationError);
 
-      const actor = { organizationId: orgId, userId };
+      const actor = userId ? { organizationId: orgId, userId } : teamDocPublisher(orgId);
       const publicOrigin = docsPublicOrigin();
       const store = blobs();
 
@@ -599,7 +572,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         }
 
         targetDocId = args.docId ?? randomUUID();
-        const publisher = await db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } }).catch(() => null);
+        const publisher = userId ? await db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } }).catch(() => null) : null;
         const locale = detectDocLocale(effectiveTitle!, markdown, publisher?.locale);
         const runtimeBaseUrl = new URL("/docs-runtime", origin).href;
         const attachmentDigests = attachments.map((item) => ({
@@ -649,7 +622,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           allowedRuntimeOrigin: origin,
         });
         const url = docUrl(result.doc.id, { visibility: review ? "team" : result.doc.visibility, primaryOrigin: origin, publicOrigin });
-        if (review) {
+        if (review && userId) {
           try {
             ctx.abortSignal?.throwIfAborted();
             await stageSlackDoc(orgId, sessionId!, turn!.id, { id: result.doc.id, title: result.doc.title, url }, userId);
@@ -681,18 +654,14 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
 
 export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pdf = exportDocPdf, origin = authBaseURL()) {
   return defineTool({
-    description: "Send a published Doc as a PDF to the current chat when a member asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If the title is ambiguous, ask which Doc they mean.",
+    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If the title is ambiguous, ask which Doc they mean.",
     inputSchema: z.object({ doc: z.string().trim().min(1).max(1000), version: z.number().int().min(1).max(999_999_999).optional() }).strict(),
     outputSchema: docPdfDelivery,
     endsTurn: true,
     availableInSubagents: false,
     async execute({ doc, version }, ctx) {
       const auth = ctx.session.auth.current;
-      await requireTeamAudience(ctx.session.auth);
-      const identity = await requireMember(ctx.session.auth);
-      const { orgId, userId } = identity;
-      if (!userId) throw new Error("A current workspace member is required.");
-
+      const reader = await docReader(ctx.session);
       if (await hasSlackReview(ctx.session, ctx.session.turn?.id)) {
         throw new Error("Team resources are unavailable in this chat.");
       }
@@ -708,7 +677,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
       } else if (z.uuid().or(z.cuid()).safeParse(doc).success) {
         docId = doc;
       } else {
-        const { items } = await listDocs({ organizationId: orgId, userId }, { query: doc, limit: 2 });
+        const { items } = await listDocs(reader, { query: doc, limit: 2 });
         if (items.length > 1) throw new Error("More than one Doc matches this title. Ask which Doc to export.");
         if (!items[0]) throw new DocError("not_found");
         docId = items[0].id;
@@ -719,7 +688,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
           (typeof telegramChatId !== "string" || telegramChatId !== auth.attributes.telegramUserId)) {
         throw new Error("Your Telegram account is no longer linked to this chat.");
       }
-      const found = await pdf({ docId, organizationId: orgId, userId, version, blobs: blobs() }, ctx.abortSignal);
+      const found = await pdf({ docId, ...reader, version, blobs: blobs() }, ctx.abortSignal);
       const filename = `${found.doc.title.replace(/[/\\]/g, "_")}-v${found.version.number}.pdf`;
       const selection = found.member ? { version: found.version.number } : { snapshot: found.version.sourceSha256 };
       const url = new URL(`/api/docs/${encodeURIComponent(found.doc.id)}/pdf`, origin);
@@ -735,7 +704,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
         const { deliverWhatsappFile } = await import("../channels/whatsapp");
         await deliverWhatsappFile(threadId, {
           filename, data: Buffer.from(found.bytes), mimeType: "application/pdf",
-        }, identity, ctx.abortSignal);
+        }, await requireMember(ctx.session.auth), ctx.abortSignal);
       } else if (auth?.authenticator === "waka-telegram" && typeof telegramChatId === "string") {
         if (!await currentTelegramLink(auth, telegramChatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
         await sendTelegramDocument(telegramChatId, filename, found.bytes, ctx.abortSignal);
@@ -755,10 +724,19 @@ export function docTools() {
 }
 
 export default defineDynamic(async (ctx) => {
-  if (!memberScope(ctx.session.auth)?.userId) return null;
+  const external = isExternalSlackSender(ctx.session.auth);
+  if (!external && !memberScope(ctx.session.auth)?.userId) return null;
   const auth = ctx.session.auth.current;
-  const { audience } = await chatAudience(ctx.session.auth, ctx.turn);
-  if (teamAudience(audience) && !(await hasSlackReview(ctx.session, ctx.turn?.id))) return docTools();
+  const room = await chatAudience(ctx.session.auth, ctx.turn);
+  if (room.teamAllowed && room.audience === "external") {
+    return {
+      list_docs: listDocsTool(), read_doc: readDocTool(),
+      publish_doc: publishDocTool(),
+      ...(!slackNeedsReview(room) && { export_doc_pdf: exportDocPdfTool() }),
+    };
+  }
+  if (external) return null;
+  if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) return docTools();
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }
     : null;

@@ -19,6 +19,14 @@ export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale
   },
 };
 
+export const SLACK_EXTERNAL_NOTICE = {
+  paused: {
+    en: "Waka is paused in external Slack Connect channels for this workspace.",
+    zh: "此工作区已暂停在外部 Slack Connect 频道中使用 Waka。",
+    "pt-BR": "A Waka está pausada nos canais externos do Slack Connect deste espaço de trabalho.",
+  },
+};
+
 const refusals = new Set(Object.values(SLACK_REFUSAL).flatMap(copy => Object.values(copy)));
 
 // Slack wraps bare URLs in mrkdwn links in message echoes and conversations.replies.
