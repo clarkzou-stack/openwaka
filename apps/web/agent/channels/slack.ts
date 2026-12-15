@@ -11,6 +11,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
+import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import {
@@ -66,32 +67,36 @@ import {
 import { followsSlackThread, greetJoinedChannel, isWakaChannelJoin, SLACK_REFUSAL, slackTeamLocale } from "../lib/slack-follow";
 import { linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
-import { recordSlackInboundEvent, recordWakaSlackEcho } from "../lib/slack-thread-cache";
+import { claimPublicSlackRefusal, recordSlackInboundEvent, recordWakaSlackEcho } from "../lib/slack-thread-cache";
 import { fetchSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook } from "../lib/slack-webhook";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
 import { memberScope, requireMember } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 
-// A DM or @mention. Slack guests and senders Waka cannot identify get a short refusal, private to them in channels.
+// A DM or @mention. Channel refusals stay private unless the team has public notices enabled.
 async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessage) {
   const userId = message.author?.userId;
   const connection = slackWebhookContext.getStore()?.connection;
   if (!connection || !userId || message.author?.isBot) return null;
   const { channelId, threadTs } = ctx.slack;
+  const isDirectMessage = message.raw.channel_type === "im" || channelId.startsWith("D");
   const slackTeamId = message.installationTeamId ?? message.teamId;
   const sender = await resolveSlackSender(userId, slackTeamId, !ctx.edit);
   const member = sender && "member" in sender ? sender.member : null;
   if (!member) {
     if (!ctx.edit) {
-      const text = SLACK_REFUSAL[sender ? "guest" : "unknown"][await slackTeamLocale(connection.organizationId)];
+      const upgraded = await isSlackExternalUxEnabled({ team: { id: connection.organizationId } });
+      const text = SLACK_REFUSAL[sender ? "guest" : upgraded ? "unknown" : "legacy"][await slackTeamLocale(connection.organizationId)];
       await ctx.thread.startTyping();
-      if (message.raw.channel_type === "im" || channelId.startsWith("D")) await ctx.thread.post({ text });
-      else await ctx.thread.postEphemeral(userId, { text });
+      if (isDirectMessage || (upgraded && await claimPublicSlackRefusal(connection.organizationId, channelId, threadTs))) {
+        await ctx.thread.post({ text });
+      } else {
+        await ctx.thread.postEphemeral(userId, { text });
+      }
     }
     return null;
   }
-  const isDirectMessage = message.raw.channel_type === "im" || channelId.startsWith("D");
   if (!ctx.edit && !message.attachments?.length && typeof message.text === "string") {
     const store = slackWebhookContext.getStore();
     if (store) {

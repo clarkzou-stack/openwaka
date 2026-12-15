@@ -30,6 +30,7 @@ const route = slack.routes.find(entry => entry.method === "POST");
 assert.ok(route && route.transport !== "websocket");
 const webhook = route.handler;
 const secret = "fixture-secret";
+const permalink = "https://example.slack.com/archives/CROOM/p123456";
 after(() => db.$client.end());
 
 type Button = { action_id: string; value: string; style: string; text: { text: string } };
@@ -40,6 +41,8 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
   process.env.SLACK_SIGNING_SECRET = secret;
   process.env.WAKA_BILLING = "0";
+  process.env.FLAGS = "";
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = orgId;
   room.external = external;
   room.unavailable = unavailable;
   const tool = makeContext(channel);
@@ -82,9 +85,11 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     if (operation.startsWith("users.") || operation.startsWith("conversations.")) return fallback(input, init);
     if (fail === operation || (fail === "external" && fields.channel === channelId)) {
       fail = "";
+      if (operation === "chat.getPermalink") throw new Error("Network unavailable");
       return Response.json({ ok: false, error: "channel_not_found" });
     }
     switch (operation) {
+      case "chat.getPermalink": return Response.json({ ok: true, permalink });
       case "chat.postMessage":
         if (fields.channel === channelId && channelId !== "DPREVIEW") {
           for (const [, docId] of (fields.markdown_text ?? "").matchAll(/\/p\/([a-f0-9-]+)/g)) {
@@ -170,8 +175,40 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   };
 }
 
+test("untargeted Slack reviews keep the original notice and button without destination lookups", async t => {
+  const f = await fixture(t);
+  delete process.env.WAKA_FLAG_SLACK_EXTERNAL_UX;
+  const initialLookups = f.all("conversations.info").length;
+  await f.reply("Check this draft");
+  await f.settle();
+  f.privateOnly();
+  const [dm] = f.all("chat.postMessage");
+  assert.equal(dm.text, "The thread in <#CROOM> may include external people. Review before posting.");
+  assert.equal(f.buttons()[0].text.text, "Post here");
+  assert.equal(f.all("conversations.info").length, initialLookups);
+  assert.deepEqual(f.all("chat.getPermalink"), []);
+  await (await f.click(post)).finished;
+  assert.equal(f.writes()[0].fields.thread_ts, "123.456");
+});
+
+test("a non-matching team keeps the original public Doc warning and review controls", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = "org_other";
+  const draft = await f.doc();
+  await f.reply("Check this Doc");
+  await f.settle();
+  f.privateOnly();
+  const [dm] = f.all("chat.postMessage");
+  assert.equal(dm.text, "Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#CROOM>.");
+  assert.equal(f.buttons()[0].text.text, "Post here");
+  assert.deepEqual(f.all("chat.getPermalink"), []);
+  await (await f.click(reject)).finished;
+  await draft.removed();
+});
+
 test("external Slack reviews show the entire draft and both previews, acknowledge before verification and post once", async t => {
   const f = await fixture(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = f.userId;
   await f.emit("content.completed", { kind: "text", phase: "narration", value: "Working on it" });
   await f.emit("content.completed", { kind: "text", phase: "reply", value: "partial", interrupted: true });
   await f.emit("call.progress", { label: "confidential tool details" });
@@ -184,11 +221,14 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
   f.privateOnly();
   const messages = f.all("chat.postMessage");
   assert.ok(messages.length >= 3 && messages.every(m => m.channel === "USENDER" && !m.thread_ts));
-  assert.match(messages[0].text, /<#CROOM>.*external/);
+  assert.deepEqual(f.all("chat.getPermalink"), [{ channel: "CROOM", message_ts: "123.456" }]);
+  assert.equal(messages[0].text, `Posts in <#CROOM> as a reply in <${permalink}|this thread> once you approve.\n` +
+    "External channel replies require preview by default to help prevent sharing internal data. Admins can adjust this in <https://openwaka.com/channels|Chat apps>.");
+  assert.ok(messages.at(-1)!.blocks.includes(`<${permalink}|this thread>`));
   const markdown = f.blocks().filter(b => b.type === "markdown").map(b => b.text!);
   assert.equal(markdown.join(""), draft);
   assert.ok(markdown.every(text => text.length <= 12_000 && text.isWellFormed()));
-  assert.deepEqual(f.buttons().map(b => [b.action_id, b.style, b.text.text]), [[post, "primary", "Post here"], [reject, "danger", "Reject"]]);
+  assert.deepEqual(f.buttons().map(b => [b.action_id, b.style, b.text.text]), [[post, "primary", "Post to #partners"], [reject, "danger", "Reject"]]);
   const previews = f.all("files.completeUploadExternal");
   assert.equal(previews.length, 2);
   assert.ok(previews.every(p => p.channel_id === "DPREVIEW" && !p.thread_ts));
@@ -217,7 +257,7 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
 });
 
 for (const [locale, warning, approve, decline] of [
-  ["zh", "外部", "发送到群里", "拒绝"], ["pt-BR", "externas", "Publicar aqui", "Rejeitar"],
+  ["zh", "外部", "发送到 #partners", "拒绝"], ["pt-BR", "canais externos", "Publicar em #partners", "Rejeitar"],
 ]) {
   test(`file-only Slack reviews localize controls and reject without posting (${locale})`, async t => {
     const f = await fixture(t, locale);
@@ -234,6 +274,47 @@ for (const [locale, warning, approve, decline] of [
     assert.equal(await f.pending(), undefined);
   });
 }
+
+for (const [locale, fallback] of [
+  ["en", "Post to thread"], ["zh", "发送到群里"], ["pt-BR", "Publicar no canal"],
+]) {
+  test(`Slack still sends the review when both destination lookups fail (${locale})`, async t => {
+    const f = await fixture(t, locale, true, "CROOM", true);
+    f.failNext("chat.getPermalink");
+    await f.reply("Review this");
+    await f.settle();
+    f.privateOnly();
+    assert.equal(f.buttons()[0].text.text, fallback);
+    const [dm] = f.all("chat.postMessage");
+    assert.ok(dm.blocks.includes("<#CROOM>") && dm.blocks.includes("<https://openwaka.com/channels|"));
+    assert.doesNotMatch(dm.blocks, /undefined|null|archives/);
+    if (locale === "en") assert.match(dm.text, /^Posts in <#CROOM> once you approve\./);
+    await (await f.click(reject)).finished;
+  });
+}
+
+test("a missing channel name leaves the thread link available", async t => {
+  const f = await fixture(t, "en", true, "CROOM", true);
+  await f.reply("Review this");
+  await f.settle();
+  assert.equal(f.buttons()[0].text.text, "Post to thread");
+  assert.ok(f.all("chat.postMessage")[0].blocks.includes(`<${permalink}|this thread>`));
+  await (await f.click(reject)).finished;
+});
+
+test("a missing permalink keeps the channel label within Slack's limit without splitting a character", async t => {
+  const f = await fixture(t);
+  f.room.name = "a".repeat(64) + "🚀" + "b".repeat(10);
+  f.failNext("chat.getPermalink");
+  await f.reply("Review this");
+  await f.settle();
+  f.privateOnly();
+  const label = f.buttons()[0].text.text;
+  assert.match(label, /^Post to #a+…$/);
+  assert.ok(label.length <= 75 && label.isWellFormed());
+  assert.match(f.all("chat.postMessage")[0].text, /^Posts in <#CROOM> once you approve\./);
+  await (await f.click(reject)).finished;
+});
 
 test("Slack button signatures, installation, requester and live membership must all match before consuming a draft", async t => {
   const f = await fixture(t);
@@ -429,10 +510,10 @@ test("Slack guests whose verified email matches a team member can approve and re
   assert.equal(await f.pending(), undefined);
 });
 
-for (const [locale, warning] of [
-  ["en", /public.*Anyone with the link.*<#CROOM>/],
-  ["zh", /公开.*任何有链接的人.*<#CROOM>/],
-  ["pt-BR", /públicos.*Qualquer pessoa com o link.*<#CROOM>/],
+for (const [locale, warning, thread] of [
+  ["en", /public.*Anyone with the link.*<#CROOM>/, "this thread"],
+  ["zh", /公开.*任何有链接的人.*<#CROOM>/, "原消息串"],
+  ["pt-BR", /públicos.*Qualquer pessoa com o link.*<#CROOM>/, "nesta conversa"],
 ] as const) {
   test(`Slack Doc previews warn about public access and reject removes the Doc and DM (${locale})`, async t => {
     const f = await fixture(t, locale);
@@ -444,6 +525,7 @@ for (const [locale, warning] of [
     assert.equal(dm.channel, "USENDER");
     assert.match(dm.text, warning);
     assert.match(dm.blocks, warning);
+    assert.ok(dm.blocks.includes(`<${permalink}|${thread}>`));
     assert.ok(dm.blocks.includes(`[Report](${draft.url})`));
     assert.equal(JSON.parse((await f.pending())!.value).docs[0].id, draft.docId);
     await (await f.click(reject)).finished;
