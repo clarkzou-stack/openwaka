@@ -1,3 +1,4 @@
+import { queueAfterTransactionHook } from "@better-auth/core/context";
 import { databaseSecret, db, isIanaTimeZone, tables, whereSql } from "@waka/db";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
@@ -31,6 +32,7 @@ import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
 import { captureConversion } from "../analytics/server";
+import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { isPublicMetaPixelRegistration, META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
@@ -281,6 +283,7 @@ function buildAuth(passwordSignIn: boolean) {
           before: async (user) => (user.name?.trim() ? undefined : { data: { ...user, name: user.email.split("@")[0] ?? "" } }),
           after: async (user, ctx) => {
             captureConversion("waka_signed_up", user.id, user.email);
+            await sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale ?? requestLocale(ctx?.headers ?? ctx?.request?.headers) }, { kind: "welcome" });
             if (
               ctx
               && metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID)
@@ -314,6 +317,14 @@ function buildAuth(passwordSignIn: boolean) {
           if (result && typeof result === "object" && "invitations" in result) {
             return ctx.json({ ...result, invitations: [] });
           }
+          return;
+        }
+        if (ctx.path === "/organization/remove-member") {
+          await bestEffortNotice(async () => {
+            // The endpoint's own session is not visible to this hook.
+            const session = await getSessionFromCtx(ctx);
+            await notifyRemovedMember(session?.user.id, result);
+          });
           return;
         }
         if (ctx.path === "/organization/get-invitation") {
@@ -431,8 +442,17 @@ function buildAuth(passwordSignIn: boolean) {
               throw new APIError("BAD_REQUEST", { code: "INVITATION_INVALID", message: "This invitation is no longer valid" });
             }
           },
-          afterAcceptInvitation: async ({ user, organization }) => {
+          afterAcceptInvitation: async ({ invitation, user, organization }) => {
             captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" });
+            // After commit: no open transaction waits for the mail service, and a rollback emails nobody.
+            await queueAfterTransactionHook(() => bestEffortNotice(async () => {
+              const inviter = await db.query.user
+                .findFirst({ where: { id: invitation.inviterId }, columns: { email: true, locale: true } })
+                .then((row) => row ?? null);
+              if (inviter && inviter.email.toLowerCase() !== user.email.toLowerCase()) {
+                await sendNotice(inviter, { kind: "invite_accepted", team: organization.name, member: user.name.trim() || user.email });
+              }
+            }));
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);
@@ -441,6 +461,11 @@ function buildAuth(passwordSignIn: boolean) {
             }
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {
+            const role = isOrgAdminRole(member.role) ? "admin" : "member";
+            if (role !== (isOrgAdminRole(previousRole) ? "admin" : "member")) {
+              await queueAfterTransactionHook(() => bestEffortNotice(() =>
+                sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role })));
+            }
             if (isOrgAdminRole(previousRole) && !isOrgAdminRole(member.role)) {
               await cancelPendingInvitations(currentAuthTransaction(), {
                 organizationId: organization.id,
@@ -507,4 +532,15 @@ export async function getAuth(): Promise<Auth> {
 
 export function resetAuthForTests() {
   authInstance = undefined;
+}
+
+/** An admin removed someone else: tell the removed person. Leaving a team on your own sends nothing. */
+async function notifyRemovedMember(actorUserId: string | undefined, result: unknown) {
+  const removed = (result as { member?: { userId?: unknown; organizationId?: unknown } } | null)?.member;
+  if (!actorUserId || typeof removed?.userId !== "string" || typeof removed.organizationId !== "string" || removed.userId === actorUserId) return;
+  const [user, organization] = await Promise.all([
+    db.query.user.findFirst({ where: { id: removed.userId }, columns: { email: true, locale: true } }).then((row) => row ?? null),
+    db.query.organization.findFirst({ where: { id: removed.organizationId }, columns: { name: true } }).then((row) => row ?? null),
+  ]);
+  if (user && organization) await sendNotice(user, { kind: "removed_from_team", team: organization.name });
 }

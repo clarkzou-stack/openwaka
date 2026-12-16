@@ -21,7 +21,7 @@ Password reset, password change and the standalone email verification and reset 
 1. `RESEND_EMAIL_DOMAIN` if set (no lookup; use it with a sending-only key that cannot list domains).
 2. Otherwise the first verified domain, alphabetically, that Resend lists for the key with sending enabled. A found domain is cached for 5 minutes. A transient lookup failure reuses the last verified domain for the same key. A successful empty listing clears it. Both retry after 1 minute.
 
-Mail is sent from `Waka <noreply@{domain}>`. Setup steps: [deploy/self-host-on-vercel.md](deploy/self-host-on-vercel.md#set-up-email).
+Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part and an HTML part drawn by [`renderEmailHtml`](../apps/web/lib/email-layout.ts): the public site's paper colors, the Waka mark, a serif heading, an optional code, quote or button, and a footer that links to the deployment's home page. The mark (`public/email/waka-mark.png`) and the public site's fonts load from the deployment's public origin ([`appBaseURL`](../apps/web/lib/auth/origin.ts)); without one the email has no images or links to the site. Clients that block web fonts fall back to Georgia and Helvetica. Setup steps: [deploy/self-host-on-vercel.md](deploy/self-host-on-vercel.md#set-up-email).
 
 ### What changes when Resend is configured
 
@@ -29,7 +29,13 @@ Mail is sent from `Waka <noreply@{domain}>`. Setup steps: [deploy/self-host-on-v
 - The code email is sent in the language of the requesting page (`waka_locale` cookie, then `Accept-Language`, then the account's saved language, then English). Failures are only logged; the user presses resend.
 - Invitations are emailed to the invitee with a `/invite/{id}` link, in the inviter's saved language. The Invites tab gains a Resend button. The copy-link option remains.
 - Accepting an invitation requires the account's email to be verified (`requireEmailVerificationOnInvitation`). In password mode only the matching email is required.
-- Billing emails to admins (failed renewals, top-up invoices, "ask an admin for credits") go out, to admins whose email is verified. See [billing.md](billing.md).
+- Billing emails to admins (failed renewals, top-up invoices, "ask an admin for credits", payments received) go out, to admins whose email is verified. See [billing.md](billing.md#emails).
+- Account and team notices go out from [`notification-emails.ts`](../apps/web/lib/notification-emails.ts), each in the recipient's saved language (the requesting page's language for a new account), skipping placeholder addresses. Sending is best effort: a failure is logged and never blocks the action. The notices are:
+  - a welcome email when an account is created;
+  - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
+  - to a member removed by someone else, and to a member whose role changes between admin and member;
+  - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
+  - to the owner of a private connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
