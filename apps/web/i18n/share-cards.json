@@ -148,5 +148,11 @@
     "zh": "顾客在评论里\n说了什么？",
     "pt-BR": "O que dizem\nas avaliações?",
     "de": "Was sagen Kunden\nin Bewertungen?"
+  },
+  "/experts": {
+    "en": "Bring your clients\nto Waka.",
+    "zh": "把 Waka 介绍给\n你的客户",
+    "pt-BR": "Traga seus clientes\npara a Waka.",
+    "de": "Bringen Sie Kunden\nzu Waka."
   }
 }

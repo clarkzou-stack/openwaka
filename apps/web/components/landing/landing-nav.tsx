@@ -156,6 +156,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   <span className="text-sm text-[#5E5E5E]">{menus.resources.docs.blurb}</span>
                 </a>
                 <a href={`${OPENWAKA_REPOSITORY_URL}/releases`} className={MENU_LINK}>{copy.source.releases} ↗</a>
+                {menus.resources.partners && <MenuLink item={menus.resources.partners} current={pathname === menus.resources.partners.href} />}
                 <MenuLink item={menus.resources.support} current={pathname === menus.resources.support.href} />
               </div>
               <div>
@@ -248,6 +249,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                     ...sections.filter(({ label }) => label !== copy.nav.integrations).map(({ href, label }) => ({ href, label })),
                     { href: `${base}#compare`, label: copy.compare.title },
                     { href: `${OPENWAKA_REPOSITORY_URL}/releases`, label: copy.source.releases },
+                    ...(menus.resources.partners ? [drawerLink(menus.resources.partners)] : []),
                     drawerLink(menus.resources.support),
                   ],
                 },

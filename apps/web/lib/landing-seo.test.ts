@@ -5,7 +5,8 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
 import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
-import { INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { applicationUrl, dubApplication, showPartnerProgram } from "@/lib/partner-program";
+import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { getInfoDocument, SUPPORT_EMAIL } from "@/components/landing/legal-content";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
 import { LOCALES, type Locale } from "@/lib/locale";
@@ -21,6 +22,7 @@ const PATHS = [
   "/",
   PRODUCT_OVERVIEW,
   PRICING_PATH,
+  EXPERTS_PATH,
   "/integrations",
   ...SOLUTION_PAGES.map(solutionHref),
   PLAYBOOKS_PATH,
@@ -29,6 +31,15 @@ const PATHS = [
 ] as const;
 
 describe("public page addresses", () => {
+  it("only opens partner applications for an explicit hosted program on Dub", () => {
+    const url = "https://partners.dub.co/example/apply";
+    assert.equal(dubApplication(url), url);
+    for (const invalid of [undefined, "", "blob:https://partners.dub.co/x", "https://partners.dub.co", "http://partners.dub.co/x", "https://partners.dub.co.example.org/x"]) {
+      assert.equal(dubApplication(invalid), undefined);
+    }
+    if (!applicationUrl && process.env.NODE_ENV !== "development") assert.equal(showPartnerProgram, false);
+  });
+
   it("uses the configured public origin and defaults to the official site", () => {
     assert.equal(siteOrigin({}), "https://openwaka.com");
     assert.equal(siteOrigin({ BETTER_AUTH_URL: " https://self-host.example:8443/ " }), "https://self-host.example:8443");
@@ -106,7 +117,9 @@ describe("sitemap", () => {
     // The Docs exist in fewer languages; lib/product-docs.test.ts checks their entries.
     const entries = sitemap().filter((entry) => !/\/docs(\/|$)/.test(entry.url));
     const urls = entries.map((entry) => entry.url);
-    assert.equal(new Set(urls).size, PATHS.length * LOCALES.length);
+    const indexed = PATHS.filter((path) => path !== EXPERTS_PATH || applicationUrl);
+    assert.equal(new Set(urls).size, indexed.length * LOCALES.length);
+    assert.equal(urls.includes(SITE_ORIGIN + EXPERTS_PATH), !!applicationUrl);
     for (const entry of entries) {
       assert.equal(new URL(entry.url).origin, SITE_ORIGIN);
       const languages = entry.alternates?.languages as Record<string, string>;
@@ -175,6 +188,7 @@ describe("search snippets", () => {
         ...Object.entries(meta.solutions).map(([page, entry]) => [`solutions/${page}`, entry] as const),
         ["playbooks", meta.playbooks],
         ["pricing", meta.pricing],
+        ["experts", meta.experts],
         ...SKILL_SOLUTIONS.map(
           (solution) =>
             [`solutions/${solution.slug}`, { title: skillSolutionMetaTitle(solution, locale), description: solution.locales[locale].tagline }] as const,

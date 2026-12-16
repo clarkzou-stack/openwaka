@@ -15,6 +15,7 @@ export const PLAYBOOKS_PATH = "/playbooks";
 
 /** The public pricing page's path in English: Free, Team, Self-Hosted and top-up packs. */
 export const PRICING_PATH = "/pricing";
+export const EXPERTS_PATH = "/experts";
 
 /** Public legal and support pages (`/privacy`, `/terms`, `/support`), in display order. */
 export const PRIVACY_PATH = "/privacy";

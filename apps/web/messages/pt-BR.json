@@ -654,6 +654,10 @@
           "support": {
             "menu": "Suporte",
             "blurb": "Resolva problemas ou fale com o suporte"
+          },
+          "partners": {
+            "menu": "Programa de parceiros",
+            "blurb": "Indique clientes e simule sua comissão."
           }
         }
       },
@@ -1388,11 +1392,115 @@
         "title": "Segurança e confiança · Waka",
         "description": "Saiba como a Waka separa os dados pessoais dos dados da equipe, controla o acesso às contas conectadas e pede autorização para ações sensíveis."
       }
+    },
+    "experts": {
+      "title": "Programa de parceiros da Waka · OpenWaka",
+      "description": "Conheça o programa de parceiros da Waka. Simule comissões sobre o plano Team e recargas, veja como indicar clientes por e-mail e confira os repasses."
     }
   },
   "LanguageBar": {
     "text": "Esta página também está disponível em português.",
     "action": "Ver em português",
     "dismiss": "Fechar"
+  },
+  "Experts": {
+    "intro": "Para consultores, agências e quem organiza comunidades. Indique a Waka a uma nova equipe e ganhe 20% dos pagamentos elegíveis por 12 meses a partir do primeiro pagamento.",
+    "pilot": "Piloto · 1º de jan. a 30 de jun. de 2027",
+    "headline": "Traga seus clientes",
+    "accent": "para a Waka.",
+    "prepare": "Preparar inscrição",
+    "apply": "Quero me inscrever",
+    "estimate": "Simular comissão",
+    "calc": {
+      "title": "Quanto você pode ganhar?",
+      "intro": "A simulação começa sem saldo acumulado. Todos os clientes começam a pagar no mesmo mês e gastam o mesmo valor todo mês.",
+      "pricing": "Ver preços do plano Team",
+      "clients": "Novos clientes",
+      "plan": "Mensalidade do plano Team por cliente",
+      "topups": "Recargas mensais por cliente",
+      "months": "Meses pagos no primeiro ano",
+      "monthly": "Comissão mensal",
+      "total": "Comissão estimada",
+      "eligible": "Pagamentos elegíveis por mês",
+      "threshold": "Primeiro mês com saldo de US$ 50 ou mais",
+      "carry": "Abaixo de US$ 50 · saldo acumulado",
+      "month": "Mês {n}",
+      "reset": "Restaurar exemplo",
+      "note": "A estimativa em dólares americanos exclui impostos, reembolsos e estornos. A partir de US$ 50 de saldo, você pode receber a comissão após confirmar o extrato.",
+      "invalid": "Digite um número inteiro de 1 a 9.999.",
+      "topUpHint": "Soma das recargas avulsas e automáticas em USD",
+      "invalidTopUp": "Digite 0 ou um múltiplo positivo de {step}."
+    },
+    "steps": "Como funcionam as indicações",
+    "flow": [
+      {
+        "title": "Apresente a Waka",
+        "body": "Mostre como a Waka pode ajudar o cliente com uma tarefa do dia a dia, como publicar o relatório semanal de vendas no Slack."
+      },
+      {
+        "title": "Obtenha a confirmação antes do primeiro pagamento",
+        "body": "Envie à equipe de parcerias o nome da empresa, o e-mail de cadastro e o nome da pessoa de contato. Respondemos em até um dia útil. Vale o horário da confirmação."
+      },
+      {
+        "title": "Confira o extrato",
+        "body": "Até o dia 10, você recebe o extrato para conferir os pagamentos e ajustes do mês anterior. Se o saldo atingir US$ 50, você receberá a comissão em até 15 dias após confirmar o extrato."
+      }
+    ],
+    "support": "O que os parceiros recebem",
+    "benefits": "O piloto inclui uma conta de demonstração, uma apresentação da Waka e um guia de vendas de uma página. Uma pessoa da equipe de parcerias vai ajudar com indicações, extratos e dúvidas.",
+    "faq": {
+      "title": "Detalhes do programa",
+      "items": [
+        {
+          "q": "Quais pagamentos geram comissão?",
+          "a": "Todos os parceiros recebem os mesmos 20% sobre o valor efetivamente pago pelo plano Team, pelos pacotes de recarga e pelas recargas automáticas, sem contar impostos e reembolsos. Créditos grátis, instalações em infraestrutura própria e contas usadas pela sua empresa não geram comissão."
+        },
+        {
+          "q": "Quando a indicação começa a valer?",
+          "a": "No início do piloto, só aceitamos indicações por e-mail. Obtenha a confirmação da equipe de parcerias antes do primeiro pagamento do cliente. Vale o horário do e-mail de confirmação. Se o cliente não pagar em até 60 dias após a confirmação, a reserva expira. Os links individuais serão liberados após os testes."
+        },
+        {
+          "q": "Quais clientes não podem ser indicados?",
+          "a": "Clientes que já pagaram e empresas que nossa equipe de vendas já está atendendo não são elegíveis. Contas usadas pela sua própria empresa também não geram comissão."
+        },
+        {
+          "q": "Continuo recebendo comissão depois do piloto?",
+          "a": "Sim. O piloto vai de 1º de janeiro a 30 de junho de 2027. Para cada cliente atribuído a você durante o piloto, os 12 meses completos contam a partir do primeiro pagamento. Mesmo que o cliente comece a pagar em junho, você continua recebendo 20% sobre os pagamentos elegíveis após 30 de junho até o fim desse prazo."
+        },
+        {
+          "q": "Quando recebo a comissão?",
+          "a": "Você receberá o extrato até o dia 10 do mês seguinte. Saldos abaixo de US$ 50 passam para o próximo mês. A partir de US$ 50, o pagamento é feito em até 15 dias após a confirmação do extrato. A equipe financeira ainda vai confirmar a forma de pagamento."
+        },
+        {
+          "q": "O que acontece em caso de reembolso ou estorno?",
+          "a": "Se houver reembolso ou estorno em até 60 dias após o pagamento, a comissão correspondente será descontada no mês seguinte."
+        },
+        {
+          "q": "Quais são as regras de venda?",
+          "a": "Use os preços do site da Waka. Não ofereça descontos nem cashback. Prometa apenas recursos que constem no site. Não envie spam nem e-mails de marketing em nome da Waka sem autorização. O descumprimento dessas regras leva à devolução das comissões correspondentes e ao fim da parceria."
+        }
+      ]
+    },
+    "closing": "A quem você apresentaria a Waka?",
+    "closingBody": "Conte com quais equipes você trabalha e qual tarefa mostraria a elas primeiro.",
+    "draft": {
+      "title": "Inscrição no programa de parceiros",
+      "note": "As inscrições ainda não abriram. Você pode salvar um rascunho neste dispositivo. Nada será enviado à Waka. Não inclua dados de clientes.",
+      "name": "Seu nome",
+      "email": "E-mail profissional",
+      "company": "Empresa ou comunidade",
+      "plan": "Como você apresentaria a Waka?",
+      "hint": "Descreva as equipes com que trabalha e uma tarefa em que a Waka poderia ajudar.",
+      "save": "Baixar rascunho",
+      "saved": "Rascunho preparado neste dispositivo. Nenhuma inscrição foi enviada.",
+      "close": "Fechar"
+    },
+    "template": {
+      "label": "Ver modelo de e-mail de indicação",
+      "download": "Baixar modelo em branco",
+      "note": "Preencha os dados do cliente no seu e-mail. Baixar o modelo não registra a indicação.",
+      "subject": "Indicação para a Waka · [Nome da empresa]",
+      "body": "Olá, equipe de parcerias da Waka!\n\nGostaria de indicar um novo cliente que ainda não fez nenhum pagamento.\n\nEmpresa  [Nome da empresa]\nE-mail de cadastro  [Endereço de e-mail]\nContato  [Nome da pessoa]\n\nPor favor, confirmem se a indicação é válida e informem o horário da confirmação. Obrigado!"
+    }
   }
 }
