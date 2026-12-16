@@ -471,6 +471,7 @@ export async function deleteOrganizationDatabaseRecords(
       .returning({ id: tables.organization.id });
     if (removed.length === 0) return { deleted: false };
 
+    await tx.delete(tables.verification).where(eq(tables.verification.id, `waka-dub-lead:${orgId}`));
     if (input.slackPlaceholderUserIds.length > 0) {
       await tx.execute(sql`
         DELETE FROM "user" u
@@ -610,6 +611,7 @@ export async function deleteUserDatabaseRecords(input: {
       WHERE lower(identifier) IN (${sql.join(emailIdentifiers.map((id) => sql`${id}`), sql`, `)})
          OR left(identifier, ${userCodePrefix.length}) = ${userCodePrefix}
          OR identifier = ${passwordAttemptKey}
+         OR id = ${`waka-dub-signup:${input.userId}`}
     `);
     if (input.waUserIds.length > 0) {
       await tx.delete(tables.whatsappLogin).where(inArray(tables.whatsappLogin.waUserId, [...input.waUserIds]));

@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**101 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,166 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**104 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,168 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-16 08:36 UTC · Stale after 2026-12-17 08:36 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-16 11:42 UTC · Stale after 2026-12-17 11:42 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (877) | All (1,284) |
+| Severity | Production (882) | All (1,289) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -95,6 +95,8 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | [@better-auth/core](https://www.npmjs.com/package/@better-auth/core/v/1.7.29) | 1.7.29 | Provides the active authentication context for team limits | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@better-auth/core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@better-auth/core@1.7.29) | — |
 | [@better-auth/drizzle-adapter](https://www.npmjs.com/package/@better-auth/drizzle-adapter/v/1.7.29) | 1.7.29 | Persists Better Auth records through Drizzle | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@better-auth/drizzle-adapter+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@better-auth/drizzle-adapter@1.7.29) | — |
 | [@better-auth/stripe](https://www.npmjs.com/package/@better-auth/stripe/v/1.7.29) | 1.7.29 | Links subscriptions to Better Auth accounts and teams | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@better-auth/stripe+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@better-auth/stripe@1.7.29) | — |
+| [@dub/better-auth](https://www.npmjs.com/package/@dub/better-auth/v/0.0.6) | 0.0.6 | Binds a referral click to a new Better Auth signup | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@dub/better-auth+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@dub/better-auth@0.0.6) | — |
+| [dub](https://www.npmjs.com/package/dub/v/0.75.0) | 0.75.0 | Records a referred team as a lead in Dub | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:dub+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=dub@0.75.0) | — |
 | [botid](https://www.npmjs.com/package/botid/v/1.5.12) | 1.5.12 | Checks for automated traffic during sign-in | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:botid+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=botid@1.5.12) | — |
 | [@vercel/firewall](https://www.npmjs.com/package/@vercel/firewall/v/1.2.6) | 1.2.6 | Applies configured rate limits to sign-in requests | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/firewall+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/firewall@1.2.6) | — |
 | [stripe](https://www.npmjs.com/package/stripe/v/23.2.0) | 23.2.0 | Handles checkout, subscriptions, credit payments and webhooks | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:stripe+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=stripe@23.2.0) | — |
@@ -164,6 +166,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | [@opentelemetry/sdk-trace-base](https://www.npmjs.com/package/@opentelemetry/sdk-trace-base/v/2.12.0) | 2.12.0 | Processes tracing spans for agent activity | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@opentelemetry/sdk-trace-base+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@opentelemetry/sdk-trace-base@2.12.0) | — |
 | [@vercel/otel](https://www.npmjs.com/package/@vercel/otel/v/2.1.3) | 2.1.3 | Configures OpenTelemetry for Vercel requests | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/otel+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/otel@2.1.3) | — |
 | [@vercel/speed-insights](https://www.npmjs.com/package/@vercel/speed-insights/v/2.0.0) | 2.0.0 | Measures page performance when enabled | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/speed-insights+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/speed-insights@2.0.0) | — |
+| [@dub/analytics](https://www.npmjs.com/package/@dub/analytics/v/0.0.33) | 0.0.33 | Captures referral clicks on public landing pages | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@dub/analytics+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@dub/analytics@0.0.33) | — |
 | [posthog-js](https://www.npmjs.com/package/posthog-js/v/1.450.0) | 1.450.0 | Captures configured browser analytics events | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:posthog-js+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=posthog-js@1.450.0) | — |
 | [posthog-node](https://www.npmjs.com/package/posthog-node/v/6.2.3) | 6.2.3 | Captures configured server analytics events | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:posthog-node+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=posthog-node@6.2.3) | — |
 
@@ -1325,6 +1328,7 @@ Each package and version appears once, even when different peer combinations use
 | [json5](https://www.npmjs.com/package/json5/v/1.0.2) | 1.0.2 | JSON for Humans | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:json5+sort:updated-desc) | — |
 | [json5](https://www.npmjs.com/package/json5/v/2.2.3) | 2.2.3 | JSON for Humans | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:json5+sort:updated-desc) | — |
 | [jsonlines](https://www.npmjs.com/package/jsonlines/v/0.1.1) | 0.1.1 | Reads and writes newline-delimited JSON | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jsonlines+sort:updated-desc) | — |
+| [jsonpath-rfc9535](https://www.npmjs.com/package/jsonpath-rfc9535/v/1.1.0) | 1.1.0 | Evaluates JSONPath expressions in the Dub SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jsonpath-rfc9535+sort:updated-desc) | — |
 | [jsx-ast-utils](https://www.npmjs.com/package/jsx-ast-utils/v/3.3.5) | 3.3.5 | AST utility module for statically analyzing JSX | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jsx-ast-utils+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)
@@ -1626,6 +1630,7 @@ Each package and version appears once, even when different peer combinations use
 | [semver](https://www.npmjs.com/package/semver/v/7.8.5) | 7.8.5 | The semantic version parser used by npm | [🟡 Moderate](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:semver+sort:updated-desc) | ≥7.8.6 |
 | [send](https://www.npmjs.com/package/send/v/1.2.1) | 1.2.1 | Better streaming static file server with Range and conditional-GET support | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:send+sort:updated-desc) | — |
 | [serve-static](https://www.npmjs.com/package/serve-static/v/2.2.1) | 2.2.1 | Serve static files | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:serve-static+sort:updated-desc) | — |
+| [server-only](https://www.npmjs.com/package/server-only/v/0.0.1) | 0.0.1 | Guards server modules against client imports | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:server-only+sort:updated-desc) | — |
 | [set-blocking](https://www.npmjs.com/package/set-blocking/v/2.0.0) | 2.0.0 | set blocking stdio and stderr ensuring that terminal output does not truncate | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:set-blocking+sort:updated-desc) | — |
 | [set-cookie-parser](https://www.npmjs.com/package/set-cookie-parser/v/3.1.3) | 3.1.3 | Parses set-cookie headers into objects | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:set-cookie-parser+sort:updated-desc) | — |
 | [set-function-length](https://www.npmjs.com/package/set-function-length/v/1.2.2) | 1.2.2 | Set a function's length property | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:set-function-length+sort:updated-desc) | — |

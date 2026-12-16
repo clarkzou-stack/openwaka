@@ -4,7 +4,7 @@ const META_PIXEL_ID_PATTERN = /^\d{5,20}$/;
 const META_PIXEL_EXCLUDED_PATH = /^\/(?:invite|join|connect|p|connector\/callback)(?:\/|$)/i;
 
 /** Redirect targets carrying invitation, join, connect, document, or OAuth callback routes in query strings. */
-const META_PIXEL_EXCLUDED_QUERY = /(?:^|[?&])next=(?:%2F|\/)(?:connect|invite|join|p|connector(?:%2F|\/)callback)(?:%2F|\/|%3F|\?|&|$)/i;
+const META_PIXEL_EXCLUDED_QUERY = /(?:^|[?&])(?:dub_id|via)=|(?:^|[?&])next=(?:%2F|\/)(?:connect|invite|join|p|connector(?:%2F|\/)callback)(?:%2F|\/|%3F|\?|&|$)/i;
 
 /**
  * Validate NEXT_PUBLIC_META_PIXEL_ID. Meta Pixel IDs are numeric strings; blank or non-numeric values keep the pixel

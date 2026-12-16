@@ -184,6 +184,7 @@ export function createContext({ stack, runOptions, artifacts }) {
     mail: stack.mail,
     /** Fake GitHub archive downloads. Register a public repo with t.github.repo(owner, repo, ref, files). See fake-github.mjs. */
     github: stack.github,
+    dub: stack.dub,
     posthog: stack.posthog,
     base,
     options: runOptions,

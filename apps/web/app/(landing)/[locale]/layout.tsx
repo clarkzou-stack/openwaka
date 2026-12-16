@@ -1,4 +1,7 @@
 import "@/components/landing/editorial.css";
+import { Suspense } from "react";
+import { DubReferral } from "@/components/landing/dub-referral";
+import { applicationUrl } from "@/lib/partner-program";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages } from "next-intl/server";
@@ -33,6 +36,11 @@ export default async function LandingLayout({ children, params }: { children: Re
     <RootDocument lang={htmlLanguage(locale)}>
       {/* Client components here get their copy as props; the provider only carries the locale for i18n/navigation.ts. */}
       <NextIntlClientProvider messages={null}>
+        {applicationUrl && process.env.DUB_API_KEY?.trim() && (
+          <Suspense fallback={null}>
+            <DubReferral domain={process.env.DUB_REFERRAL_DOMAIN?.trim()} />
+          </Suspense>
+        )}
         <LanguageSuggestion locale={locale} offers={offers} />
         {children}
       </NextIntlClientProvider>

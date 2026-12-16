@@ -40,7 +40,7 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   await t.screenshot(page, "partner-page", { caption: "Partner program and the default commission example.", fullPage: false });
   const faq = page.locator("#faq");
   await faq.locator("summary").nth(1).click();
-  t.assert.match(await faq.locator("details[open]").innerText(), /email referrals only.*60 days/);
+  t.assert.match(await faq.locator("details[open]").innerText(), /confirmation.*60 days/);
   await faq.locator("summary").nth(3).click();
   t.assert.match(await faq.locator("details[open]").innerText(), /full 12 months.*20%.*after June 30/);
   t.assert.deepEqual(page.errors, []);
@@ -139,4 +139,29 @@ test("web: disabling hosted intake keeps an unindexed local application draft in
   } finally {
     await web.stop();
   }
+}, { timeout: 120_000 });
+
+test("web: Dub referral survives navigation and signup, then belongs to the paying team", async (t) => {
+  const page = await t.page(null, { locale: "en" });
+  // Replace only the external browser script. The React wrapper, auth plugin and Node SDK run as shipped.
+  await page.route("https://www.dubcdn.com/analytics/script.js", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `const id = new URLSearchParams(location.search).get("dub_id");
+      document.cookie = "dub_id=" + id + "; Path=/; SameSite=Lax";`,
+  }));
+  await page.goto("/zh/experts?dub_id=firstClick");
+  await page.waitForFunction(() => document.cookie.includes("dub_id=firstClick"));
+  await page.goto("/pricing?dub_id=lastClick");
+  await page.waitForFunction(() => document.cookie.includes("dub_id=lastClick"));
+  t.assert.equal(await page.locator('script[data-sdkn="@dub/analytics"]').count(), 1);
+  t.assert.ok(!(await page.content()).includes("dub_test_local"));
+  const email = await t.signInInBrowser(page);
+  const [team] = await t.query('SELECT m."organizationId" AS id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
+  await t.waitFor(() => t.dub.leads.some((lead) => lead.customerExternalId === team.id));
+  const leads = t.dub.leads.filter((lead) => lead.customerExternalId === team.id);
+  t.assert.equal(leads.length, 1);
+  t.assert.equal(leads[0].clickId, "lastClick");
+  t.assert.equal(leads[0].eventName, "Sign Up");
+  t.assert.ok(!JSON.stringify(leads).includes(email));
+  t.assert.ok(!(await page.context().cookies()).some((cookie) => cookie.name === "dub_id"));
 }, { timeout: 120_000 });

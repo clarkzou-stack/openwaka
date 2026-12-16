@@ -1450,8 +1450,8 @@
         "body": "Share your website or social profile and a task you’d show a client. Once approved, you’ll have a partner contact to help you register referrals."
       },
       {
-        "title": "Get confirmation before the first payment",
-        "body": "Email the partner team the client’s company name, registration email and contact person. We’ll reply within one business day. The time on our confirmation establishes the referral."
+        "title": "Refer a client",
+        "body": "Share your personal link before your client signs up. If you don’t have a link yet, email the partner team the company name, signup email and contact person. We’ll reply within one business day."
       },
       {
         "title": "Review your statement",
@@ -1468,8 +1468,8 @@
           "a": "All partners earn the same 20% on actual Team subscription payments, top-up packs and automatic top-ups, excluding taxes and refunds. Free credits, self-hosted deployments and accounts used by your own company do not qualify."
         },
         {
-          "q": "When does my referral take effect?",
-          "a": "The pilot starts with email referrals only. Get confirmation from the partner team before the client’s first payment. The timestamp on that email sets the referral time. If the client doesn’t pay within 60 days of confirmation, the reservation expires. Personal links will be available after testing."
+          "q": "When does an email referral count?",
+          "a": "Get confirmation from the partner team before the client’s first payment. The confirmation email reserves the referral for 60 days. If the client hasn’t paid by then, the reservation expires."
         },
         {
           "q": "Which clients are ineligible?",
@@ -1497,7 +1497,7 @@
         },
         {
           "q": "Can I share a referral link?",
-          "a": "For now, use email. Once you have an active link, share it before signup. The last partner link a client clicks before signing up gets credit. If someone also registered the client by email, the earlier of email confirmation and signup wins."
+          "a": "Yes, once your link is active. The last partner link a client clicks in the 90 days before signup gets credit. If someone also registered the client by email, the earlier of email confirmation and signup wins."
         }
       ]
     },

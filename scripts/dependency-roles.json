@@ -38,6 +38,8 @@
       "@better-auth/core": "Provides the active authentication context for team limits",
       "@better-auth/drizzle-adapter": "Persists Better Auth records through Drizzle",
       "@better-auth/stripe": "Links subscriptions to Better Auth accounts and teams",
+      "@dub/better-auth": "Binds a referral click to a new Better Auth signup",
+      "dub": "Records a referred team as a lead in Dub",
       "botid": "Checks for automated traffic during sign-in",
       "@vercel/firewall": "Applies configured rate limits to sign-in requests",
       "stripe": "Handles checkout, subscriptions, credit payments and webhooks"
@@ -95,6 +97,7 @@
       "@opentelemetry/sdk-trace-base": "Processes tracing spans for agent activity",
       "@vercel/otel": "Configures OpenTelemetry for Vercel requests",
       "@vercel/speed-insights": "Measures page performance when enabled",
+      "@dub/analytics": "Captures referral clicks on public landing pages",
       "posthog-js": "Captures configured browser analytics events",
       "posthog-node": "Captures configured server analytics events"
     },
@@ -727,6 +730,7 @@
     "isexe": "Minimal module to check if a file is executable",
     "iterator.prototype": "Iterator.prototype, or a shared object to use",
     "jiti": "Runtime typescript and ESM support for Node.js",
+    "jsonpath-rfc9535": "Evaluates JSONPath expressions in the Dub SDK",
     "jose": "Handles JSON Web Tokens, keys, signatures and encryption",
     "js-tokens": "A regex that tokenizes JavaScript",
     "js-xxhash": "Computes xxHash values for deterministic flag rollouts",
@@ -946,6 +950,7 @@
     "safer-buffer": "Supplies a compatible Node.js Buffer API",
     "scheduler": "Cooperative scheduler for the browser environment",
     "scroll-into-view-if-needed": "Ponyfill for upcoming Element.scrollIntoView() APIs like scrollMode",
+    "server-only": "Guards server modules against client imports",
     "semver": "The semantic version parser used by npm",
     "send": "Better streaming static file server with Range and conditional-GET support",
     "serve-static": "Serve static files",

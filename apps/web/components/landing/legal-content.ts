@@ -47,7 +47,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPAY INC. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 14, 2026",
+    updated: "Last updated: December 16, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -126,6 +126,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Amazon Web Services (S3)", "Encrypted private storage for workspace files, deliverables, and memory notes."],
             ["Resend", "Transactional sign-in verification codes and team invitation emails."],
             ["Stripe", "Subscription billing and payment processing (when billing is enabled)."],
+            ["Dub", "When you follow a partner link, a first-party cookie remembers the click for up to 90 days. Dub uses referral details, signup time, team ID and Stripe payment events to attribute commissions."],
             ["AI model providers & AIsa API", "Model inference and structured business data queries requested during a turn."],
             ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
             ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
@@ -204,7 +205,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPAY INC.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 14 日",
+    updated: "最后更新：2026 年 12 月 16 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -281,6 +282,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Amazon Web Services (S3)", "工作区文件、产物与记忆笔记的加密私有存储。"],
             ["Resend", "发送登录验证码与团队邀请邮件。"],
             ["Stripe", "开启计费后的订阅与支付处理。"],
+            ["Dub", "通过合作伙伴链接访问时，网站会用第一方 Cookie 记录这次点击，最长保留 90 天。Dub 会根据推荐信息、注册时间、团队 ID 和 Stripe 支付记录确认佣金归属。"],
             ["AI 模型提供商与 AIsa API", "响应单轮对话所需的模型推理与商业数据查询。"],
             ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
             ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
@@ -355,7 +357,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPAY INC. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 14 de dezembro de 2026",
+    updated: "Última atualização: 16 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -432,6 +434,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Amazon Web Services (S3)", "Armazenamento privado criptografado de arquivos, entregas e notas de memória."],
             ["Resend", "Envio de códigos de login e convites de equipe por e-mail."],
             ["Stripe", "Cobrança de assinaturas e pagamentos (quando ativado)."],
+            ["Dub", "Ao acessar um link de parceiro, um cookie próprio registra o clique por até 90 dias. A Dub usa os dados da indicação, a data de cadastro, o ID da equipe e os pagamentos da Stripe para atribuir comissões."],
             ["Provedores de IA e API AIsa", "Inferência de modelos e consultas de dados comerciais solicitadas na conversa."],
             ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
             ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],

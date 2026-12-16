@@ -11,6 +11,8 @@ import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
 
+import { createDubClient, deliverDubLead } from "../analytics/dub";
+import { validDubClick } from "../analytics/dub-click";
 import { continueAfterSignIn } from "./after-sign-in";
 import { emailSenderFromEnv } from "../email";
 import { setSignInCodeEmailLimiterForTests, signInCodeEmailKey } from "./sign-in-code-limit";
@@ -274,6 +276,7 @@ describe("email code sign-in", () => {
   it("registers new Google and AIsa accounts through the regular sign-in callback", async (t) => {
     const issuer = "https://identity.example.test";
     const providerEnv = {
+      DUB_API_KEY: "dub_test_oauth",
       GOOGLE_CLIENT_ID: "test-google",
       GOOGLE_CLIENT_SECRET: "test-google-secret",
       AISA_OAUTH_CLIENT_ID: "test-aisa",
@@ -313,13 +316,16 @@ describe("email code sign-in", () => {
       const redirect = new URL((await started.json()).url);
       const params = new URLSearchParams({ code: "test-code", state: redirect.searchParams.get("state")! });
       const finished = await auth.handler(new Request(`${BASE}/api/auth/callback/${provider}?${params}`, {
-        headers: { cookie: cookieHeader(started) },
+        headers: { cookie: `${cookieHeader(started)}; dub_id=click-${provider}` },
       }));
       assert.equal(finished.status, 302);
       const callback = new URL(finished.headers.get("location")!, BASE);
       assert.equal(callback.pathname + callback.search, "/login?done=1", provider);
-      assert.equal((await db.query.user.findFirst({ where: { email } }).then(requireRow)).emailVerified, true);
+      const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+      assert.equal(user.emailVerified, true);
       assert.deepEqual(await memberships(email), []);
+      const pending = await db.delete(tables.verification).where(eq(tables.verification.id, `waka-dub-signup:${user.id}`)).returning();
+      assert.equal(pending[0]?.value, `click-${provider}`);
     }
   });
 
@@ -805,6 +811,101 @@ describe("hosted team creation", () => {
     ]);
     assert.deepEqual(starterClaimHashes({ email: unverifiedEmail, emailVerified: false }).primaryHashes, []);
     assert.deepEqual(starterClaimHashes({ email: placeholderEmail, emailVerified: true }).primaryHashes, []);
+  });
+});
+
+describe("Dub partner referrals", () => {
+  it("uses the Dub plugin once for a new public signup and the first committed team", async (t) => {
+    const previous = process.env.DUB_API_KEY;
+    process.env.DUB_API_KEY = "dub_test_fixture";
+    resetAuthForTests();
+    t.after(() => {
+      if (previous === undefined) delete process.env.DUB_API_KEY;
+      else process.env.DUB_API_KEY = previous;
+      resetAuthForTests();
+    });
+    let fail = false;
+    const requests: { url: string; method: string; auth: string | null; body: unknown }[] = [];
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const body = await req.json();
+      requests.push({ url: req.url, method: req.method, auth: req.headers.get("authorization"), body });
+      if (fail) return Response.json({ error: "test outage" }, { status: 503 });
+      if (body.clickId === "retry") return Response.json(null);
+      return Response.json({
+        click: { id: body.clickId }, link: null,
+        customer: { externalId: body.customerExternalId, name: null, email: null, avatar: null },
+      });
+    });
+    async function register(email: string, clickId: string, path = "/login") {
+      const response = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) }, {
+        referer: BASE + path, cookie: `dub_id=${clickId}`,
+      });
+      assert.equal(response.status, 200);
+      return response;
+    }
+    async function createTeam(cookie: string) {
+      const res = await post("/organization/create", { name: "Referred", slug: randomUUID() }, { cookie });
+      assert.equal(res.status, 200, await res.clone().text());
+      const { id } = await res.json();
+      organizationIds.push(id);
+      return id;
+    }
+
+    const email = newEmail("partner");
+    const signup = await register(email, "firstClick");
+    assert.ok(signup.headers.getSetCookie().some((line) => /^dub_id=;.*Max-Age=0/i.test(line)), "plugin consumes the click");
+    assert.equal(requests.length, 0);
+    // A new session without the original cookie still uses the signup claim. Later clicks cannot overwrite it.
+    const cookie = cookieHeader(await register(email, "differentClick"));
+    const signupAt = (await db.query.verification.findFirst({
+      where: { value: "firstClick" }, columns: { createdAt: true },
+    }).then(requireRow)).createdAt.toISOString();
+    const teamId = await createTeam(cookie);
+    assert.deepEqual(requests, [{
+      url: "https://api.dub.co/track/lead", method: "POST", auth: "Bearer dub_test_fixture",
+      body: {
+        customerExternalId: teamId, clickId: "firstClick", eventName: "Sign Up", mode: "wait",
+        customerName: null, customerEmail: null, customerAvatar: null, metadata: { signupAt },
+      },
+    }]);
+    assert.equal(await db.$count(tables.verification, eq(tables.verification.id, `waka-dub-lead:${teamId}`)), 0);
+    await createTeam(cookie);
+    await createTeam(cookieHeader(await register(newEmail("dub-invited"), "privateClick", "/login?next=%2Finvite%2Fprivate")));
+    await createTeam(cookieHeader(await register(newEmail("dub-invalid"), "invalid!")));
+    assert.equal(requests.length, 1);
+    assert.equal((await post("/dub/link", { callbackURL: BASE }, { cookie })).status, 404);
+
+    fail = true;
+    const retryId = await createTeam(cookieHeader(await register(newEmail("dub-retry"), "retry")));
+    const pending = eq(tables.verification.id, `waka-dub-lead:${retryId}`);
+    assert.equal(await db.$count(tables.verification, pending), 1, "a Dub outage does not lose the lead or fail team creation");
+    fail = false;
+    await deliverDubLead(createDubClient()!, retryId);
+    assert.deepEqual(requests[2], requests[1]);
+    assert.equal(await db.$count(tables.verification, pending), 0, "Dub's null duplicate response completes a retry");
+
+    delete process.env.DUB_API_KEY;
+    resetAuthForTests();
+    await createTeam(cookieHeader(await register(newEmail("dub-off"), "disabledClick")));
+    assert.equal(requests.length, 3);
+  });
+
+  it("creates a real lead in Dub staging", { skip: process.env.WAKA_REAL_DUB !== "1" }, async () => {
+    assert.ok(process.env.DUB_API_KEY?.trim().startsWith("dub_test_"), "Use a Dub staging key");
+    const clickId = process.env.DUB_TEST_CLICK_ID;
+    assert.ok(validDubClick(clickId), "Use a fresh staging partner click");
+    const dub = createDubClient();
+    assert.ok(dub);
+    const email = newEmail("dub-staging");
+    const signup = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) }, { cookie: `dub_id=${clickId}` });
+    assert.equal(signup.status, 200);
+    const team = await post("/organization/create", { name: "Staging", slug: randomUUID() }, { cookie: cookieHeader(signup) });
+    assert.equal(team.status, 200);
+    const { id } = await team.json();
+    organizationIds.push(id);
+    const customer = await dub.customers.get({ id: `ext_${id}` });
+    assert.equal(customer.externalId, id);
   });
 });
 

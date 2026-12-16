@@ -1450,8 +1450,8 @@
         "body": "Envie seu site ou perfil nas redes sociais e descreva uma tarefa que mostraria ao cliente. Se a inscrição for aprovada, alguém da equipe vai ajudar você a registrar as indicações."
       },
       {
-        "title": "Obtenha a confirmação antes do primeiro pagamento",
-        "body": "Envie à equipe de parcerias o nome da empresa, o e-mail de cadastro e o nome da pessoa de contato. Respondemos em até um dia útil. Vale o horário da confirmação."
+        "title": "Indique um cliente",
+        "body": "Envie seu link pessoal antes de o cliente se cadastrar. Ainda não tem um link? Mande para a equipe de parcerias o nome da empresa, o e-mail de cadastro e o nome do contato. Respondemos em até um dia útil."
       },
       {
         "title": "Confira o extrato",
@@ -1468,8 +1468,8 @@
           "a": "Todos os parceiros recebem os mesmos 20% sobre o valor efetivamente pago pelo plano Team, pelos pacotes de recarga e pelas recargas automáticas, sem contar impostos e reembolsos. Créditos grátis, instalações em infraestrutura própria e contas usadas pela sua empresa não geram comissão."
         },
         {
-          "q": "Quando a indicação começa a valer?",
-          "a": "No início do piloto, só aceitamos indicações por e-mail. Obtenha a confirmação da equipe de parcerias antes do primeiro pagamento do cliente. Vale o horário do e-mail de confirmação. Se o cliente não pagar em até 60 dias após a confirmação, a reserva expira. Os links individuais serão liberados após os testes."
+          "q": "Quando a indicação por e-mail começa a valer?",
+          "a": "A equipe de parcerias precisa confirmar a indicação antes do primeiro pagamento do cliente. A partir da confirmação, a indicação fica reservada para você por 60 dias. Se o cliente não pagar nesse prazo, a reserva expira."
         },
         {
           "q": "Quais clientes não podem ser indicados?",
@@ -1497,7 +1497,7 @@
         },
         {
           "q": "Posso compartilhar um link de indicação?",
-          "a": "Por enquanto, use o e-mail. Quando seu link estiver ativo, compartilhe-o antes do cadastro. Vale o último link de parceiro em que o cliente clicou antes de se cadastrar. Se também houver indicação por e-mail, vale o que ocorreu primeiro, a confirmação por e-mail ou o cadastro."
+          "a": "Sim, assim que seu link estiver ativo. Vale o último link de parceiro em que o cliente clicou nos 90 dias anteriores ao cadastro. Se também houver uma indicação por e-mail, vale o que aconteceu primeiro, a confirmação por e-mail ou o cadastro."
         }
       ]
     },

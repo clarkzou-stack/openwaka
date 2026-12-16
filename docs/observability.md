@@ -139,6 +139,10 @@ The schedule runs on the [reminder cadence](scheduled-tasks.md) (every minute ou
 
 The meter provider is created on the first point in each Node process and never on Edge. Counters are cumulative (the exporter's default, `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` overrides it), which Prometheus ingests without a delta-to-cumulative step. Each gauge is exported only in the collection after an observation ([`freshGauges`](../apps/web/lib/event-metrics.ts)): a cumulative gauge would repeat its last value from a warm instance after the schedule stopped, hiding a missing heartbeat. Every process gets its own `service.instance.id`, so counters from concurrent serverless instances stay separate series (Prometheus `instance` label) instead of looking like resets; aggregate over `instance` in queries. Points export every 60 seconds in a long-lived server. Both schedules flush at the end of a tick. On Vercel, `onRequestError` flushes before returning and model observations use `waitUntil` for the flush. For a missing reminder heartbeat, use a window longer than the deployment's [schedule cadence and jitter](scheduled-tasks.md#how-runs-are-triggered). Export failures are swallowed.
 
+## Partner attribution (Dub)
+
+[Setup, failure recovery and staging checks](deploy/dub.md) cover the Better Auth signup hook and the Stripe connection. In Dub Events, follow the original click to one `Sign Up` lead per eligible team and then to Stripe sales. The public application goes to Dub Partners directly. Applying to the program, opening a calculator and signing in again produce no customer leads. PostHog payment events are independent.
+
 ## Product analytics (PostHog)
 
 PostHog measures the public website, the sign-up funnel, and what teams do next: connect chat apps and connectors, schedule tasks and pay. It needs a project key and an ingestion host (`https://us.i.posthog.com` or `https://eu.i.posthog.com`) for each SDK; with either missing that SDK does nothing. Use ingestion project keys, never personal API keys.

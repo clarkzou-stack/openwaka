@@ -51,6 +51,8 @@ describe("isMetaPixelExcludedUrl", () => {
 
   it("excludes secret token-bearing, document, and OAuth callback URLs", () => {
     for (const [pathname, search] of [
+      ["/experts", "?dub_id=partnerClick"],
+      ["/pricing", "?utm_source=demo&via=partner"],
       ["/invite/inv_secret_123", ""],
       ["/join/tok_secret_456", ""],
       ["/connect/sealed_token", ""],

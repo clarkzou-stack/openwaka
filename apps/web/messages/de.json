@@ -1450,8 +1450,8 @@
         "body": "Verlinken Sie Ihre Website oder Ihr Social-Media-Profil und beschreiben Sie eine Aufgabe für die Demo. Nach der Zusage hilft Ihnen eine feste Ansprechperson, Empfehlungen anzumelden."
       },
       {
-        "title": "Vor der ersten Zahlung bestätigen lassen",
-        "body": "Schicken Sie dem Partnerteam Firmennamen, E-Mail-Adresse der Registrierung und Ansprechperson. Wir antworten innerhalb eines Werktags. Maßgeblich ist der Zeitpunkt unserer Bestätigung."
+        "title": "Kunden empfehlen",
+        "body": "Schicken Sie Ihrem Kunden vor der Registrierung Ihren persönlichen Link. Noch keinen Link erhalten? Senden Sie uns den Firmennamen, die E-Mail-Adresse für die Registrierung und den Namen der Kontaktperson per E-Mail. Wir antworten innerhalb eines Werktags."
       },
       {
         "title": "Abrechnung prüfen",
@@ -1468,8 +1468,8 @@
           "a": "Alle Partner erhalten einheitlich 20 % auf die tatsächlich gezahlten Beträge für den Team-Tarif, Aufladepakete und automatische Aufladungen. Steuern und Erstattungen werden abgezogen. Kostenlose Credits, selbst gehostete Installationen und Konten Ihres eigenen Unternehmens sind ausgeschlossen."
         },
         {
-          "q": "Ab wann gilt meine Empfehlung?",
-          "a": "Zu Beginn der Pilotphase nehmen wir Empfehlungen nur per E-Mail an. Die Bestätigung des Partnerteams muss vor der ersten Zahlung vorliegen. Es zählt der Zeitpunkt der Bestätigung. Zahlt der Kunde danach 60 Tage lang nicht, verfällt die Reservierung. Persönliche Links folgen nach Abschluss der Tests."
+          "q": "Ab wann gilt eine Empfehlung per E-Mail?",
+          "a": "Lassen Sie sich die Empfehlung vor der ersten Zahlung vom Partnerteam bestätigen. Ab der Bestätigung ist die Empfehlung 60 Tage lang für Sie reserviert. Geht bis dahin keine Zahlung ein, verfällt die Reservierung."
         },
         {
           "q": "Welche Kunden sind ausgeschlossen?",
@@ -1497,7 +1497,7 @@
         },
         {
           "q": "Kann ich einen Empfehlungslink teilen?",
-          "a": "Nutzen Sie vorerst E-Mail. Sobald Ihr Link aktiv ist, teilen Sie ihn vor der Registrierung. Es zählt der letzte Partnerlink, den der Kunde vor der Registrierung angeklickt hat. Liegt auch eine Empfehlung per E-Mail vor, entscheidet der frühere Zeitpunkt von E-Mail-Bestätigung und Registrierung."
+          "a": "Ja, sobald Ihr Link aktiv ist. Entscheidend ist der letzte Partnerlink, den der Kunde in den 90 Tagen vor der Registrierung angeklickt hat. Liegt auch eine Empfehlung per E-Mail vor, zählt der frühere der beiden Zeitpunkte, also die Bestätigung per E-Mail oder die Registrierung."
         }
       ]
     },

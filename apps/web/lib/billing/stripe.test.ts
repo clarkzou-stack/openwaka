@@ -87,6 +87,14 @@ for (const currency of ["brl", "usd"] as const) {
       resetAuthForTests();
     });
 
+    const previousKey = process.env.DUB_API_KEY;
+    if (currency === "brl") process.env.DUB_API_KEY = "dub_test_fixture";
+    else delete process.env.DUB_API_KEY;
+    resetAuthForTests();
+    t.after(() => {
+      if (previousKey === undefined) delete process.env.DUB_API_KEY;
+      else process.env.DUB_API_KEY = previousKey;
+    });
     const selected = currency === "brl" ? brazil : basic;
     const stripe = getStripeConnection()!.stripe;
     t.mock.method(stripe.prices, "list", async function* () {
@@ -112,7 +120,7 @@ for (const currency of ["brl", "usd"] as const) {
       },
       body: JSON.stringify({
         plan: currency === "brl" ? "brazil" : "basic", customerType: "organization", referenceId: teamId,
-        metadata: { origin: "billing_test" },
+        metadata: { origin: "billing_test", dubCustomerExternalId: otherId, dubClickId: "forged" },
         currency: currency === "brl" ? "usd" : "brl",
       }),
     }));
@@ -132,7 +140,7 @@ for (const currency of ["brl", "usd"] as const) {
     } : undefined);
     const subscription = await db.query.subscription.findFirst({ where: { referenceId: teamId } }).then(requireRow);
     const metadata = { subscriptionId: subscription.id, userId: adminId, referenceId: teamId, origin: "billing_test" };
-    assert.deepEqual(params.metadata, metadata);
+    assert.deepEqual(params.metadata, currency === "brl" ? { ...metadata, dubCustomerExternalId: teamId } : metadata);
     assert.deepEqual(params.subscription_data?.metadata, metadata);
     assert.deepEqual(params.subscription_data?.billing_mode, currency === "brl" ? { type: "classic" } : undefined);
   });
