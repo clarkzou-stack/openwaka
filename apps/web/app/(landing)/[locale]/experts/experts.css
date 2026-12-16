@@ -4,23 +4,45 @@
   align-items: center;
   gap: 5%;
 }
-.partner-hero { padding-block: clamp(44px, 5.6vw, 92px); }
-.partner-kicker, .partner-heading a, .commission-fields button {
+.partner-hero { padding-block: clamp(36px, 3.6vw, 68px); }
+.editorial .partner-hero .spot-art { aspect-ratio: 1; height: auto; }
+.partner-byline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-bottom: 24px; }
+.partner-example { margin-top: 20px; font-size: 15px; line-height: 1.5; color: #524f49; }
+.partner-example strong { color: var(--blue); }
+.partner-demos {
+  display: grid;
+  grid-template-columns: .95fr 1fr 1fr;
+  gap: 30px 5%;
+  border-top: 1px solid var(--rule);
+  padding-block: clamp(40px, 5vw, 80px);
+}
+.partner-demos > div { display: flex; flex-direction: column; align-items: flex-start; }
+.partner-demos p { color: #524f49; line-height: 1.65; margin-block: 12px; text-wrap: pretty; }
+.partner-demos a { margin-top: auto; min-height: 44px; }
+.partner-demos a svg { flex-shrink: 0; }
+@media (max-width: 1000px) {
+  .partner-actions { column-gap: 14px; font-size: 14px; }
+  .partner-hero .ink-button { padding-inline: 16px; }
+  .partner-demos { grid-template-columns: 1fr 1fr; }
+  .partner-demos h2 { grid-column: 1 / -1; }
+}
+.partner-kicker, .partner-demos a, .partner-heading a, .commission-fields button {
   color: var(--blue);
   font-size: 15px;
   font-weight: 650;
 }
-.partner-kicker { margin-bottom: 20px; }
+#partner-title { font-size: clamp(44px, 5.45vw, 88px); line-height: 1; }
+#partner-title:lang(zh) { font-size: clamp(36px, 4.6vw, 76px); line-height: 1.2; }
 .partner-hero h1 em { display: block; color: var(--blue); }
 .partner-hero:lang(zh) em { font-style: normal; }
 .partner-lead { max-width: 52ch; font-size: clamp(17px, 1.3vw, 20px); line-height: 1.65; margin-block: 24px 28px; text-wrap: pretty; }
 .partner-pilot, .partner-note, .partner-dialog p { color: #605e57; font-size: 14px; line-height: 1.6; }
-.partner-pilot, .partner-note { margin-top: 18px; }
+.partner-note { margin-top: 18px; }
 .partner-section { padding-block: clamp(56px, 6vw, 100px); }
 .partner-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin-bottom: 32px; }
 .partner-heading p, .partner-process p { max-width: 60ch; line-height: 1.65; margin-top: 12px; color: #524f49; }
-.partner-heading a, .commission-fields button { display: inline-flex; align-items: center; gap: 6px; }
-.partner-heading a:hover, .commission-fields button:hover { text-decoration: underline; }
+.partner-demos a, .partner-heading a, .commission-fields button { display: inline-flex; align-items: center; gap: 6px; }
+.partner-demos a:hover, .partner-heading a:hover, .commission-fields button:hover { text-decoration: underline; }
 .commission-sheet {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -83,7 +105,7 @@
 .partner-process ol { margin-top: 36px; }
 .partner-process li { border-top: 1px solid var(--rule); display: flex; gap: 24px; padding: 24px 0; }
 .partner-process li > span { color: var(--blue); font: 400 32px/1 var(--display); min-width: 1em; }
-.partner-process h3 { font-size: 20px; font-weight: 650; letter-spacing: -.02em; }
+.partner-demos h3, .partner-process h3 { font-size: 20px; font-weight: 650; letter-spacing: -.02em; }
 .partner-support { text-align: center; text-wrap: balance; }
 .partner-support img { max-width: 360px; margin: auto auto 20px; }
 .night-sky .partner-closing-button { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 650; }
@@ -105,8 +127,9 @@ body:has(.partner-dialog[open]) { overflow: hidden; }
   .partner-hero, .partner-process { grid-template-columns: 1fr; gap: 28px; }
   .partner-hero { padding-block: 32px 40px; }
   .partner-hero .spot-art { max-width: 320px; margin: auto; }
-  .partner-kicker { margin-bottom: 14px; }
-  .partner-hero .ink-button { padding-inline: 18px; }
+  .partner-byline { margin-bottom: 18px; }
+  .partner-demos { grid-template-columns: 1fr; }
+  .partner-demos p { margin-bottom: 4px; }
   .partner-lead { margin-block: 18px 20px; }
   .partner-heading { margin-bottom: 24px; }
   .partner-support img { max-width: 240px; }

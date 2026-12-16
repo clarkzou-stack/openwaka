@@ -2,23 +2,22 @@
 
 import { useRef, useState } from "react";
 import { ArrowRight, Download, RotateCcw, X } from "lucide-react";
-import { COMMISSION_MONTHS, RATE_PERCENT, commissionEstimate } from "./commission";
-import { DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS } from "./pricing-copy";
+import { COMMISSION_MONTHS, RATE_PERCENT, TOP_UP_STEP, commissionEstimate } from "./commission";
+import { DEFAULT_TEAM_TIER_ID, TEAM_TIERS } from "./pricing-copy";
 import { PRIMARY_BUTTON } from "./palette";
 import type en from "@/messages/en.json";
 import type { Locale } from "@/lib/locale";
 
 type Copy = typeof en.Experts;
-const topUpStep = Math.min(...TOP_UP_PACKS.map((pack) => pack.priceUsd));
 
 export function CommissionCalculator({ copy, locale }: { copy: Copy["calc"]; locale: Locale }) {
   const [clients, setClients] = useState("1");
   const [months, setMonths] = useState(COMMISSION_MONTHS);
   const [plan, setPlan] = useState(DEFAULT_TEAM_TIER_ID);
-  const [topUp, setTopUp] = useState(String(topUpStep));
+  const [topUp, setTopUp] = useState(String(TOP_UP_STEP));
   const tier = TEAM_TIERS.find((item) => item.id === plan)!;
   const extra = Number(topUp);
-  const validTopUp = /^\d+$/.test(topUp) && Number.isSafeInteger(extra) && extra % topUpStep === 0;
+  const validTopUp = /^\d+$/.test(topUp) && Number.isSafeInteger(extra) && extra % TOP_UP_STEP === 0;
   const validClients = /^[1-9]\d{0,3}$/.test(clients);
   const valid = validClients && validTopUp;
   const estimate = valid ? commissionEstimate(Number(clients), tier.priceUsd, extra, months) : null;
@@ -30,7 +29,7 @@ export function CommissionCalculator({ copy, locale }: { copy: Copy["calc"]; loc
     setClients("1");
     setMonths(COMMISSION_MONTHS);
     setPlan(DEFAULT_TEAM_TIER_ID);
-    setTopUp(String(topUpStep));
+    setTopUp(String(TOP_UP_STEP));
   }
 
   return (
@@ -49,13 +48,13 @@ export function CommissionCalculator({ copy, locale }: { copy: Copy["calc"]; loc
         <div>
           <label htmlFor="partner-topups">
             {copy.topups}
-            <input id="partner-topups" type="number" min={0} step={topUpStep} inputMode="numeric" required value={topUp}
+            <input id="partner-topups" type="number" min={0} step={TOP_UP_STEP} inputMode="numeric" required value={topUp}
               aria-invalid={!validTopUp} aria-describedby={validTopUp ? "topups-hint" : "topups-hint topups-error"}
               onChange={(e) => setTopUp(e.target.value)} />
           </label>
           <p id="topups-hint">{copy.topUpHint}</p>
           {!validTopUp && <p role="alert" className="text-sm text-destructive" id="topups-error">
-            {copy.invalidTopUp.replace("{step}", money.format(topUpStep))}
+            {copy.invalidTopUp.replace("{step}", money.format(TOP_UP_STEP))}
           </p>}
         </div>
         <label className="commission-months">

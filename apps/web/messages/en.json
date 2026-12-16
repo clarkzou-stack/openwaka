@@ -1404,13 +1404,25 @@
     "dismiss": "Close"
   },
   "Experts": {
-    "intro": "For consultants, agencies and community organizers. Introduce a new team to Waka and earn 20% of eligible payments for 12 months from their first payment.",
+    "intro": "Refer a new team and earn 20% on eligible Team subscriptions and credit top-ups for 12 months from the first payment.",
     "pilot": "Pilot · Jan 1 – Jun 30, 2027",
     "headline": "Bring your clients",
     "accent": "to Waka.",
     "prepare": "Prepare an application",
     "apply": "Apply to join",
     "estimate": "Estimate commission",
+    "example": "One client spending {spend} a month could earn you <amount>{total} in a year</amount>.",
+    "show": "What would you show a client?",
+    "agency": {
+      "title": "Consultants and agencies",
+      "body": "Start with the Monday sales meeting. Have Waka post last week’s revenue, new signups and the biggest changes in Slack before the team meets.",
+      "link": "See Waka in Slack"
+    },
+    "creator": {
+      "title": "Creators and community leads",
+      "body": "Walk your audience through a prospect search. Pick an industry and a city, then show how Waka finds companies and explains why each one fits.",
+      "link": "Explore the prospecting playbook"
+    },
     "calc": {
       "title": "What could you earn?",
       "intro": "This example starts with no carryover. All clients start paying in the same month and spend the same amount each month.",
@@ -1431,11 +1443,11 @@
       "topUpHint": "Total of one-time and automatic top-ups in USD",
       "invalidTopUp": "Enter 0 or a positive multiple of {step}."
     },
-    "steps": "How referrals work",
+    "steps": "From application to first payout",
     "flow": [
       {
-        "title": "Introduce Waka",
-        "body": "Show a client how Waka can help with a task they already do, like posting a weekly sales report in Slack."
+        "title": "Apply on Dub",
+        "body": "Share your website or social profile and a task you’d show a client. Once approved, you’ll have a partner contact to help you register referrals."
       },
       {
         "title": "Get confirmation before the first payment",
@@ -1478,11 +1490,19 @@
         {
           "q": "What are the sales rules?",
           "a": "Use the prices on the Waka website. No discounts or cashback. Only promise features listed on the site. Don’t send spam or unauthorized marketing emails on Waka’s behalf. Violations result in reversal of the related commissions and termination of the partnership."
+        },
+        {
+          "q": "Can I charge for setup or training?",
+          "a": "Yes. You set your fees and bill your client directly. The 20% commission only applies to eligible payments the client makes to Waka."
+        },
+        {
+          "q": "Can I share a referral link?",
+          "a": "For now, use email. Once you have an active link, share it before signup. The last partner link a client clicks before signing up gets credit. If someone also registered the client by email, the earlier of email confirmation and signup wins."
         }
       ]
     },
     "closing": "Who would you introduce to Waka?",
-    "closingBody": "Tell us about the teams you work with and the first task you’d show them.",
+    "closingBody": "Tell us who you work with and what you’d demo first. A public example helps. Keep confidential client details out of your application.",
     "draft": {
       "title": "Partner application",
       "note": "Applications haven’t opened yet. Save a draft on this device. Nothing is sent to Waka. Leave out client details.",

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getMessages } from "next-intl/server";
+import { getMessages, getTranslations } from "next-intl/server";
 import { ArrowDown, ArrowUpRight, ChevronDown, Download, Mail } from "lucide-react";
+import { partnerExample } from "@/components/landing/commission";
 import { ApplicationButton, ApplicationDraft, CommissionCalculator } from "@/components/landing/experts-controls";
 import { Illustration } from "@/components/landing/illustration";
 import { LANDING_FRAME, LandingFaq, LandingPageShell } from "@/components/landing/landing-primitives";
@@ -28,7 +29,14 @@ export default async function ExpertsPage({ params }: Props) {
   if (!showPartnerProgram) notFound();
   const locale = (await params).locale as Locale;
   const { Experts: copy, Product } = await getMessages();
+  const t = await getTranslations("Experts");
+  const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const { template } = copy;
+  const demos = [
+    { ...copy.agency, href: localePath("/", locale) + "#demo-slack" },
+    { ...copy.creator, href: localePath("/solutions/b2b-lead-finder", locale) },
+  ];
+  const flow = applicationUrl ? copy.flow : [{ title: copy.prepare, body: copy.draft.note }, ...copy.flow.slice(1)];
   const email = [template.subject, template.body].join("\n\n");
   const application = { label: applicationUrl ? copy.apply : copy.prepare, url: applicationUrl };
   const faq = {
@@ -45,18 +53,36 @@ export default async function ExpertsPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faq).replace(/</g, "\\u003c") }} />
       <section aria-labelledby="partner-title" className={LANDING_FRAME + " partner-hero"}>
         <div>
-          <p className="partner-kicker">{Product.shared.menu.resources.partners.menu}</p>
+          <div className="partner-byline">
+            <p className="partner-kicker">{Product.shared.menu.resources.partners.menu}</p>
+            <p className="partner-pilot">{copy.pilot}</p>
+          </div>
           <h1 id="partner-title">{copy.headline} <em>{copy.accent}</em></h1>
           <p className="partner-lead">{copy.intro}</p>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="partner-actions flex flex-wrap items-center gap-x-6 gap-y-3">
             <ApplicationButton {...application} />
             <a href="#commission" className="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline">
               {copy.estimate}<ArrowDown aria-hidden size={17} />
             </a>
           </div>
-          <p className="partner-pilot">{copy.pilot}</p>
+          <p className="partner-example">
+            {t.rich("example", {
+              spend: money.format(partnerExample.eligible), total: money.format(partnerExample.total),
+              amount: (text) => <strong>{text}</strong>,
+            })}
+          </p>
         </div>
-        <Illustration scene="team" eager />
+        <Illustration scene="experts" eager />
+      </section>
+      <section className={LANDING_FRAME + " partner-demos"} aria-labelledby="demos-title">
+        <h2 id="demos-title">{copy.show}</h2>
+        {demos.map(({ title, body, link, href }) => (
+          <div key={href}>
+            <h3>{title}</h3>
+            <p>{body}</p>
+            <a href={href}>{link}<ArrowUpRight aria-hidden size={16} /></a>
+          </div>
+        ))}
       </section>
       <section id="commission" className="paper-tint" aria-labelledby="commission-title">
         <div className={LANDING_FRAME + " partner-section"}>
@@ -75,11 +101,17 @@ export default async function ExpertsPage({ params }: Props) {
         <div>
           <h2 id="referrals-title">{copy.steps}</h2>
           <ol>
-            {copy.flow.map((step, index) => (
+            {flow.map((step, index) => (
               <li key={step.title}>
                 <span aria-hidden>0{index + 1}</span>
                 <div>
-                  <h3>{step.title}</h3>
+                  <h3>
+                    {index === 0 && applicationUrl ? (
+                      <a href={applicationUrl} className="inline-flex items-center gap-2 text-[var(--blue)] hover:underline">
+                        {step.title}<ArrowUpRight aria-hidden size={18} />
+                      </a>
+                    ) : step.title}
+                  </h3>
                   <p>{step.body}</p>
                   {index === 1 && (
                     <details id="referral-template">
@@ -102,7 +134,7 @@ export default async function ExpertsPage({ params }: Props) {
           </ol>
         </div>
         <div className="partner-support">
-          <Illustration scene="agencies" />
+          <Illustration scene="partner-kit" />
           <h3>{copy.support}</h3>
           <p>{copy.benefits}</p>
         </div>

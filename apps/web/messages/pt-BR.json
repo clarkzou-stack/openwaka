@@ -1404,13 +1404,25 @@
     "dismiss": "Fechar"
   },
   "Experts": {
-    "intro": "Para consultores, agências e quem organiza comunidades. Indique a Waka a uma nova equipe e ganhe 20% dos pagamentos elegíveis por 12 meses a partir do primeiro pagamento.",
+    "intro": "Indique a Waka a uma nova equipe e ganhe 20% sobre assinaturas do plano Team e recargas de créditos elegíveis por 12 meses a partir do primeiro pagamento.",
     "pilot": "Piloto · 1º de jan. a 30 de jun. de 2027",
     "headline": "Traga seus clientes",
     "accent": "para a Waka.",
     "prepare": "Preparar inscrição",
     "apply": "Quero me inscrever",
     "estimate": "Simular comissão",
+    "example": "Se um cliente gastar {spend} por mês, você pode ganhar <amount>{total} em um ano</amount>.",
+    "show": "O que mostrar ao cliente?",
+    "agency": {
+      "title": "Consultores e agências",
+      "body": "Comece pela reunião de vendas de segunda-feira. Peça à Waka que publique no Slack a receita, os novos cadastros e as principais mudanças da semana anterior.",
+      "link": "Veja a Waka no Slack"
+    },
+    "creator": {
+      "title": "Criadores e líderes de comunidade",
+      "body": "Mostre ao seu público como encontrar clientes. Escolha um setor e uma cidade e veja quais empresas a Waka encontra e por que elas combinam com o perfil.",
+      "link": "Conheça o guia de prospecção"
+    },
     "calc": {
       "title": "Quanto você pode ganhar?",
       "intro": "A simulação começa sem saldo acumulado. Todos os clientes começam a pagar no mesmo mês e gastam o mesmo valor todo mês.",
@@ -1431,11 +1443,11 @@
       "topUpHint": "Soma das recargas avulsas e automáticas em USD",
       "invalidTopUp": "Digite 0 ou um múltiplo positivo de {step}."
     },
-    "steps": "Como funcionam as indicações",
+    "steps": "Da inscrição à primeira comissão",
     "flow": [
       {
-        "title": "Apresente a Waka",
-        "body": "Mostre como a Waka pode ajudar o cliente com uma tarefa do dia a dia, como publicar o relatório semanal de vendas no Slack."
+        "title": "Inscreva-se no Dub",
+        "body": "Envie seu site ou perfil nas redes sociais e descreva uma tarefa que mostraria ao cliente. Se a inscrição for aprovada, alguém da equipe vai ajudar você a registrar as indicações."
       },
       {
         "title": "Obtenha a confirmação antes do primeiro pagamento",
@@ -1478,11 +1490,19 @@
         {
           "q": "Quais são as regras de venda?",
           "a": "Use os preços do site da Waka. Não ofereça descontos nem cashback. Prometa apenas recursos que constem no site. Não envie spam nem e-mails de marketing em nome da Waka sem autorização. O descumprimento dessas regras leva à devolução das comissões correspondentes e ao fim da parceria."
+        },
+        {
+          "q": "Posso cobrar pela configuração ou pelo treinamento?",
+          "a": "Sim. Você define o preço e cobra diretamente do cliente. A comissão de 20% só incide sobre os pagamentos elegíveis que ele faz à Waka."
+        },
+        {
+          "q": "Posso compartilhar um link de indicação?",
+          "a": "Por enquanto, use o e-mail. Quando seu link estiver ativo, compartilhe-o antes do cadastro. Vale o último link de parceiro em que o cliente clicou antes de se cadastrar. Se também houver indicação por e-mail, vale o que ocorreu primeiro, a confirmação por e-mail ou o cadastro."
         }
       ]
     },
     "closing": "A quem você apresentaria a Waka?",
-    "closingBody": "Conte com quais equipes você trabalha e qual tarefa mostraria a elas primeiro.",
+    "closingBody": "Conte com quem você trabalha e o que mostraria primeiro. Se tiver um exemplo público, envie o link. Não inclua informações confidenciais dos clientes.",
     "draft": {
       "title": "Inscrição no programa de parceiros",
       "note": "As inscrições ainda não abriram. Você pode salvar um rascunho neste dispositivo. Nada será enviado à Waka. Não inclua dados de clientes.",

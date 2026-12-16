@@ -9,7 +9,7 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   t.assert.equal(await page.locator('meta[name="robots"][content*="noindex"]').count(), 0);
   t.assert.equal(await result.locator("output").innerText(), "$180");
   t.assert.match(await result.innerText(), /Month 4/);
-  await t.screenshot(page, "partner-page", { caption: "Partner program and the default commission example.", fullPage: false });
+  t.assert.match(await page.locator(".partner-example").innerText(), /\$75.*\$180/);
   await page.getByRole("link", { name: "Estimate commission" }).click();
   await page.locator("#partner-months").press("Home");
   t.assert.equal(await result.locator("output").innerText(), "$15");
@@ -35,6 +35,9 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   t.assert.equal(await result.locator("output").innerText(), "$180");
   t.assert.match(await result.innerText(), /\$75 × 20% × 12/);
   await t.screenshot(page, "partner-estimate", { caption: "The fourth month crosses the payout threshold.", fullPage: false });
+  // Capture the hero after exercising the controls. Playwright temporarily changes input styles during screenshots.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await t.screenshot(page, "partner-page", { caption: "Partner program and the default commission example.", fullPage: false });
   const faq = page.locator("#faq");
   await faq.locator("summary").nth(1).click();
   t.assert.match(await faq.locator("details[open]").innerText(), /email referrals only.*60 days/);
@@ -43,7 +46,7 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
-test("web: both application links lead to the OpenWaka channel in all four languages", async (t) => {
+test("web: all application links lead to the OpenWaka channel in all four languages", async (t) => {
   const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
   await page.goto("/zh");
   await page.locator('header button[aria-haspopup="dialog"]').click({ timeout: 60_000 });
@@ -56,8 +59,16 @@ test("web: both application links lead to the OpenWaka channel in all four langu
     if (prefix !== "/zh") await page.goto(prefix + "/experts");
     await page.locator(".commission-result").waitFor();
     t.assert.equal(await page.locator(".partner-hero a[href^=https]").getAttribute("href"), channel);
+    t.assert.equal(await page.locator(".partner-process h3 a").getAttribute("href"), channel);
     t.assert.equal(await page.locator(".partner-closing-button").getAttribute("href"), channel);
     t.assert.equal(await page.locator("#partner-application").count(), 0);
+    t.assert.equal(await page.locator(".partner-hero img").getAttribute("src"), "/editorial/experts.webp");
+    t.assert.equal(await page.locator(".partner-support img").getAttribute("src"), "/editorial/partner-kit.webp");
+    const example = await page.locator(".partner-example").innerText();
+    t.assert.ok(example.includes(await page.locator(".commission-result output").innerText()));
+    t.assert.deepEqual(await page.locator(".partner-demos a").evaluateAll(links => links.map(a => a.getAttribute("href"))), [
+      (prefix || "/") + "#demo-slack", prefix + "/solutions/b2b-lead-finder",
+    ]);
     if (prefix === "/zh") {
       await t.screenshot(page, "partner-mobile", { caption: "The mobile application link opens the OpenWaka program on Dub.", fullPage: false });
     }

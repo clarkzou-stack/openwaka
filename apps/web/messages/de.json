@@ -1404,13 +1404,25 @@
     "dismiss": "Schließen"
   },
   "Experts": {
-    "intro": "Für Berater, Agenturen und Community-Organisatoren. Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie 12 Monate lang 20 % auf alle anrechenbaren Zahlungen.",
+    "intro": "Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",
     "pilot": "Pilotphase · 1. Jan. bis 30. Juni 2027",
     "headline": "Bringen Sie Kunden",
     "accent": "zu Waka.",
     "prepare": "Bewerbung vorbereiten",
     "apply": "Jetzt bewerben",
     "estimate": "Provision berechnen",
+    "example": "Gibt ein Kunde monatlich {spend} aus, können Sie <amount>{total} im Jahr</amount> verdienen.",
+    "show": "Was zeigen Sie Ihren Kunden?",
+    "agency": {
+      "title": "Berater und Agenturen",
+      "body": "Nehmen Sie das Vertriebsmeeting am Montag. Waka postet vorher den Umsatz, die Neuanmeldungen und die wichtigsten Veränderungen der Vorwoche in Slack.",
+      "link": "Waka in Slack ansehen"
+    },
+    "creator": {
+      "title": "Content Creator und Community-Leiter",
+      "body": "Zeigen Sie Ihrem Publikum, wie Sie Neukunden finden. Wählen Sie eine Branche und eine Stadt. Waka sucht passende Firmen und begründet die Auswahl.",
+      "link": "Leitfaden zur Neukundensuche"
+    },
     "calc": {
       "title": "Wie viel können Sie verdienen?",
       "intro": "Das Beispiel startet ohne Restguthaben. Alle Kunden zahlen ab demselben Monat jeden Monat den gleichen Betrag.",
@@ -1431,11 +1443,11 @@
       "topUpHint": "Einmalige und automatische Aufladungen zusammen in USD",
       "invalidTopUp": "Geben Sie 0 oder ein positives Vielfaches von {step} ein."
     },
-    "steps": "So funktionieren Empfehlungen",
+    "steps": "Von der Bewerbung zur ersten Auszahlung",
     "flow": [
       {
-        "title": "Waka vorstellen",
-        "body": "Zeigen Sie einem Kunden, wie Waka bei einer vertrauten Aufgabe hilft, etwa den wöchentlichen Umsatzbericht in Slack zu veröffentlichen."
+        "title": "Bei Dub bewerben",
+        "body": "Verlinken Sie Ihre Website oder Ihr Social-Media-Profil und beschreiben Sie eine Aufgabe für die Demo. Nach der Zusage hilft Ihnen eine feste Ansprechperson, Empfehlungen anzumelden."
       },
       {
         "title": "Vor der ersten Zahlung bestätigen lassen",
@@ -1478,11 +1490,19 @@
         {
           "q": "Welche Regeln gelten für den Vertrieb?",
           "a": "Es gelten die Preise auf der Waka-Website. Rabatte und Cashback sind ausgeschlossen. Versprechen Sie nur Funktionen, die auf der Website stehen. Versenden Sie weder Spam noch unerlaubte Werbe-E-Mails im Namen von Waka. Bei Verstößen fordern wir die betroffenen Provisionen zurück und beenden die Partnerschaft."
+        },
+        {
+          "q": "Kann ich Einrichtung und Schulung separat abrechnen?",
+          "a": "Ja. Sie legen die Preise fest und rechnen direkt mit Ihren Kunden ab. Die 20 % Provision gelten nur für anrechenbare Zahlungen an Waka."
+        },
+        {
+          "q": "Kann ich einen Empfehlungslink teilen?",
+          "a": "Nutzen Sie vorerst E-Mail. Sobald Ihr Link aktiv ist, teilen Sie ihn vor der Registrierung. Es zählt der letzte Partnerlink, den der Kunde vor der Registrierung angeklickt hat. Liegt auch eine Empfehlung per E-Mail vor, entscheidet der frühere Zeitpunkt von E-Mail-Bestätigung und Registrierung."
         }
       ]
     },
     "closing": "Wem würden Sie Waka vorstellen?",
-    "closingBody": "Erzählen Sie uns, mit welchen Teams Sie arbeiten und welche Aufgabe Sie ihnen zuerst zeigen würden.",
+    "closingBody": "Erzählen Sie uns, mit welchen Teams Sie arbeiten und was Sie zuerst zeigen würden. Ein öffentliches Beispiel hilft. Geben Sie keine vertraulichen Kundendaten an.",
     "draft": {
       "title": "Bewerbung als Partner",
       "note": "Bewerbungen sind noch nicht möglich. Sie können einen Entwurf auf diesem Gerät speichern. Waka erhält keine Daten. Bitte lassen Sie Kundendaten weg.",
