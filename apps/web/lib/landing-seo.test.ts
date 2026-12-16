@@ -38,7 +38,7 @@ describe("public page addresses", () => {
     for (const invalid of ["", " ", "https://user@partners.dub.co/x", "blob:https://partners.dub.co/x", "https://partners.dub.co", "http://partners.dub.co/x", "https://partners.dub.co.example.org/x"]) {
       assert.equal(dubApplication(invalid), undefined);
     }
-    if (!applicationUrl && process.env.NODE_ENV !== "development") assert.equal(showPartnerProgram, false);
+    assert.equal(showPartnerProgram, !!applicationUrl);
   });
 
   it("uses the configured public origin and defaults to the official site", () => {

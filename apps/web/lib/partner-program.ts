@@ -1,4 +1,4 @@
-/** An explicit blank or invalid override disables hosted applications. */
+/** An explicit blank or invalid override disables hosted applications and hides the partner page. */
 export function dubApplication(value = "https://partners.dub.co/openwaka/channel") {
   if (!value || !URL.canParse(value)) return;
   const url = new URL(value);
@@ -8,7 +8,7 @@ export function dubApplication(value = "https://partners.dub.co/openwaka/channel
 }
 
 export const applicationUrl = dubApplication(process.env.WAKA_PARTNER_APPLICATION_URL);
-export const showPartnerProgram = process.env.NODE_ENV === "development" || !!applicationUrl;
+export const showPartnerProgram = !!applicationUrl;
 
 /** Referral attribution needs the hosted program and a server-only Dub API key. Read at build time by the public layouts. */
 export function dubAttributionEnabled() {

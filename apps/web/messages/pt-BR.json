@@ -1408,7 +1408,6 @@
     "pilot": "Piloto · 1º de jan. a 30 de jun. de 2027",
     "headline": "Traga seus clientes",
     "accent": "para a Waka.",
-    "prepare": "Preparar inscrição",
     "apply": "Quero me inscrever",
     "estimate": "Simular comissão",
     "example": "Se um cliente gastar {spend} por mês, você pode ganhar <amount>{total} em um ano</amount>.",
@@ -1503,18 +1502,6 @@
     },
     "closing": "A quem você apresentaria a Waka?",
     "closingBody": "Conte com quem você trabalha e o que mostraria primeiro. Se tiver um exemplo público, envie o link. Não inclua informações confidenciais dos clientes.",
-    "draft": {
-      "title": "Inscrição no programa de parceiros",
-      "note": "As inscrições ainda não abriram. Você pode salvar um rascunho neste dispositivo. Nada será enviado à Waka. Não inclua dados de clientes.",
-      "name": "Seu nome",
-      "email": "E-mail profissional",
-      "company": "Empresa ou comunidade",
-      "plan": "Como você apresentaria a Waka?",
-      "hint": "Descreva as equipes com que trabalha e uma tarefa em que a Waka poderia ajudar.",
-      "save": "Baixar rascunho",
-      "saved": "Rascunho preparado neste dispositivo. Nenhuma inscrição foi enviada.",
-      "close": "Fechar"
-    },
     "template": {
       "label": "Ver modelo de e-mail de indicação",
       "download": "Baixar modelo em branco",
