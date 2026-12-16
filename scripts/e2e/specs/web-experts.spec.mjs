@@ -6,7 +6,7 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   await page.goto("/experts");
   const result = page.locator(".commission-result");
   await result.waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex");
+  t.assert.equal(await page.locator('meta[name="robots"][content*="noindex"]').count(), 0);
   t.assert.equal(await result.locator("output").innerText(), "$180");
   t.assert.match(await result.innerText(), /Month 4/);
   await t.screenshot(page, "partner-page", { caption: "Partner program and the default commission example.", fullPage: false });
@@ -43,33 +43,29 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
-test("web: mobile partner applications download a local draft without submitting client data", async (t) => {
+test("web: both application links lead to the OpenWaka channel in all four languages", async (t) => {
   const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
   await page.goto("/zh");
   await page.locator('header button[aria-haspopup="dialog"]').click({ timeout: 60_000 });
   await page.getByRole("dialog").getByRole("link", { name: "合作伙伴计划" }).click();
   await page.waitForURL("**/zh/experts");
-  const open = page.getByRole("button", { name: "准备申请材料" }).first();
-  await open.click();
-  const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
-  await dialog.locator("#draft-name").fill("Example");
-  await dialog.locator("#draft-email").fill("test@example.com");
-  await dialog.locator("#draft-company").fill("Example Studio");
-  await dialog.locator("#draft-plan").fill("演示每周销售报告");
-  await t.screenshot(page, "partner-application", { caption: "The draft stays on this device until intake opens.", fullPage: false });
-  const downloaded = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "下载草稿" }).click();
-  t.assert.equal((await downloaded).suggestedFilename(), "waka-partner-draft.txt");
-  await dialog.getByRole("status").waitFor();
-  await page.keyboard.press("Escape");
-  t.assert.ok(await open.evaluate((el) => el === document.activeElement));
-  for (const prefix of ["", "/pt-br", "/de", "/zh"]) {
-    await page.goto(prefix + "/experts");
+  const channel = "https://partners.dub.co/openwaka/channel";
+  // Exercise navigation without sending a request to the live partner program.
+  await page.route(channel, route => route.fulfill({ contentType: "text/plain", body: "Dub" }));
+  for (const prefix of ["/zh", "", "/pt-br", "/de"]) {
+    if (prefix !== "/zh") await page.goto(prefix + "/experts");
     await page.locator(".commission-result").waitFor();
+    t.assert.equal(await page.locator(".partner-hero a[href^=https]").getAttribute("href"), channel);
+    t.assert.equal(await page.locator(".partner-closing-button").getAttribute("href"), channel);
+    t.assert.equal(await page.locator("#partner-application").count(), 0);
+    if (prefix === "/zh") {
+      await t.screenshot(page, "partner-mobile", { caption: "The mobile application link opens the OpenWaka program on Dub.", fullPage: false });
+    }
     t.assert.equal(await page.locator("footer a[href$='/experts']").first().getAttribute("href"), prefix + "/experts");
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), prefix);
   }
+  await page.locator(".partner-closing-button").click();
+  await page.waitForURL(channel);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
@@ -85,7 +81,7 @@ test("web: email referrals use a local blank template and confirmed pilot terms 
     const template = page.locator("#referral-template");
     await template.locator("summary").press("Enter", { timeout: 60_000 });
     await template.locator("a[download]").waitFor();
-    t.assert.equal(await page.locator("main a[href^='mailto:'], main a[href*='partners.dub.co']").count(), 0);
+    t.assert.equal(await template.locator("a[href^='mailto:'], a[href*='partners.dub.co']").count(), 0);
     t.assert.equal(await template.locator("input,textarea").count(), 0);
     t.assert.ok(await template.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
     if (prefix === "/zh") {
@@ -104,4 +100,32 @@ test("web: email referrals use a local blank template and confirmed pilot terms 
     t.assert.equal(await page.locator("#faq details").nth(3).locator("p").textContent(), answer);
   }
   t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
+test("web: disabling hosted intake keeps an unindexed local application draft in development", async (t) => {
+  const web = await t.stack.startWeb("web-experts", { WAKA_PARTNER_APPLICATION_URL: "" });
+  try {
+    const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
+    await page.goto(web.url + "/zh/experts");
+    t.assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex");
+    t.assert.equal(await page.locator('main a[href*="partners.dub.co"]').count(), 0);
+    const open = page.getByRole("button", { name: "准备申请材料" }).first();
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    await dialog.locator("#draft-name").fill("Example");
+    await dialog.locator("#draft-email").fill("test@example.com");
+    await dialog.locator("#draft-company").fill("Example Studio");
+    await dialog.locator("#draft-plan").fill("演示每周销售报告");
+    await t.screenshot(page, "partner-application", { caption: "Explicit opt-out in development keeps a local draft.", fullPage: false });
+    const downloaded = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "下载草稿" }).click();
+    t.assert.equal((await downloaded).suggestedFilename(), "waka-partner-draft.txt");
+    await dialog.getByRole("status").waitFor();
+    await page.keyboard.press("Escape");
+    t.assert.ok(await open.evaluate((el) => el === document.activeElement));
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web.stop();
+  }
 }, { timeout: 120_000 });

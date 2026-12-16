@@ -55,13 +55,13 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.equal(sitemap.status(), 200);
   const xml = await sitemap.text();
   // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
-  // library, pricing, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
+  // library, pricing, partners, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
   // articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + publishedDocs));
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + 1 + publishedDocs));
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
-  for (const path of ["", "/zh", "/pt-br", "/product", "/zh/product", "/pt-br/product", "/solutions/agencies", "/pt-br/solutions/ad-library-spy", "/solutions/amazon-category-report", "/privacy", "/zh/terms", "/pt-br/support", "/security", "/zh/security", "/pt-br/security", "/zh/playbooks"]) {
+  for (const path of ["", "/zh", "/pt-br", "/product", "/zh/product", "/pt-br/product", "/solutions/agencies", "/pt-br/solutions/ad-library-spy", "/solutions/amazon-category-report", "/privacy", "/zh/terms", "/pt-br/support", "/security", "/zh/security", "/pt-br/security", "/zh/playbooks", "/experts", "/zh/experts", "/pt-br/experts", "/de/experts"]) {
     t.assert.ok(xml.includes(`<loc>${origin}${path}</loc>`), path);
   }
   t.assert.ok(xml.includes(`<xhtml:link rel="alternate" hreflang="x-default" href="${origin}/product" />`));

@@ -31,10 +31,11 @@ const PATHS = [
 ] as const;
 
 describe("public page addresses", () => {
-  it("only opens partner applications for an explicit hosted program on Dub", () => {
+  it("uses the OpenWaka channel by default and validates optional Dub overrides", () => {
+    assert.equal(dubApplication(undefined), "https://partners.dub.co/openwaka/channel");
     const url = "https://partners.dub.co/example/apply";
     assert.equal(dubApplication(url), url);
-    for (const invalid of [undefined, "", "blob:https://partners.dub.co/x", "https://partners.dub.co", "http://partners.dub.co/x", "https://partners.dub.co.example.org/x"]) {
+    for (const invalid of ["", " ", "https://user@partners.dub.co/x", "blob:https://partners.dub.co/x", "https://partners.dub.co", "http://partners.dub.co/x", "https://partners.dub.co.example.org/x"]) {
       assert.equal(dubApplication(invalid), undefined);
     }
     if (!applicationUrl && process.env.NODE_ENV !== "development") assert.equal(showPartnerProgram, false);

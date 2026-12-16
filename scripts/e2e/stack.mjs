@@ -19,7 +19,6 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
-  "WAKA_PARTNER_APPLICATION_URL",
   "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
@@ -124,6 +123,8 @@ export function buildStackEnv({
   for (const key of INHERITED) if (shell[key]) env[key] = shell[key];
   Object.assign(env, dev);
   for (const key of BLANKED) env[key] = "";
+  // Test the built-in public link, regardless of any local override. No Dub API is called.
+  delete env.WAKA_PARTNER_APPLICATION_URL;
   Object.assign(env, {
     DATABASE_URL: databaseUrl,
     BETTER_AUTH_URL: `http://localhost:${webPort}`,
