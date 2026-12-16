@@ -10,7 +10,7 @@ export const WAKA_NAME_MAX = 32;
 export const DEFAULT_WAKA_NAME = "Waka";
 
 /** Reply language. Null (outside the list) follows the user's message language. */
-export const REPLY_LANGUAGES = ["zh", "en", "pt-BR"] as const;
+export const REPLY_LANGUAGES = ["zh", "en", "pt-BR", "de"] as const;
 export type ReplyLanguage = (typeof REPLY_LANGUAGES)[number];
 
 export function isReplyLanguage(value: unknown): value is ReplyLanguage {

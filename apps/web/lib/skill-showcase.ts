@@ -152,6 +152,7 @@ function managedShowcaseOf(name: string): (ShowcaseTemplate & { hasSolutionArtic
                 en: solution.locales.en.cover?.alt ?? solution.locales.en.title,
                 zh: solution.locales.zh.cover?.alt ?? solution.locales.zh.title,
                 "pt-BR": solution.locales["pt-BR"].cover?.alt ?? solution.locales["pt-BR"].title,
+                de: solution.locales.de.cover?.alt ?? solution.locales.de.title,
               },
             },
           }
@@ -160,21 +161,25 @@ function managedShowcaseOf(name: string): (ShowcaseTemplate & { hasSolutionArtic
         en: solution.locales.en.title,
         zh: solution.locales.zh.title,
         "pt-BR": solution.locales["pt-BR"].title,
+        de: solution.locales.de.title,
       },
       tagline: {
         en: solution.locales.en.tagline,
         zh: solution.locales.zh.tagline,
         "pt-BR": solution.locales["pt-BR"].tagline,
+        de: solution.locales.de.tagline,
       },
       deliverable: {
         en: solution.locales.en.deliverable,
         zh: solution.locales.zh.deliverable,
         "pt-BR": solution.locales["pt-BR"].deliverable,
+        de: solution.locales.de.deliverable,
       },
       prompts: {
         en: solution.locales.en.prompts,
         zh: solution.locales.zh.prompts,
         "pt-BR": solution.locales["pt-BR"].prompts,
+        de: solution.locales.de.prompts,
       },
       hasSolutionArticle: true,
     };
@@ -223,7 +228,7 @@ export function showcaseForSkill(input: {
     shadowed: Boolean(input.shadowed),
     title: humanizeSkillName(input.name),
     tagline: input.description,
-    deliverable: locale === "zh" ? "按团队技能约定交付" : locale === "pt-BR" ? "Entregável definido pela equipe" : "Team-defined output",
+    deliverable: locale === "zh" ? "按团队技能约定交付" : locale === "pt-BR" ? "Entregável definido pela equipe" : locale === "de" ? "Vom Team festgelegtes Ergebnis" : "Team-defined output",
     prompts: [],
     filesCount: input.filesCount,
   };

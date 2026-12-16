@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import ptBR from "@/lib/locales/pt-BR.json";
+import de from "@/lib/locales/de.json";
 
 import { LOCALE_COOKIE_KEY, LOCALE_STORAGE_KEY, isLocale, htmlLanguage, type Locale } from "@/lib/locale";
 
@@ -20,6 +21,7 @@ function getStoredLocale(): Locale | null {
 
 export const DICTIONARY = {
   "pt-BR": ptBR,
+  de,
   zh: {
     whatsappConnect: "关联 WhatsApp",
     whatsappNotSetUp: "WhatsApp 尚未设置",

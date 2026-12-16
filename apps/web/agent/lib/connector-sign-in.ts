@@ -53,6 +53,10 @@ const SIGN_IN_TEXT: Record<Locale, Record<ConnectScope, (service: string) => str
     personal: (service) => `Abra o link para conectar sua própria conta ${service}. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de conectar, eu continuo de onde paramos.`,
     team: (service) => `Abra o link para conectar ${service} para a equipe. É preciso entrar no app web como administrador da equipe. O link vale por 1 hora.`,
   },
+  de: {
+    personal: (service) => `Öffnen Sie den Link, um Ihr eigenes ${service}-Konto zu verbinden. Er gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter. Sobald die Verbindung steht, mache ich dort weiter, wo wir aufgehört haben.`,
+    team: (service) => `Öffnen Sie den Link, um ${service} für das Team zu verbinden. Sie müssen sich als Team-Admin in der Web-App anmelden. Der Link gilt 1 Stunde lang.`,
+  },
 };
 
 export function signInInstructions(target: Pick<ConnectTarget, "locale" | "scope" | "serviceName">): string {

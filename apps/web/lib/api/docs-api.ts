@@ -103,6 +103,7 @@ export function docInlineFailure(error: unknown, login?: { docId: string; versio
     en: { title: "Document unavailable", retry: "Refresh or sign in with an authorized account.", signIn: "Sign in" },
     zh: { title: "文档暂时无法显示", retry: "请刷新重试，或使用有权限的账号登录。", signIn: "登录" },
     "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada.", signIn: "Entrar" },
+    de: { title: "Dokument nicht verfügbar", retry: "Aktualisieren Sie die Seite oder melden Sie sich mit einem berechtigten Konto an.", signIn: "Anmelden" },
   }[locale];
   const signIn = next ? `<a href="/login?next=${encodeURIComponent(next)}">${copy.signIn}</a>` : "";
 

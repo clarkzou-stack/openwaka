@@ -4,12 +4,14 @@ export const batchCopy = {
   en: { send: "Send selected", deny: "Deny all", sent: "Send items", hint: "Reply with the numbers to send, e.g. 1,3,5, or ALL / NONE." },
   zh: { send: "发送所选项", deny: "全部拒绝", sent: "发送所选序号", hint: "回复要发送的序号，例如 1,3,5；也可以回复 ALL（全部）或 NONE（全部拒绝）。" },
   "pt-BR": { send: "Enviar selecionados", deny: "Recusar todos", sent: "Enviar itens", hint: "Responda com os números a enviar, por exemplo 1,3,5, ou ALL / NONE." },
+  de: { send: "Ausgewählte senden", deny: "Alle ablehnen", sent: "Auswahl senden:", hint: "Antworten Sie mit den Nummern, die gesendet werden sollen, zum Beispiel 1,3,5, oder mit ALL (alle) / NONE (keine)." },
 } satisfies Record<Locale, Record<string, string>>;
 
 export function batchRows(prompt: string) {
   const lines = prompt.trim().split(/\n+/);
   const heading = lines.shift() ?? "";
   const count = heading.match(/^(?:Send (\d+) emails|Proceed with these (\d+) actions|Enviar (\d+) e-mails|Realizar estas (\d+) ações)\b/) ??
+    heading.match(/^(?:(\d+) E-Mails(?: .+)? senden|Diese (\d+) Aktionen(?: .+)? ausführen)\?$/) ??
     heading.match(/(?:发送 (\d+) 封邮件|执行以下 (\d+) 项操作)？$/);
   if (!count || lines.length < 2 || lines.length > 20 || Number(count.slice(1).find(Boolean)) !== lines.length) return null;
   if (!lines.every(line => /^[-*•] /.test(line))) return null;

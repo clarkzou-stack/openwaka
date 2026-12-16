@@ -196,8 +196,8 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>{isZh ? "导航侧边栏" : locale === "pt-BR" ? "Barra lateral" : "Sidebar"}</SheetTitle>
-            <SheetDescription>{isZh ? "显示移动端侧边栏导航。" : locale === "pt-BR" ? "Exibe a navegação lateral no celular." : "Displays the mobile sidebar."}</SheetDescription>
+            <SheetTitle>{isZh ? "导航侧边栏" : locale === "pt-BR" ? "Barra lateral" : locale === "de" ? "Seitenleiste" : "Sidebar"}</SheetTitle>
+            <SheetDescription>{isZh ? "显示移动端侧边栏导航。" : locale === "pt-BR" ? "Exibe a navegação lateral no celular." : locale === "de" ? "Zeigt die mobile Seitenleiste an." : "Displays the mobile sidebar."}</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
@@ -258,7 +258,7 @@ function SidebarTrigger({
 }: React.ComponentProps<typeof Button>) {
   const { toggleSidebar } = useSidebar()
   const locale = useOptionalLocale()
-  const toggleLabel = locale === "zh" ? "切换侧边栏" : locale === "pt-BR" ? "Alternar barra lateral" : "Toggle Sidebar"
+  const toggleLabel = locale === "zh" ? "切换侧边栏" : locale === "pt-BR" ? "Alternar barra lateral" : locale === "de" ? "Seitenleiste umschalten" : "Toggle Sidebar"
 
   return (
     <Button

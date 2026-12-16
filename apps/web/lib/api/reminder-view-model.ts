@@ -184,6 +184,7 @@ export { MIN_INTERVAL_MINUTES };
 const WEEKDAY_LABEL = {
   zh: ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"],
   "pt-BR": ["", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom."],
+  de: ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
   en: ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 } as const;
 
@@ -193,24 +194,28 @@ export function weekdayLabel(day: number, locale: Locale): string {
 
 /** List description of the schedule. Keep wall times in the task's time zone. */
 export function describeSchedule(schedule: ReminderSchedule | null, locale: Locale): string {
-  if (!schedule) return locale === "zh" ? "（日程无法读取）" : locale === "pt-BR" ? "(agenda indisponível)" : "(unreadable schedule)";
+  if (!schedule) return locale === "zh" ? "（日程无法读取）" : locale === "pt-BR" ? "(agenda indisponível)" : locale === "de" ? "(Zeitplan nicht lesbar)" : "(unreadable schedule)";
   const zh = locale === "zh";
   if (schedule.kind === "once") {
     const at = (schedule.at ?? "").replace("T", " ");
-    return zh ? `${at} 一次` : locale === "pt-BR" ? `Uma vez em ${at}` : `Once at ${at}`;
+    return zh ? `${at} 一次` : locale === "pt-BR" ? `Uma vez em ${at}` : locale === "de" ? `Einmalig am ${at}` : `Once at ${at}`;
   }
   const time = schedule.time ?? "";
   if (schedule.kind === "weekly") {
     const cadence = cadenceOf(schedule);
-    if (cadence === "daily") return zh ? `每天 ${time}` : locale === "pt-BR" ? `Todos os dias às ${time}` : `Every day ${time}`;
-    if (cadence === "workdays") return zh ? `每个工作日 ${time}` : locale === "pt-BR" ? `De segunda a sexta às ${time}` : `Every weekday ${time}`;
+    if (cadence === "daily") return zh ? `每天 ${time}` : locale === "pt-BR" ? `Todos os dias às ${time}` : locale === "de" ? `Täglich um ${time} Uhr` : `Every day ${time}`;
+    if (cadence === "workdays") return zh ? `每个工作日 ${time}` : locale === "pt-BR" ? `De segunda a sexta às ${time}` : locale === "de" ? `Montag bis Freitag um ${time} Uhr` : `Every weekday ${time}`;
     const days = (schedule.weekdays ?? []).map((day) => weekdayLabel(day, locale)).join(zh ? "、" : ", ");
-    return zh ? `每${days} ${time}` : locale === "pt-BR" ? `Toda semana: ${days} às ${time}` : `Every ${days} ${time}`;
+    return zh ? `每${days} ${time}` : locale === "pt-BR" ? `Toda semana: ${days} às ${time}` : locale === "de" ? `Wöchentlich: ${days} um ${time} Uhr` : `Every ${days} ${time}`;
   }
   if (schedule.kind === "monthly") {
-    return zh ? `每月 ${schedule.dayOfMonth} 日 ${time}` : locale === "pt-BR" ? `Todo mês no dia ${schedule.dayOfMonth} às ${time}` : `Monthly on day ${schedule.dayOfMonth} ${time}`;
+    return zh ? `每月 ${schedule.dayOfMonth} 日 ${time}` : locale === "pt-BR" ? `Todo mês no dia ${schedule.dayOfMonth} às ${time}` : locale === "de" ? `Monatlich am ${schedule.dayOfMonth}. um ${time} Uhr` : `Monthly on day ${schedule.dayOfMonth} ${time}`;
   }
   const every = schedule.everyMinutes ?? 0;
+  if (locale === "de") {
+    if (every === 60) return "Stündlich";
+    return every % 60 === 0 ? `Alle ${every / 60} Std.` : `Alle ${every} Min.`;
+  }
   const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60}h`) : zh ? `${every} 分钟` : `${every} min`;
   return zh ? `每 ${span}` : locale === "pt-BR" ? `A cada ${span}` : `Every ${span}`;
 }
@@ -258,7 +263,11 @@ export function formatClockIn(date: Date, timeZone: string, locale: Locale, now 
     const day = `${clock.month}月${clock.day}日 ${time}`;
     return clock.year === current.year ? day : `${clock.year}年${day}`;
   }
-  const month = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : "en-GB", { timeZone, month: "short" }).format(date);
+  const month = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-GB", { timeZone, month: "short" }).format(date);
+  if (locale === "de") {
+    const day = `${clock.day}. ${month} ${time}`;
+    return clock.year === current.year ? day : `${clock.day}. ${month} ${clock.year} ${time}`;
+  }
   const day = `${clock.day} ${month} ${time}`;
   return clock.year === current.year ? day : `${clock.day} ${month} ${clock.year} ${time}`;
 }

@@ -68,7 +68,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
                       <span aria-hidden="true">
                         {HERO_CHANNELS.map((id, i) => (
                           <span key={id}>
-                            {i === 2 && locale !== "zh" ? (locale === "pt-BR" ? " ou " : " or ") : null}
+                            {i === 2 && locale !== "zh" ? (locale === "pt-BR" ? " ou " : locale === "de" ? " oder " : " or ") : null}
                             <span className="whitespace-nowrap">
                               <span data-hero-channel={id}>
                                 <ChannelLogo id={id} className="size-[1.1em]" />
@@ -86,7 +86,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
               </p>
               <div className="hero-actions">
                 <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} />
-                <LaunchFilm label={copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : "Close"} />
+                <LaunchFilm label={copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"} />
               </div>
             </div>
           </div>

@@ -10,7 +10,7 @@ import { compileManual } from "../../scripts/build-product-manual.mjs";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
-test("every published article has an up-to-date Chinese and Portuguese translation", async () => {
+test("every published article has an up-to-date Chinese, Portuguese and German translation", async () => {
   const { stale } = await compileDocsLocales(root, await compileManual(root));
   const report = stale.map((entry: { file: string; reason: string; expected: string }) =>
     entry.reason === "missing" ? `${entry.file}: missing` : `${entry.file}: its English article changed; update the translation, then set source: ${entry.expected}`,

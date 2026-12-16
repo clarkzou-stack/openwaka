@@ -61,19 +61,20 @@ export async function sendSignInCodeEmail(
 export function signInCodeEmail(input: SignInCodeEmailInput): EmailMessage {
   const zh = input.locale === "zh";
   const pt = input.locale === "pt-BR";
+  const de = input.locale === "de";
   const changeEmail = input.type === "change-email";
   const purpose = zh ? (changeEmail ? "邮箱验证" : "登录")
     : pt ? (changeEmail ? "verificação de e-mail na Waka" : "acesso à Waka")
-      : (changeEmail ? "email verification" : "sign-in");
-  const subject = zh ? `${input.code} 是你的 Waka 验证码` : pt ? `${input.code} é seu código de ${purpose}` : `${input.code} is your Waka ${purpose} code`;
+      : de ? (changeEmail ? "E-Mail-Bestätigungscode" : "Anmeldecode") : (changeEmail ? "email verification" : "sign-in");
+  const subject = zh ? `${input.code} 是你的 Waka 验证码` : pt ? `${input.code} é seu código de ${purpose}` : de ? `${input.code} ist Ihr Waka-${purpose}` : `${input.code} is your Waka ${purpose} code`;
   const intro = zh
     ? `你的 Waka ${purpose}验证码，${input.minutes} 分钟内有效：`
-    : pt ? `Seu código de ${purpose}. Ele expira em ${input.minutes} minutos:` : `Your Waka ${purpose} code. It expires in ${input.minutes} minutes:`;
-  const ignore = zh ? "如果不是你本人操作，忽略这封邮件即可。" : pt ? "Se você não solicitou este código, pode ignorar este e-mail." : "If you did not request this, you can ignore this email.";
+    : pt ? `Seu código de ${purpose}. Ele expira em ${input.minutes} minutos:` : de ? `Ihr Waka-${purpose}. Er läuft in ${input.minutes} Minuten ab:` : `Your Waka ${purpose} code. It expires in ${input.minutes} minutes:`;
+  const ignore = zh ? "如果不是你本人操作，忽略这封邮件即可。" : pt ? "Se você não solicitou este código, pode ignorar este e-mail." : de ? "Wenn Sie diesen Code nicht angefordert haben, können Sie diese E-Mail ignorieren." : "If you did not request this, you can ignore this email.";
   const text = [
     zh
       ? `你的 Waka ${purpose}验证码是 ${input.code}，${input.minutes} 分钟内有效。`
-      : pt ? `Seu código de ${purpose} é ${input.code}. Ele expira em ${input.minutes} minutos.` : `Your Waka ${purpose} code is ${input.code}. It expires in ${input.minutes} minutes.`,
+      : pt ? `Seu código de ${purpose} é ${input.code}. Ele expira em ${input.minutes} minutos.` : de ? `Ihr Waka-${purpose} lautet ${input.code}. Er läuft in ${input.minutes} Minuten ab.` : `Your Waka ${purpose} code is ${input.code}. It expires in ${input.minutes} minutes.`,
     ignore,
   ].join("\n");
   const h = escapeHtml;

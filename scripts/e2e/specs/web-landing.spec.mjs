@@ -284,8 +284,9 @@ test("web: the public language picker fits the header and tablet drawer, and the
   const englishWidth = (await picker.boundingBox()).width;
   await picker.press("ArrowDown");
   await list.getByRole("option", { name: "English", selected: true }).waitFor();
-  t.assert.deepEqual(await list.getByRole("option").allTextContents(), ["English", "简体中文", "Português (Brasil)"]);
-  await page.keyboard.press("End");
+  t.assert.deepEqual(await list.getByRole("option").allTextContents(), ["English", "简体中文", "Português (Brasil)", "Deutsch"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*sua colega de IA\./ }).waitFor();
   t.assert.equal(new URL(page.url()).pathname, "/pt-br", "picking a language opens that language's address");
@@ -309,10 +310,10 @@ test("web: the public language picker fits the header and tablet drawer, and the
   await footerLanguages.scrollIntoViewIfNeeded();
   t.assert.deepEqual(
     await footerLanguages.getByRole("link").evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute("href"), link.hreflang, link.getAttribute("aria-current")])),
-    [["English", "/", "en", null], ["简体中文", "/zh", "zh-Hans", null], ["Português (Brasil)", "/pt-br", "pt-BR", "page"]],
+    [["English", "/", "en", null], ["简体中文", "/zh", "zh-Hans", null], ["Português (Brasil)", "/pt-br", "pt-BR", "page"], ["Deutsch", "/de", "de", null]],
   );
   t.assert.ok(await footerLanguages.evaluate((el) => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth), "the language links fit at 320px");
-  await t.screenshot(page, "footer-language-links", { caption: "At 320px the footer lists English, 简体中文 and Português (Brasil) as links, with the current language marked.", locator: page.getByRole("contentinfo") });
+  await t.screenshot(page, "footer-language-links", { caption: "At 320px the footer lists English, 简体中文, Português (Brasil) and Deutsch as links, with the current language marked.", locator: page.getByRole("contentinfo") });
   await footerLanguages.getByRole("link", { name: "English" }).click();
   await page.getByRole("heading", { level: 1, name: /your AI coworker\./ }).waitFor();
   t.assert.equal(new URL(page.url()).pathname, "/");

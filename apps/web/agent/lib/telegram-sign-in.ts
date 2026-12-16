@@ -98,6 +98,28 @@ const TEXT: Record<Locale, {
       failed: "Tente de novo ou conecte pela página Integrações do app web.",
     },
   },
+  de: {
+    title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden` },
+    body: {
+      personal: "Tippen Sie unten auf die Schaltfläche, um die Verbindung freizugeben. Sobald sie steht, mache ich dort weiter, wo wir aufgehört haben.",
+      team: "Tippen Sie unten auf die Schaltfläche und melden Sie sich als Team-Admin in der Web-App an, um die Verbindung freizugeben.",
+    },
+    note: { personal: "Der Link gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter.", team: "Der Link gilt 1 Stunde lang." },
+    button: (s) => `🔐 ${s} verbinden`,
+    scopeName: { personal: "Persönliches Konto", team: "Team-Konto" },
+    ended: {
+      connected: (s) => `${s} verbunden`,
+      cancelled: (s) => `Verbindung mit ${s} abgebrochen`,
+      expired: (s) => `Der Link für ${s} ist abgelaufen`,
+      failed: (s) => `${s} konnte nicht verbunden werden`,
+    },
+    next: {
+      connected: "Ich mache mit Ihrer Anfrage weiter…",
+      cancelled: "Fragen Sie einfach erneut, wenn Sie so weit sind.",
+      expired: "Fordern Sie einen neuen Link an, wenn Sie so weit sind.",
+      failed: "Versuchen Sie es erneut oder verbinden Sie den Dienst auf der Seite „Integrationen“ in der Web-App.",
+    },
+  },
 };
 
 export type TelegramCard = {

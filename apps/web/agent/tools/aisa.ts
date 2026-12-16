@@ -56,7 +56,7 @@ const name = z.string().regex(/^[A-Za-z0-9_.:-]{1,200}$/);
 const batch = z.object({ calls: z.array(z.object({ tool: name, arguments: z.record(z.string(), z.unknown()) })).min(1).max(20) }).strict();
 const setBudget = z.object({
   budgetUsd: z.number().finite().positive().max(100).refine(n => Math.round(n * 1_000_000) / 1_000_000 === n, "Use at most six decimal places."),
-  language: z.enum(["en", "zh", "pt-BR"]).optional(),
+  language: z.enum(["en", "zh", "pt-BR", "de"]).optional(),
 }).strict();
 const quoteResult = z.object({ fingerprint: z.string(), micros: z.number().int().nonnegative(), priceIsCeiling: z.boolean().optional() });
 type Batch = z.infer<typeof batch>;
@@ -741,17 +741,18 @@ export function aisaTools(
             return `• ${aisaLookupSummary(call)}${price}`;
           });
           const more = count - lines.length;
-          if (more) lines.push({ en: `+${more} more`, zh: `另有 ${more} 项`, "pt-BR": `+${more} consultas` }[locale]);
+          if (more) lines.push({ en: `+${more} more`, zh: `另有 ${more} 项`, "pt-BR": `+${more} consultas`, de: `+${more} weitere` }[locale]);
           const heading = {
             en: `Run ${subject} for an estimated ${total}?`,
             zh: `执行 ${count} 项数据查询，预计花费 ${total}？`,
             "pt-BR": `Executar ${count} consulta${count === 1 ? "" : "s"} de dados por cerca de ${total}?`,
+            de: `${count === 1 ? "Diese Datenabfrage" : `${count} Datenabfragen`} für voraussichtlich ${total} ausführen?`,
           }[locale];
           if (offer) {
             const { state, tier } = offer;
             if (state.cap !== null) {
               const amount = formatAisaUsd(state.spent) + " / " + formatAisaUsd(state.cap);
-              lines.push({ en: `Conversation budget: ${amount} used`, zh: `本话题预算已用 ${amount}`, "pt-BR": `Orçamento da conversa: ${amount} usados` }[locale]);
+              lines.push({ en: `Conversation budget: ${amount} used`, zh: `本话题预算已用 ${amount}`, "pt-BR": `Orçamento da conversa: ${amount} usados`, de: `Budget der Unterhaltung: ${amount} verbraucht` }[locale]);
             }
             lines.push(budgetOffer(locale, tier));
           }
@@ -953,6 +954,7 @@ export function aisaTools(
               en: `Set a ${amount} AIsa data budget for this conversation?\nIncludes prior spend. Valid for 7 days.`,
               zh: `为本对话设置 ${amount} 的 AIsa 数据预算？\n含已花费用，有效期 7 天。`,
               "pt-BR": `Definir um orçamento de dados AIsa de ${amount} para esta conversa?\nInclui gastos anteriores. Válido por 7 dias.`,
+              de: `Ein AIsa-Datenbudget von ${amount} für diese Unterhaltung festlegen?\nEnthält bisherige Ausgaben. 7 Tage gültig.`,
             }[input.language ?? languages.get(callId) ?? "en"];
           },
         },

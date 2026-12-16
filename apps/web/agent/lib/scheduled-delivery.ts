@@ -25,7 +25,7 @@ const WINDOW_CLOSED = "whatsapp_window_closed";
 const REENGAGEMENT_CODE = 131047;
 const TEMPLATE_NOT_FOUND = 132001;
 const RESULT_TTL = 7 * 24 * 60 * 60 * 1_000;
-const TEMPLATE_LANGUAGES = { en: "en", zh: "zh_CN", "pt-BR": "pt_BR" } as const;
+const TEMPLATE_LANGUAGES = { en: "en", zh: "zh_CN", "pt-BR": "pt_BR", de: "de" } as const;
 
 type Delivery = {
   state: Pick<StateAdapter, "get" | "set">;

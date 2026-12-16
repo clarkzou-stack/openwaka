@@ -85,8 +85,8 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const downloadVersion = doc?.member ? { version: doc.version.number } : { snapshot: doc?.version.snapshot };
   const download = useDocDownload(docId, doc?.title ?? "", downloadVersion);
   const pdf = useDocDownload(docId, doc?.title ?? "", { ...downloadVersion, format: "pdf" });
-  const backLabel = tr("Back to Docs", "返回文档", "Voltar para documentos");
-  const attachmentsUnavailableText = tr("Attachments are temporarily unavailable. Retry or choose another version.", "附件列表暂时不可用，请重试或选择其他版本。", "Os anexos estão temporariamente indisponíveis. Tente novamente ou escolha outra versão.");
+  const backLabel = tr("Back to Docs", "返回文档", "Voltar para documentos", "Zurück zu Docs");
+  const attachmentsUnavailableText = tr("Attachments are temporarily unavailable. Retry or choose another version.", "附件列表暂时不可用，请重试或选择其他版本。", "Os anexos estão temporariamente indisponíveis. Tente novamente ou escolha outra versão.", "Die Anhänge sind vorübergehend nicht verfügbar. Versuchen Sie es erneut oder wählen Sie eine andere Version.");
 
   useEffect(() => {
     const sync = () => {
@@ -225,7 +225,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       if (result.error) throw new Error("switch_failed");
       location.assign("/pages");
     } catch {
-      setError(tr("Could not switch to this doc's team. Please retry.", "切换到文档所属团队失败，请重试。", "Não foi possível mudar para a equipe deste documento. Tente novamente."));
+      setError(tr("Could not switch to this doc's team. Please retry.", "切换到文档所属团队失败，请重试。", "Não foi possível mudar para a equipe deste documento. Tente novamente.", "Der Wechsel zum Team dieses Dokuments ist fehlgeschlagen. Bitte versuchen Sie es erneut."));
       setBusy(false);
     }
   }
@@ -236,7 +236,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       await navigator.clipboard.writeText(docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected }));
       setCopied(true);
     } catch {
-      setError(tr("Could not copy link", "复制链接失败", "Não foi possível copiar o link"));
+      setError(tr("Could not copy link", "复制链接失败", "Não foi possível copiar o link", "Link konnte nicht kopiert werden"));
     }
   }
 
@@ -251,8 +251,8 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     return (
       <StatusPage
         illustration={<DocStatusIllustration tone="muted" badge={<Trash2 />} />}
-        title={tr("Doc deleted", "文档已删除", "Documento excluído")}
-        description={tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.")}
+        title={tr("Doc deleted", "文档已删除", "Documento excluído", "Dokument gelöscht")}
+        description={tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.", "Alle Versionen wurden gelöscht und der Link funktioniert nicht mehr.")}
         aside={error ? <p role="alert" className="text-destructive">{error}</p> : null}
       >
         <Button className={STATUS_ACTION_CLASS} disabled={busy} onClick={() => void backToDocs()}>
@@ -285,7 +285,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           <Skeleton className="h-4 w-2/3" />
         </div>
         <p role="status" className="sr-only">
-          {tr("Loading doc…", "正在加载文档…", "Carregando documento…")}
+          {tr("Loading doc…", "正在加载文档…", "Carregando documento…", "Dokument wird geladen …")}
         </p>
       </main>
     );
@@ -297,15 +297,15 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const frameSrc = `/p/${encodeURIComponent(docId)}/raw?${doc.member ? `version=${doc.version.number}` : `snapshot=${encodeURIComponent(doc.version.snapshot ?? "")}`}`;
   const attachmentCount = doc.attachmentsStatus === "available" ? doc.attachments?.length ?? 0 : 0;
   const copyLabel = copied
-    ? tr("Copied", "已复制", "Copiado")
+    ? tr("Copied", "已复制", "Copiado", "Kopiert")
     : selected && !(shared && publicOrigin)
-      ? tr(`Copy v${selected} team link`, `复制 v${selected} 团队链接`, `Copiar link da equipe para v${selected}`)
-      : tr("Copy link", "复制链接", "Copiar link");
-  const htmlLabel = download.busy ? tr("Downloading…", "下载中…", "Baixando…") : download.error ? tr("Retry download", "重试下载", "Tentar baixar novamente") : tr("Download HTML", "下载 HTML", "Baixar HTML");
-  const attachmentsLabel = tr(`Attachments (${attachmentCount})`, `附件（${attachmentCount}）`, `Anexos (${attachmentCount})`);
-  const shareLabel = shared ? tr("Public", "已公开", "Público") : tr("Share", "分享", "Compartilhar");
+      ? tr(`Copy v${selected} team link`, `复制 v${selected} 团队链接`, `Copiar link da equipe para v${selected}`, `Team-Link für v${selected} kopieren`)
+      : tr("Copy link", "复制链接", "Copiar link", "Link kopieren");
+  const htmlLabel = download.busy ? tr("Downloading…", "下载中…", "Baixando…", "Wird heruntergeladen …") : download.error ? tr("Retry download", "重试下载", "Tentar baixar novamente", "Download wiederholen") : tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen");
+  const attachmentsLabel = tr(`Attachments (${attachmentCount})`, `附件（${attachmentCount}）`, `Anexos (${attachmentCount})`, `Anhänge (${attachmentCount})`);
+  const shareLabel = shared ? tr("Public", "已公开", "Público", "Öffentlich") : tr("Share", "分享", "Compartilhar", "Teilen");
   const activeAttachmentError = attachmentError && attachmentError.key.startsWith(`${doc.version.number}/`) ? attachmentError.message : "";
-  const alerts = [checkError, historyError ? tr("Version history could not load. Refresh to retry.", "历史版本加载失败，请刷新重试。", "Não foi possível carregar o histórico de versões. Atualize para tentar novamente.") : "", download.error, pdf.error, activeAttachmentError, error && !action ? error : ""].filter(Boolean);
+  const alerts = [checkError, historyError ? tr("Version history could not load. Refresh to retry.", "历史版本加载失败，请刷新重试。", "Não foi possível carregar o histórico de versões. Atualize para tentar novamente.", "Der Versionsverlauf konnte nicht geladen werden. Laden Sie die Seite neu und versuchen Sie es erneut.") : "", download.error, pdf.error, activeAttachmentError, error && !action ? error : ""].filter(Boolean);
 
   // The snapshot renders its own attachment list; scroll the frame to it rather than duplicating it here.
   const showAttachments = () => frame.current?.contentWindow?.postMessage({ type: "waka:doc-show-attachments" }, "*");
@@ -362,7 +362,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                 {doc.member ? (
                   <>
                     {shared ? <Globe aria-hidden className="mr-1 size-3 shrink-0 text-success" /> : <Lock aria-hidden className="mr-1 size-3 shrink-0" />}
-                    <span className={shared ? "text-success" : undefined}>{shared ? tr("Public", "公开", "Público") : tr("Team only", "仅团队可见", "Somente a equipe")}</span>
+                    <span className={shared ? "text-success" : undefined}>{shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
                   </>
                 ) : null}
                 <span className="truncate whitespace-pre">{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
@@ -378,7 +378,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
                   {download.busy || pdf.busy ? <Loader2 className="animate-spin" /> : <Download />}
-                  {tr("Download", "下载", "Baixar")}
+                  {tr("Download", "下载", "Baixar", "Herunterladen")}
                   <ChevronDown className="text-muted-foreground" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-52">
@@ -411,7 +411,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
 
             {doc.member || mobile ? (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={tr("More actions", "更多操作", "Mais ações")} />}>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={tr("More actions", "更多操作", "Mais ações", "Weitere Aktionen")} />}>
                 <MoreHorizontal />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-52">
@@ -434,23 +434,23 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                 {doc.member ? (
                   <DropdownMenuItem disabled={!history.length} onClick={() => setVersions(true)}>
                     <History />
-                    {tr("Version history", "版本历史", "Histórico de versões")}
+                    {tr("Version history", "版本历史", "Histórico de versões", "Versionsverlauf")}
                   </DropdownMenuItem>
                 ) : null}
                 {doc.canManage ? (
                   <>
                     <DropdownMenuItem onClick={() => setEditing(true)}>
                       <Bot />
-                      {tr("Edit with Agent", "让 Waka 修改", "Editar com a Waka")}
+                      {tr("Edit with Agent", "让 Waka 修改", "Editar com a Waka", "Mit Waka bearbeiten")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open("rename")}>
                       <Pencil />
-                      {tr("Rename doc", "修改标题", "Renomear documento")}
+                      {tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={() => open("delete")}>
                       <Trash2 />
-                      {tr("Delete doc", "删除文档", "Excluir documento")}
+                      {tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
                     </DropdownMenuItem>
                   </>
                 ) : null}
@@ -464,15 +464,15 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           <div className={`${BAND} bg-muted/50`}>
             <History className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1 text-foreground">
-              {tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`)}
+              {tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`, `Sie sehen v${selected}. Die neueste Version ist v${doc.currentVersion}.`)}
             </span>
             {doc.canManage && doc.version.number !== doc.currentVersion ? (
               <Button size="sm" variant="outline" onClick={() => open("restore")}>
-                {tr("Restore this version", "恢复此版本", "Restaurar esta versão")}
+                {tr("Restore this version", "恢复此版本", "Restaurar esta versão", "Diese Version wiederherstellen")}
               </Button>
             ) : null}
             <Button size="sm" variant="ghost" className="text-primary hover:text-primary" onClick={() => selectVersion()}>
-              {tr("Back to latest", "回到最新版", "Voltar à mais recente")}
+              {tr("Back to latest", "回到最新版", "Voltar à mais recente", "Zurück zur neuesten Version")}
             </Button>
           </div>
         ) : null}
@@ -480,7 +480,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
         {newVersion ? (
           <div role="status" className={`${BAND} bg-primary/5`}>
             <span className="min-w-0 flex-1 text-foreground">
-              {tr(`Version ${newVersion} was published.`, `新版本 v${newVersion} 已发布。`, `A versão ${newVersion} foi publicada.`)}
+              {tr(`Version ${newVersion} was published.`, `新版本 v${newVersion} 已发布。`, `A versão ${newVersion} foi publicada.`, `Version ${newVersion} wurde veröffentlicht.`)}
             </span>
             <Button
               size="sm"
@@ -490,7 +490,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                 else setReload((n) => n + 1);
               }}
             >
-              {tr("Show latest", "查看最新版", "Ver a mais recente")}
+              {tr("Show latest", "查看最新版", "Ver a mais recente", "Neueste anzeigen")}
             </Button>
           </div>
         ) : null}
@@ -502,7 +502,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
               {attachmentsUnavailableText}
             </span>
             <Button size="sm" variant="outline" onClick={() => setReload((n) => n + 1)}>
-              {tr("Retry", "重试", "Tentar novamente")}
+              {tr("Retry", "重试", "Tentar novamente", "Erneut versuchen")}
             </Button>
           </div>
         ) : null}
@@ -531,7 +531,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
         <Dialog open={versions} onOpenChange={setVersions}>
           <DialogContent className="sm:max-w-[440px]">
             <DialogHeader className="pr-8">
-              <DialogTitle>{tr("Version history", "版本历史", "Histórico de versões")}</DialogTitle>
+              <DialogTitle>{tr("Version history", "版本历史", "Histórico de versões", "Versionsverlauf")}</DialogTitle>
             </DialogHeader>
             <ul className="-mx-2 max-h-80 overflow-y-auto">
               {history.map((item) => {
@@ -549,9 +549,9 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                     >
                       <span className="w-10 shrink-0 font-medium text-foreground tabular-nums">v{item.number}</span>{" "}
                       <span className="min-w-0 flex-1 truncate text-muted-foreground tabular-nums">
-                        {`${formatDocTime(item.createdAt, locale, false)} · ${item.publisherName || tr("Deleted user", "已删除用户", "Usuário excluído")}`}
+                        {`${formatDocTime(item.createdAt, locale, false)} · ${item.publisherName || tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}`}
                       </span>{" "}
-                      {item.number === doc.currentVersion ? <span className="shrink-0 text-xs text-primary">{tr("Latest", "最新", "Mais recente")}</span> : null}
+                      {item.number === doc.currentVersion ? <span className="shrink-0 text-xs text-primary">{tr("Latest", "最新", "Mais recente", "Neueste")}</span> : null}
                     </button>
                   </li>
                 );
@@ -582,7 +582,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
               return;
             }
             if (action === "restore") selectVersion();
-            setNotice(action === "rename" ? tr("Title saved.", "标题已保存。", "Título salvo.") : tr("Version restored as a new publication.", "已恢复为新版本。", "Versão restaurada como uma nova publicação."));
+            setNotice(action === "rename" ? tr("Title saved.", "标题已保存。", "Título salvo.", "Titel gespeichert.") : tr("Version restored as a new publication.", "已恢复为新版本。", "Versão restaurada como uma nova publicação.", "Version als neue Veröffentlichung wiederhergestellt."));
             setReload((n) => n + 1);
           }}
         />
@@ -616,7 +616,7 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // A channel placeholder email shows as "", so fall back to the name, then to a generic label.
-  const label = session ? visibleEmail(session.email) || session.name || tr("your current account", "当前账号", "sua conta atual") : "";
+  const label = session ? visibleEmail(session.email) || session.name || tr("your current account", "当前账号", "sua conta atual", "Ihr aktuelles Konto") : "";
   const account = session ? (
     <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
       <PersonAvatar id={session.id} label={label} className="size-6 text-[11px]" />
@@ -630,7 +630,7 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     setError("");
     const result = await authClient.signOut();
     if (result.error) {
-      setError(tr("Could not sign out. Please retry.", "退出登录失败，请重试。", "Não foi possível sair. Tente novamente."));
+      setError(tr("Could not sign out. Please retry.", "退出登录失败，请重试。", "Não foi possível sair. Tente novamente.", "Abmelden fehlgeschlagen. Bitte versuchen Sie es erneut."));
       setBusy(false);
       return;
     }
@@ -642,13 +642,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
       <StatusPage
         headerEnd={account}
         illustration={<DocStatusIllustration tone="muted" badge={<CloudOff />} />}
-        title={tr("Couldn't load this doc", "文档加载失败", "Não foi possível carregar o documento")}
-        description={tr("The network or the service had a problem. The doc itself is not affected.", "网络或服务暂时出了问题，文档本身没有受影响。", "A rede ou o serviço teve um problema. O documento não foi afetado.")}
-        aside={status ? <span className="font-mono text-xs">{tr(`Error ${status}`, `错误 ${status}`, `Erro ${status}`)}</span> : null}
+        title={tr("Couldn't load this doc", "文档加载失败", "Não foi possível carregar o documento", "Dokument konnte nicht geladen werden")}
+        description={tr("The network or the service had a problem. The doc itself is not affected.", "网络或服务暂时出了问题，文档本身没有受影响。", "A rede ou o serviço teve um problema. O documento não foi afetado.", "Das Netzwerk oder der Dienst hatte ein Problem. Das Dokument selbst ist nicht betroffen.")}
+        aside={status ? <span className="font-mono text-xs">{tr(`Error ${status}`, `错误 ${status}`, `Erro ${status}`, `Fehler ${status}`)}</span> : null}
       >
         <Button className={STATUS_ACTION_CLASS} onClick={onRetry}>
           <RotateCw />
-          {tr("Retry", "重试", "Tentar novamente")}
+          {tr("Retry", "重试", "Tentar novamente", "Erneut versuchen")}
         </Button>
       </StatusPage>
     );
@@ -658,16 +658,16 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     <StatusPage
       headerEnd={account}
       illustration={<DocStatusIllustration tone="primary" badge={<Lock />} />}
-      title={tr("This doc can't be opened", "无法打开这份文档", "Este documento não pode ser aberto")}
+      title={tr("This doc can't be opened", "无法打开这份文档", "Este documento não pode ser aberto", "Dieses Dokument lässt sich nicht öffnen")}
       description={
         session ? (
           <>
-            {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ")}
+            {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ", "Es wurde möglicherweise gelöscht, oder ")}
             <span className="font-medium text-foreground">{label}</span>
-            {tr(" doesn't have access. Ask the person who shared it to invite you.", " 没有访问权限。可以请分享人邀请你。", " não tem acesso. Peça a quem compartilhou para convidar você.")}
+            {tr(" doesn't have access. Ask the person who shared it to invite you.", " 没有访问权限。可以请分享人邀请你。", " não tem acesso. Peça a quem compartilhou para convidar você.", " hat keinen Zugriff. Bitten Sie die Person, die es geteilt hat, Sie einzuladen.")}
           </>
         ) : (
-          tr("It may have been deleted, or you need to sign in with an account that has access.", "文档可能已经删除，或者需要用有权限的账号登录。", "Ele pode ter sido excluído, ou você precisa entrar com uma conta que tenha acesso.")
+          tr("It may have been deleted, or you need to sign in with an account that has access.", "文档可能已经删除，或者需要用有权限的账号登录。", "Ele pode ter sido excluído, ou você precisa entrar com uma conta que tenha acesso.", "Es wurde möglicherweise gelöscht, oder Sie müssen sich mit einem Konto anmelden, das Zugriff hat.")
         )
       }
       aside={error ? <p role="alert" className="text-destructive">{error}</p> : null}
@@ -680,16 +680,16 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
           </Link>
           <Button variant="outline" className={STATUS_ACTION_CLASS} disabled={busy} onClick={() => void switchAccount()}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {tr("Use another account", "换个账号登录", "Usar outra conta")}
+            {tr("Use another account", "换个账号登录", "Usar outra conta", "Anderes Konto verwenden")}
           </Button>
         </>
       ) : (
         <>
           <Link className={buttonVariants({ className: STATUS_ACTION_CLASS })} href={login}>
-            {tr("Sign in", "登录", "Entrar")}
+            {tr("Sign in", "登录", "Entrar", "Anmelden")}
           </Link>
           <Link className={buttonVariants({ variant: "outline", className: STATUS_ACTION_CLASS })} href="/">
-            {tr("Go to homepage", "回到首页", "Ir para a página inicial")}
+            {tr("Go to homepage", "回到首页", "Ir para a página inicial", "Zur Startseite")}
           </Link>
         </>
       )}

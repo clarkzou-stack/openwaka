@@ -151,7 +151,7 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | --- | --- |
 | Name | Editable. Email-code and OAuth sign-ups start with the part of the email before `@`. |
 | Email | Read-only. |
-| Language | `en`, `zh` or `pt-BR`. Saved on the user (`locale`) and mirrored in the `waka_locale` cookie. On the first session after sign-in the saved language wins; with none saved, the page's current language is stored ([account-locale.ts](../apps/web/lib/account-locale.ts)). Invitation and billing emails use it. |
+| Language | `en`, `zh`, `pt-BR` or `de`. Saved on the user (`locale`) and mirrored in the `waka_locale` cookie. On the first session after sign-in the saved language wins; with none saved, the page's current language is stored ([account-locale.ts](../apps/web/lib/account-locale.ts)). Invitation and billing emails use it. |
 | Time zone | An IANA name such as `Asia/Shanghai`; offsets like `+08:00` are rejected. Filled from the browser on the first workbench visit if empty. Until then the console shows the team's zone, else the browser's (UTC when the browser's is not in the picker list), without saving it. Scheduled tasks use it to read wall-clock times. When unset, the team's time zone applies, then `UTC` (`resolveTimeZone` in [reminder-schedule.ts](../packages/db/src/reminder-schedule.ts)). |
 | Teams | Role in each team and a switcher. |
 | Leave team | Removes the user from the active team. |

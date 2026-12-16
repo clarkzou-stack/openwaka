@@ -196,9 +196,9 @@ describe("llms.txt", () => {
 });
 
 describe("Docs addresses", () => {
-  it("exist in English, Chinese and Portuguese", () => {
-    assert.deepEqual([...DOCS_LOCALES], ["en", "zh", "pt-BR"]);
-    assert.deepEqual(hreflang("/docs/memory", DOCS_LOCALES), { en: "/docs/memory", "zh-Hans": "/zh/docs/memory", "pt-BR": "/pt-br/docs/memory", "x-default": "/docs/memory" });
+  it("exist in English, Chinese, Portuguese and German", () => {
+    assert.deepEqual([...DOCS_LOCALES], ["en", "zh", "pt-BR", "de"]);
+    assert.deepEqual(hreflang("/docs/memory", DOCS_LOCALES), { en: "/docs/memory", "zh-Hans": "/zh/docs/memory", "pt-BR": "/pt-br/docs/memory", de: "/de/docs/memory", "x-default": "/docs/memory" });
     const metadata = publicPageMetadata({ path: "/docs/memory", locale: "zh", locales: DOCS_LOCALES, title: "t", description: "d" });
     assert.equal(metadata.alternates?.canonical, "/zh/docs/memory");
   });
@@ -207,7 +207,8 @@ describe("Docs addresses", () => {
     assert.equal(docsMarkdownRewrite("/docs/memory.md"), "/en/docs-markdown/memory");
     assert.equal(docsMarkdownRewrite("/zh/docs/memory.md"), "/zh/docs-markdown/memory");
     assert.equal(docsMarkdownRewrite("/pt-br/docs/memory.md"), "/pt-BR/docs-markdown/memory");
-    assert.equal(docsMarkdownRewrite("/de/docs/memory.md"), null);
+    assert.equal(docsMarkdownRewrite("/de/docs/memory.md"), "/de/docs-markdown/memory");
+    assert.equal(docsMarkdownRewrite("/fr/docs/memory.md"), null);
     assert.equal(docsMarkdownRewrite("/docs/memory"), null);
     assert.equal(docsMarkdownRewrite("/docs/a/b.md"), null);
   });
@@ -215,9 +216,9 @@ describe("Docs addresses", () => {
   it("list the index and every published article in the sitemap, in every Docs language", () => {
     const urls = sitemap().map((entry) => entry.url);
     const docs = urls.filter((url) => /\/docs(\/|$)/.test(url));
-    const expected = DOCS_LOCALES.flatMap((locale) => [`${SITE_ORIGIN}${locale === "en" ? "" : locale === "zh" ? "/zh" : "/pt-br"}/docs`, ...publishedIds().map((id) => `${SITE_ORIGIN}${docUrl(id, locale)}`)]);
+    const expected = DOCS_LOCALES.flatMap((locale) => [`${SITE_ORIGIN}${locale === "en" ? "" : locale === "zh" ? "/zh" : locale === "de" ? "/de" : "/pt-br"}/docs`, ...publishedIds().map((id) => `${SITE_ORIGIN}${docUrl(id, locale)}`)]);
     assert.deepEqual(docs.sort(), expected.sort());
     const entry = sitemap().find((item) => item.url === `${SITE_ORIGIN}/docs`);
-    assert.deepEqual(entry?.alternates?.languages, { en: `${SITE_ORIGIN}/docs`, "zh-Hans": `${SITE_ORIGIN}/zh/docs`, "pt-BR": `${SITE_ORIGIN}/pt-br/docs`, "x-default": `${SITE_ORIGIN}/docs` });
+    assert.deepEqual(entry?.alternates?.languages, { en: `${SITE_ORIGIN}/docs`, "zh-Hans": `${SITE_ORIGIN}/zh/docs`, "pt-BR": `${SITE_ORIGIN}/pt-br/docs`, de: `${SITE_ORIGIN}/de/docs`, "x-default": `${SITE_ORIGIN}/docs` });
   });
 });

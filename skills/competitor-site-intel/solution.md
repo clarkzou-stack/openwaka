@@ -185,3 +185,63 @@ Veja uma execução real de 7 de dezembro de 2026: plausible.io como "seu site" 
 - label: Testar no OpenWaka
 - heading: Descubra quem leva o tráfego do seu mercado, e por quê
 - body: Abra o chat da Waka com /competitor-site-intel e o comparativo Plausible vs. Fathom vs. Simple Analytics preenchido, ou troque pelo seu site e seus concorrentes.
+
+## de
+
+- title: Vergleich mit Konkurrenz-Websites
+- tagline: Nennen Sie Ihre Website und bis zu zwei Wettbewerber. Waka prüft Besuche, Suchwachstum, Backlinks und Keywords und nennt den Führenden und drei nächste Schritte.
+- blurb: Sehen Sie, wer mehr Besucher hat, und warum.
+- deliverable: Ein direkter Vergleich Ihrer Website mit denen Ihrer Wettbewerber
+- cover: /solutions/competitor-site-intel/cover.png
+- coverAlt: Plastische Illustration von drei Website-Fenstern in steigender Höhe, jedes von einem Strom aus Perlen gespeist, das höchste in Blau, daneben eine Lupe
+
+### Prompts
+- Vergleiche plausible.io mit usefathom.com und simpleanalytics.com: Traffic, Suchtrend, Backlinks und Top-Keywords. Halte die AIsa-Ausgaben unter 0,50 $.
+- Analysiere allbirds.com: monatliche Besuche, Suchtraffic in den USA samt Trend, Backlinks und die wichtigsten organischen Keywords.
+- Vergleiche meine Website mit meinen zwei engsten Wettbewerbern und nenne mir die drei Dinge, die ich nächsten Monat tun sollte.
+
+### Problem
+#### Hören Sie auf zu raten, warum ein Wettbewerber mehr Besucher hat als Sie
+Inhaber, Marketer und Agenturen jonglieren meist mit drei kostenpflichtigen SEO-Tools, übertragen Zahlen von Hand in eine Tabelle und können trotzdem nicht sagen, ob ein Wettbewerber wächst, woher seine Besucher kommen oder welche Seiten ihn tragen.
+
+- **Ein Vergleich, ein Preis**: Besuche, Suchtraffic, Links und Keywords für bis zu drei Websites in einem Lauf mit Preis, der vor jedem Kauf angezeigt wird.
+- **Schätzungen als Schätzungen gekennzeichnet**: Jede Zahl nennt ihre Herkunft und den Markt, den sie abdeckt. Weichen zwei Schätzungen voneinander ab, sagt Waka das, statt eine auszuwählen.
+- **Handlungsschritte statt Dashboards**: Die Antwort endet mit drei konkreten Schritten, jeder an eine Seite, ein Keyword oder eine Link-Lücke aus den Daten geknüpft.
+
+### How it works
+#### Von ein paar Website-Namen zu einem Urteil, mit dem Sie arbeiten können
+1. **Websites nennen**: Sagen Sie Waka Ihre Website, bis zu zwei Wettbewerber, das Land, in dem Sie verkaufen, und falls vorhanden eine Ausgabengrenze.
+2. **Preis freigeben**: Waka zeigt, was die Traffic- und Suchdaten kosten, und wartet auf Ihr OK.
+3. **Nebeneinander vergleichen**: Waka stellt Besuche, Suchtraffic heute und vor einem Jahr, Linkstärke, Top-Keywords und gemeinsame Keywords gegenüber.
+4. **Urteil und Tabelle erhalten**: Eine kurze Antwort im Chat mit dem Ergebnis, wer vorn liegt, und drei Schritten, dazu eine Tabelle mit jeder Zahl und ihrer Herkunft.
+
+### What you get
+#### Was der Vergleich der Analytics-Tools geliefert hat
+Hier ein echter Lauf vom 7. Dezember 2026: plausible.io als „Ihre Website“ gegen usefathom.com und simpleanalytics.com. Waka schickte ein kurzes Urteil und eine Tabelle für 0,42 $ an AIsa-Daten (ohne Modellnutzung).
+
+| Abschnitt | Plausible vs. Fathom vs. Simple Analytics | Ergebnis |
+| --- | --- | --- |
+| Monatliche Besuche (Nov. 2026, weltweit) | Plausible 893 Tsd., Fathom 188 Tsd., Simple Analytics 41 Tsd. | Reiter Overview |
+| Wachstum in der Suche (USA) | Der Suchtraffic von Plausible ist 6,6-mal so hoch wie vor 12 Monaten und 73 % höher als vor 6 Monaten; der von Fathom liegt bei etwa dem Dreifachen des Werts von vor einem Jahr; der letzte Monat von Simple Analytics liegt 85 % unter dem Wert von vor 6 Monaten | Reiter Search Trend |
+| Linkstärke | Autoritätswerte fast gleichauf (535, 533, 558 von 1.000), aber Plausible hat 19.236 verweisende Websites gegenüber 8.885 und 4.714 | Reiter Backlinks |
+| Was jede Website in der Suche trägt | Plausible: 11 seiner 19 wichtigsten Keywords führen auf einen einzigen Leitfaden zu Backlinks. Fathom: Der kostenlose UTM-Builder rankt für 5 der Top 20. Simple Analytics: 17 von 20 führen auf die Startseite, darunter „analytics“ (Platz 9) | Reiter Keywords |
+| Das Keyword, um das alle drei kämpfen | „google analytics alternative“ (1.300 Suchanfragen pro Monat in den USA): Plausible Platz 2, Simple Analytics Platz 6, Fathom Platz 8 | Reiter Keywords |
+| Suchanzeigen | Keine der drei Websites zeigte Suchanzeigen in den USA | Reiter Channels |
+| Drei Schritte für Plausible | Vergleichsseiten aufbauen, um Platz 2 beim gemeinsamen Keyword zu halten; eine kostenlose Tool-Seite wie den UTM-Builder von Fathom ergänzen; Leser des Backlink-Leitfadens zum Produkt führen, da ein themenfremder Beitrag die meisten Top-Keywords trägt | Urteil im Chat |
+| Markiert, nicht geraten | Zwei Suchschätzungen für Simple Analytics widersprechen sich (35,6 Tsd. vs. 5,6 Tsd. pro Monat), daher als Unverified markiert; Kanalmix und Top-Länder wurden nicht gekauft; die Besuche enthalten keine App-Subdomains | Reiter Notes |
+| Vollständige Tabelle | plausible_vs_fathom_vs_simpleanalytics_2026-12-07.xlsx: Reiter Overview, Channels, Search Trend, Keywords, Backlinks und Notes | Excel-Arbeitsmappe |
+
+### FAQ
+- **Brauche ich ein Konto bei Similarweb, Semrush oder Ahrefs?**
+  Nein. Waka nutzt die integrierten AIsa-Daten für Besuche, Suchtraffic, Links und Keywords. Sie geben nur die AIsa-Kosten vor dem Lauf frei.
+- **Wie genau sind die Zahlen?**
+  Es sind Schätzungen von Drittanbietern. Sie eignen sich, um Websites miteinander zu vergleichen, nicht als exakte Zählung. Jede Zahl nennt Quelle und Markt. Weichen zwei Schätzungen voneinander ab, markiert Waka die Zahl als Unverified, statt eine auszuwählen.
+- **Kann der Skill zeigen, woher die Besucher kommen, etwa aus Social Media, E-Mail oder direkt?**
+  Nur, wenn Sie danach fragen und Ihr Budget reicht. Diese Aufschlüsselung kostet etwa 0,53 $ pro Website und die Top-Länder etwa 2,25 $ pro Website. Der Standardlauf prüft daher Suchtraffic und Suchanzeigen und markiert den Rest als nicht gekauft.
+- **Was sollte ich danach ausführen?**
+  Nutzen Sie keyword-niche-research, um die gefundenen Keyword-Lücken zu bewerten, oder ai-visibility-check, um zu sehen, wie KI-Assistenten Sie und Ihre Wettbewerber beschreiben. Sie können denselben Vergleich auch monatlich planen.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Sehen Sie, wer den Traffic Ihres Marktes gewinnt, und warum
+- body: Öffnen Sie den Waka-Chat mit /competitor-site-intel und dem vorausgefüllten Vergleich Plausible vs. Fathom vs. Simple Analytics, oder setzen Sie stattdessen Ihre eigene Website und Ihre Wettbewerber ein.

@@ -188,3 +188,64 @@ Veja uma execução real: "ai headshot generator" nos EUA. A Waka checou 52 pala
 - label: Testar no OpenWaka
 - heading: Cheque a próxima palavra-chave antes de construir
 - body: Abra o chat da Waka com /keyword-niche-research e o pedido do gerador de retratos com IA preenchido, ou troque pela sua palavra-chave, país e limite de gasto.
+
+## de
+
+- title: Keyword- und Nischenrecherche
+- tagline: Nennen Sie ein Keyword oder eine Website-Idee. Waka prüft Suchvolumen, Klickpreis, Ranking-Schwierigkeit und die Top 10 und sagt Ihnen, ob es sich lohnt.
+- blurb: Finden Sie heraus, ob sich ein Keyword lohnt und wen Sie schlagen müssen.
+- deliverable: Eine klare Antwort, ob sich Ihr Keyword lohnt
+- cover: /solutions/keyword-niche-research/cover.png
+- coverAlt: Plastische Illustration einer Suchleiste, einer Reihe steigender Säulen und hoher grauer Berge, mit einer blauen Fahne auf dem kleinen Hügel davor
+
+### Prompts
+- Lohnt es sich, in den USA eine Website für „ai headshot generator“ zu bauen? Prüfe Suchvolumen, Schwierigkeit, Trend und wer die Top 10 hält. AIsa-Ausgaben unter 0,50 $.
+- Vergleiche das Suchinteresse in den USA für „pdf to word converter“ und „pdf converter“ über die letzten 12 Monate und sag mir, welches leichter zu ranken ist.
+- Finde Long-Tail-Keywords und Wettbewerber für eine Website mit KI-Logo-Maker in Großbritannien und nenne mir die 3 besten Ansätze für den Start.
+
+### Problem
+#### Hören Sie auf zu raten, um welches Keyword Sie eine Seite bauen sollten
+Indie-Entwickler, kleine Teams und Agenturen wählen eine Website-Idee nach Bauchgefühl und merken Monate später, dass niemand danach sucht oder dass Seite eins Websites gehört, die sie nie überholen können.
+
+- **Nachfrage und Trend in einer Ansicht**: Monatliche Suchanfragen, Kosten pro Klick und die Veränderung gegenüber dem Vorjahr für den Hauptbegriff und jede Long-Tail-Variante, damit ein abkühlender Begriff sichtbar wird, bevor Sie bauen.
+- **Echte Konkurrenz, nicht nur ein Wert**: Waka sieht nach, wer die Top 10 heute tatsächlich hält und wie stark jede Website ist, und nennt die, die Sie schlagen müssen.
+- **Markensuchen getrennt**: Suchen nach dem Produkt eines anderen werden markiert, damit ein großer Marken-Ausschlag nie als Chance durchgeht.
+
+### How it works
+#### Von einem Keyword zu einem Ja oder Nein
+1. **Keyword und Markt nennen**: Geben Sie Waka ein Keyword, eine Website-Idee oder zwei Begriffe zum Vergleichen, das Land und auf Wunsch eine Ausgabengrenze.
+2. **Nachfrage prüfen**: Waka holt Suchanfragen, Klickkosten, Schwierigkeit und den Jahrestrend für Ihren Begriff und bis zu 50 Long-Tail-Varianten und wählt dann eine engere Auswahl der besten Keywords aus, die keine Markensuchen sind.
+3. **Prüfen, wer rankt**: Für die engere Auswahl sieht Waka sich die heutigen Top 10 bei Google an, wie stark jede Website ist, und erkennt Websites, die immer wieder auftauchen.
+4. **Urteil erhalten**: Waka antwortet im Chat (lohnt sich, lohnt sich als Nischenseite oder jetzt nicht) mit den besten Ansätzen und den Wettbewerbern, die Sie schlagen müssen, und sendet die vollständigen Zahlen als Tabelle.
+
+### What you get
+#### Was eine Keyword-Prüfung liefert
+Hier ein echter Lauf: „ai headshot generator“ in den USA. Waka prüfte 52 Keywords und die Top 10 der besten 3, für 0,0624 $ an AIsa-Daten (Budget 0,50 $). Das Urteil: lohnt sich als fokussierte Nischenseite, keine große Wette.
+
+| Abschnitt | Keyword-Prüfung („ai headshot generator“, USA) | Ergebnis |
+| --- | --- | --- |
+| Urteil | Lohnt sich als fokussierte Nischenseite: 18.100 Suchanfragen pro Monat und 7,89 $ pro Klick, aber die Suchen liegen 55 % unter dem Vorjahr | Reiter Summary |
+| Geprüfte Keywords | 52 (4 Ausgangsbegriffe und 48 Long-Tail-Varianten); 19 als Markensuchen markiert und beiseitegelegt | Reiter Keywords |
+| Beste Ansätze | „free ai headshot generator“ (4.400 pro Monat, Schwierigkeit 27); „best ai headshot generator“ (2.900 pro Monat, Schwierigkeit 33, 19 % über dem Vorjahr, 10,65 $ pro Klick); „ai headshot generator for linkedin“ (140 pro Monat, Schwierigkeit 13) | Reiter Summary |
+| Wie stark die Top 10 sind | Hauptbegriff: 5 von 9 rankenden Websites unter Autoritätswert 40, Durchschnitt 35. Die Varianten „free“ und „best“: Durchschnitt 52 und 51, je 2 Websites unter 40. Alle drei Seiten zeigen eine Google AI Overview | Reiter SERP |
+| Wen Sie schlagen müssen | aipassportphotos.com (in allen drei Top 10, Plätze 1 bis 3, Autoritätswert 44) und techpilot.ai (alle drei, Autoritätswert 30) | Reiter Competitors |
+| Markenausschlag beiseitegelegt | Drei Canva-Varianten mit je 8.100 Suchanfragen pro Monat, 99 % unter dem Vorjahr | Reiter Keywords |
+| Tatsächliche AIsa-Ausgaben | 0,0624 $ bei einer Grenze von 0,50 $ | Reiter Summary |
+| Tabelle | Eine Übersichtsseite plus Keywords, Top-10-Ergebnisse und Wettbewerber | ai-headshot-generator-keyword-research-2026-12-07.xlsx |
+
+### FAQ
+- **Brauche ich ein Abo für ein SEO-Tool?**
+  Nein. Waka nutzt integrierte AIsa-Daten zu Keywords und Google-Ergebnissen und sendet eine Tabelle, die Sie überall öffnen können.
+- **Was kostet eine Prüfung?**
+  Der Lauf oben kostete 0,0624 $ für 52 Keywords und drei Top-10-Prüfungen. Waka zeigt zuerst die Schätzung, hält Ihre Grenze ein und fragt nach, bevor ein größerer Stapel läuft.
+- **Was ist mit Suchen nach anderen Marken, etwa „canva ai headshot generator“?**
+  Sie werden markiert und aus den Ansätzen herausgehalten. Im Lauf oben waren 19 von 52 Keywords Markensuchen. Die drei Canva-Varianten zeigten je 8.100 Suchanfragen pro Monat, lagen aber 99 % unter dem Vorjahr, ein einmaliger Ausschlag und keine Chance.
+- **Kann der Skill zwei Keywords vergleichen?**
+  Ja. Nennen Sie bis zu fünf Begriffe, und Waka vergleicht ihr Suchinteresse über die letzten 12 Monate auf einer relativen Skala, zusammen mit monatlichen Suchanfragen und Schwierigkeit.
+- **Schätzt Waka meinen Traffic oder Umsatz?**
+  Nein. Er meldet nur die Zahlen, die zurückkamen (Suchanfragen, Klickkosten, Schwierigkeit, Trend, Positionen und Websitestärke), und lässt eine Zelle leer, wenn keine Daten kamen.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Prüfen Sie Ihr nächstes Keyword, bevor Sie bauen
+- body: Öffnen Sie den Waka-Chat mit /keyword-niche-research und dem vorausgefüllten Prompt zum AI-Headshot-Generator, oder setzen Sie stattdessen Ihr eigenes Keyword, Ihr Land und Ihre Ausgabengrenze ein.

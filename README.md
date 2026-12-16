@@ -119,7 +119,7 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 - **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.5.
 - **[Teams](docs/auth-and-teams.md)** — Admins can invite members, assign roles and connect internal tools via [custom MCP servers](docs/integrations.md#custom-mcp-servers). Choose [sign-in methods](docs/auth-and-teams.md#sign-in-methods) at deployment.
 - **[Credits](docs/billing.md)** — When billing is enabled, check the shared prepaid balance and usage in **Billing**. Admins can manage top-ups when Stripe is configured.
-- **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese or Brazilian Portuguese in **Profile**. Waka replies in the language of your latest message.
+- **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese, Brazilian Portuguese or German in **Profile**. Waka replies in the language of your latest message.
 
 <details>
 <summary><strong>See the web chat, scheduled tasks and an approval</strong></summary>

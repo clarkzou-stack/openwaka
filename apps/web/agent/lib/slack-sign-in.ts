@@ -91,7 +91,7 @@ export function resolveSignInLocale(
     return instructionsLocale(instructions, serviceName, target.scope) ?? fallback;
   }
   if (instructions) {
-    const locales: Locale[] = ["zh", "en", "pt-BR"];
+    const locales: Locale[] = ["zh", "en", "pt-BR", "de"];
     const matched = locales.find((locale) => chatAppSignInInstructions(target.channel, locale) === instructions);
     if (matched) return matched;
   }
@@ -171,6 +171,25 @@ const COPY: Record<Locale, {
       failed: "Tente de novo ou conecte pela página Integrações do app web.",
     },
     resumingStatus: (s) => `${s} conectado. Continuando…`,
+  },
+  de: {
+    title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden` },
+    connectButton: (s) => `${s} verbinden`,
+    cancelButton: "Abbrechen",
+    scopeName: { personal: "Persönliches Konto", team: "Team-Konto" },
+    ended: {
+      connected: (s) => `${s} verbunden`,
+      cancelled: (s) => `Verbindung mit ${s} abgebrochen`,
+      expired: (s) => `Der Link für ${s} ist abgelaufen`,
+      failed: (s) => `${s} konnte nicht verbunden werden`,
+    },
+    next: {
+      connected: "Ich mache mit Ihrer Anfrage weiter…",
+      cancelled: "Fragen Sie einfach erneut, wenn Sie so weit sind.",
+      expired: "Fordern Sie einen neuen Link an, wenn Sie so weit sind.",
+      failed: "Versuchen Sie es erneut oder verbinden Sie den Dienst auf der Seite „Integrationen“ in der Web-App.",
+    },
+    resumingStatus: (s) => `${s} verbunden. Es geht weiter…`,
   },
 };
 

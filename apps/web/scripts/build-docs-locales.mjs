@@ -10,6 +10,7 @@ import { compileManual, parseFrontmatter } from "./build-product-manual.mjs";
 export const TRANSLATED_SECTIONS = {
   zh: ["功能说明", "适用范围和前提条件", "使用方法", "限制和边界", "常见误解"],
   "pt-BR": ["O que faz", "Disponibilidade e pré-requisitos", "Como usar", "Limites", "Equívocos comuns"],
+  de: ["Überblick", "Verfügbarkeit und Voraussetzungen", "Verwendung", "Grenzen", "Häufige Irrtümer"],
 };
 /** `source` is the fingerprint of the English article the translation was made from (sourceFingerprint); without one it is out of date. */
 const FIELDS = ["id", "title", "summary", "source"];

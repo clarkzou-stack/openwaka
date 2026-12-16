@@ -197,3 +197,67 @@ Veja uma execução real de 7 de dezembro de 2026: o que o pessoal disse sobre o
 - label: Testar no OpenWaka
 - heading: Descubra o que os seus clientes vivem pedindo
 - body: Abra o chat da Waka com /voice-of-customer-miner e o exemplo do Duolingo preenchido, ou troque pelo seu produto, app ou lugar.
+
+## de
+
+- title: Auswertung von Bewertungen und Kommentaren
+- tagline: Nennen Sie ein Produkt, eine App, einen Ort oder einen Post. Waka liest Bewertungen und Kommentare, ordnet Kritik, Wünsche und Lob und sagt, was zuerst dran ist.
+- blurb: Sehen Sie, worüber sich Kunden beschweren und was sie sich wünschen.
+- deliverable: Eine kurze Liste, was zu beheben ist und was Sie sagen sollten
+- cover: /solutions/voice-of-customer-miner/cover.png
+- coverAlt: Plastische Illustration von Sprechblasen, die durch ein rundes Sieb in drei Gläser mit sortierten Kieseln fallen, das höchste Glas mit blauen Kieseln gefüllt
+
+### Prompts
+- Worüber beschweren sich Nutzer in den Bewertungen von Duolingo, und was wünschen sie sich? Prüfe App Store, Google Play und Reddit.
+- Lies die Kommentare unter unseren drei neuesten TikTok-Videos und sag mir, was sich die Leute immer wieder wünschen.
+- Schick mir jeden Montag, was in unseren Bewertungen im App Store und bei Google Play neu ist.
+
+### Problem
+#### Hunderte Bewertungen und trotzdem keine klare Antwort, was zu beheben ist
+Gründer, Produktteams und Shop-Inhaber überfliegen App-Store-Bewertungen, Amazon-Seiten und Kommentar-Threads von Hand, merken sich nur die wenigen besonders wütenden und können nicht sagen, welche Beschwerde häufig ist und welche eine einzelne laute Stimme.
+
+- **Beschwerden, Wünsche und Lob gezählt**: Jede Bewertung und jeder Kommentar landet in einem Thema, sodass Sie sehen, wie viele Menschen jeden Punkt genannt haben, nicht nur die lautesten.
+- **Sterne und Zitate hinter jedem Thema**: Jedes Thema zeigt die durchschnittliche Sternebewertung, wo es eine gibt, und die stärksten Beispiele zum Lesen.
+- **Ein nächster Schritt für jedes Thema**: Was zu beheben ist, was zu erklären ist und was Sie in eigenen Worten wiederholen sollten.
+
+### How it works
+#### Von einem Produktnamen zu einer Maßnahmenliste in einer Nachricht
+1. **Nennen, was gelesen werden soll**: Sagen Sie Waka das Produkt, die App, den Ort oder den Beitrag, welche Seiten er prüfen soll und welche Wettbewerber zum Vergleich dazukommen.
+2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+3. **Lesen, gruppieren und zählen**: Waka holt die neuesten Bewertungen und die aktivsten Kommentar-Threads, ordnet jede einem Thema zu und zählt sie.
+4. **Überblick erhalten, dann wöchentlich machen**: Die wichtigsten Beschwerden, Wünsche und das Lob kommen im Chat an, dazu eine Tabelle mit jeder Bewertung. Neue Bewertungen können Sie jede Woche erhalten.
+
+### What you get
+#### Was Duolingo-Nutzer Anfang Dezember 2026 sagten
+Hier ein echter Lauf vom 7. Dezember 2026: was Menschen im App Store, bei Google Play und in der Reddit-Community über Duolingo sagten. Waka las 392 Bewertungen und Kommentare für 0,010 $ an Datenabfragen (ohne Modellnutzung).
+
+| Thema | Was die Bewertungen zeigten | Wo |
+| --- | --- | --- |
+| Umfang | Die neuesten 199 Bewertungen von Google Play und 100 aus dem App Store, vom 5. und 6. Dezember, dazu 24 Top-Reddit-Threads des letzten Monats und 69 Kommentare aus den aktivsten | Reiter Summary |
+| Sternebewertungen | Die App-Store-Bewertungen lagen im Schnitt bei 4,00 Sternen, 22 von 100 mit einem oder zwei Sternen; Google Play im Schnitt bei 4,54, mit 14 von 199 | Reiter Summary |
+| Bezahlpläne und Preiserhöhungen | Die am häufigsten genannte Beschwerde, in 31 Einträgen, angeführt von einem Reddit-Thread zu einer Preiserhöhung um 20 % mit 817 Upvotes | Reiter Themes |
+| Minispiele zwischen den Lektionen | 20 Einträge zu Event-Bildschirmen, Puzzleteilen und Schatztruhen, die Lektionen ausbremsen, angeführt von einem Thread, der das Update so schlecht nannte, dass Leute einen Fehler vermuteten (1.128 Upvotes) | Reiter Themes |
+| Energie, Edelsteine und Streak-Freezes | 17 Einträge mit durchschnittlich 2,82 Sternen, angeführt von einem Thread zu einem Streak-Freeze, der jetzt 900 Edelsteine kostet (1.154 Upvotes) | Reiter Themes |
+| Lass mich einfach lernen | Der am häufigsten genannte Wunsch, in 12 Einträgen: eine Option, die Extras abzuschalten, angeführt von einem Thread mit 2.031 Upvotes; Duolingo kündigte ein Opt-out an, und 7 Kommentare dankten dem Team fürs Zuhören | Reiter Themes |
+| Fehler nach Updates | 9 Einträge mit durchschnittlich 2,29 Sternen, von Einheiten, die man nicht mehr vorab sehen kann, über ein Update, das jemanden ausgesperrt hat, bis zu einer Standardantwort auf einen Fehlerbericht | Reiter Themes |
+| Was Menschen mögen | Das am häufigsten genannte Lob, in 80 Bewertungen mit durchschnittlich 4,97 Sternen: Es hilft ihnen wirklich, eine Sprache zu lernen; weitere 93 kurze Fünf- und Vier-Sterne-Bewertungen nannten keinen Grund | Reiter Themes |
+| Ausgelassen | 54 Einträge, die zu keinem Thema passten, etwa Memes und Streak-Feiern | Reiter Items |
+| Nächste Schritte | Das Opt-out breit ausrollen und in den Release Notes sagen; Preis- und Edelstein-Änderungen erklären, bevor sie greifen; Fehlerberichte mit einer echten Antwort beantworten; Fortschrittsgeschichten in Store-Texten nutzen | Antwort im Chat |
+| Vollständige Tabelle | Jede Bewertung und jeder Kommentar mit Thema, Sternen und Datum, eine Themenübersicht mit Beispielen und die Summen | duolingo-voice-of-customer_2026-12-07.xlsx |
+
+### FAQ
+- **Muss ich meine App-Store-, Amazon- oder Social-Media-Konten verbinden?**
+  Nein. Waka liest öffentliche Bewertungen und Kommentare über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
+- **Welche Seiten kann er lesen?**
+  Bewertungen im App Store und bei Google Play, Produktbewertungen auf Amazon, Google-Maps-Bewertungen eines Ortes sowie Kommentare auf Reddit, TikTok, YouTube und Xiaohongshu. Bewertungen aus Stores, von Amazon und Maps kommen mit Sternebewertungen, Kommentare nicht.
+- **Kann er Wettbewerber vergleichen?**
+  Ja. Nennen Sie zwei oder drei Produkte, Apps oder Orte, und jedes Thema zeigt, wie viele Einträge von jedem kamen.
+- **Liest er jede jemals geschriebene Bewertung?**
+  Nein. Er liest eine festgelegte Zahl der neuesten oder hilfreichsten Bewertungen und nennt, welchen Zeitraum sie abdecken. Eine stark genutzte App kann an einem einzigen Tag 200 Bewertungen erreichen, die Antwort betrifft also, was Menschen jetzt sagen.
+- **Kann er mir jede Woche neue Bewertungen schicken?**
+  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt nur Bewertungen seit dem letzten ab. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Finden Sie heraus, wonach Ihre Kunden immer wieder fragen
+- body: Öffnen Sie den Waka-Chat mit /voice-of-customer-miner und dem vorausgefüllten Duolingo-Beispiel, oder setzen Sie stattdessen Ihr eigenes Produkt, Ihre App oder Ihren Ort ein.

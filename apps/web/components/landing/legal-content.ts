@@ -41,7 +41,7 @@ export const SUPPORT_EMAIL = "developer@aisa.one";
 export const PRIVACY_EMAIL = "privacy@aisa.one";
 export const AISA_CONTACT_URL = "https://aisa.one/contact";
 
-const PRIVACY: Record<Locale, InfoDocument> = {
+const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
   en: {
     kicker: "Legal",
     title: "Privacy Policy",
@@ -505,7 +505,10 @@ const PRIVACY: Record<Locale, InfoDocument> = {
   },
 };
 
-const TERMS: Record<Locale, InfoDocument> = {
+/** German uses the English original unchanged: legal text is not machine-translated (needs review by counsel). */
+const PRIVACY: Record<Locale, InfoDocument> = { ...PRIVACY_TRANSLATED, de: PRIVACY_TRANSLATED.en };
+
+const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
   en: {
     kicker: "Legal",
     title: "Terms of Service",
@@ -774,6 +777,9 @@ const TERMS: Record<Locale, InfoDocument> = {
   },
 };
 
+/** German uses the English original unchanged: legal text is not machine-translated (needs review by counsel). */
+const TERMS: Record<Locale, InfoDocument> = { ...TERMS_TRANSLATED, de: TERMS_TRANSLATED.en };
+
 const SUPPORT: Record<Locale, InfoDocument> = {
   en: {
     kicker: "Support",
@@ -1014,6 +1020,88 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       { href: "/privacy", label: "Política de Privacidade" },
       { href: "/terms", label: "Termos de Serviço" },
       { href: "/channels", label: "Abrir Apps de mensagem" },
+    ],
+  },
+  de: {
+    kicker: "Support",
+    title: "Hilfe und Support",
+    subtitle:
+      "Hier finden Sie Einrichtungsanleitungen für Slack, Telegram und WhatsApp, Hilfe bei Verbindungsproblemen und den direkten Kontakt zum Support. Sie erhalten Hilfe auch ohne Anmeldung.",
+    tocTitle: "Auf dieser Seite",
+    contactCard: {
+      title: "E-Mail-Support",
+      body: "Nennen Sie den Namen Ihres Workspaces, was passiert ist und eine eventuell angezeigte Fehler-ID.",
+      emailLabel: SUPPORT_EMAIL,
+      sla: "Wir antworten in der Regel innerhalb von 1–2 Werktagen, Montag bis Freitag.",
+      ctaLabel: "Chat-Apps öffnen",
+      ctaHref: "/channels",
+    },
+    sections: [
+      {
+        id: "install-slack",
+        heading: "1. Waka mit Slack verbinden",
+        paragraphs: [
+          "Jeder Slack-Workspace kann mit einem Waka-Team verbunden werden. Ein Team-Admin richtet die Verbindung in drei Schritten ein.",
+        ],
+        steps: [
+          {
+            title: "Bei openwaka.com anmelden",
+            body: "Öffnen Sie die Waka-Konsole und erstellen oder wählen Sie Ihr Team.",
+          },
+          {
+            title: "Workspace verbinden",
+            body: "Wählen Sie unter „Chat-Apps“ (/channels) die Option „Zu Slack hinzufügen“. Prüfen Sie die Berechtigungen in Slack und geben Sie die Verbindung frei.",
+          },
+          {
+            title: "Loschatten",
+            body: "Wählen Sie auf der Slack-Karte „Chat öffnen“, um Waka eine Direktnachricht zu senden. Für Fragen in einem Kanal laden Sie Waka in den Kanal ein und erwähnen @Waka.",
+          },
+        ],
+      },
+      {
+        id: "troubleshooting",
+        heading: "2. Fehlerbehebung für Slack",
+        qa: [
+          {
+            q: "Warum antwortet Waka in meinem Kanal nicht?",
+            a: "Geben Sie im Kanal /invite @Waka ein, um Waka einzuladen. Prüfen Sie anschließend unter openwaka.com/channels, ob Ihr Workspace noch verbunden ist.",
+          },
+          {
+            q: "Wie ordnet Waka Slack-Mitglieder meinem OpenWaka-Team zu?",
+            a: "Waka prüft, ob es ein Teammitglied mit derselben bestätigten Slack-E-Mail-Adresse gibt. Falls nicht, kann ein reguläres Workspace-Mitglied dem Team beitreten, indem es Waka eine Direktnachricht sendet oder @Waka erwähnt. Gäste benötigen ein passendes Teamkonto. Bots, gelöschte Konten und Nutzer aus anderen Workspaces können keine Anfragen starten.",
+          },
+          {
+            q: "Wie trenne ich Slack und entferne gespeicherte Tokens?",
+            a: "Ein Team-Admin kann auf der Slack-Karte unter openwaka.com/channels auf „Trennen“ klicken. Waka löscht den verschlüsselten Bot-Token sofort und versucht, die Slack-App zu deinstallieren. Sie können die App auch in den Workspace-Einstellungen von Slack prüfen oder entfernen. Um verbleibende Slack-Mitgliedsdaten oder den Verlauf löschen zu lassen, schreiben Sie an developer@aisa.one. Wir bearbeiten solche Anfragen innerhalb von 14 Werktagen.",
+          },
+          {
+            q: "Mein Workspace meldet, dass er bereits mit einem anderen Team verbunden ist.",
+            a: "Ein Slack-Workspace kann jeweils nur mit einem OpenWaka-Team verbunden sein. Trennen Sie ihn zuerst vom bisherigen Team, oder schreiben Sie an developer@aisa.one, wenn Sie Hilfe beim Auffinden des bisherigen Admins benötigen.",
+          },
+        ],
+      },
+      {
+        id: "other-channels",
+        heading: "3. Telegram und WhatsApp verbinden",
+        bullets: [
+          "Um Telegram zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) die Option „Telegram verknüpfen“ und tippen Sie innerhalb von 10 Minuten in Telegram auf Start. Über „Chat öffnen“ starten Sie eine Unterhaltung, über „Verknüpfung aufheben“ trennen Sie die Verbindung.",
+          "Um WhatsApp zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) die Option „WhatsApp verknüpfen“ und senden Sie den Einmalcode an die Geschäftsnummer. Beim Aufheben der Verknüpfung wird der bei Waka gespeicherte WhatsApp-Verlauf gelöscht. Nach den Regeln von Meta ist der KI-Chat für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar. Ergebnisse geplanter Aufgaben können nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht zugestellt werden.",
+        ],
+      },
+      {
+        id: "data-and-security",
+        heading: "4. Sicherheit, Datenschutz und Datenlöschung",
+        paragraphs: [
+          "Möchten Sie ein Sicherheitsproblem melden oder die Löschung Ihrer Teamdaten beantragen? Schreiben Sie mit Ihrem Teamnamen und einer bestätigten Admin-E-Mail-Adresse an developer@aisa.one. Sicherheitsmeldungen bestätigen wir umgehend, und Löschanfragen schließen wir innerhalb von 30 Tagen ab.",
+          "Sie erreichen AIsa außerdem direkt unter https://aisa.one/contact.",
+        ],
+      },
+    ],
+    relatedTitle: "Verwandte Seiten",
+    related: [
+      { href: "/privacy", label: "Datenschutzerklärung" },
+      { href: "/terms", label: "Nutzungsbedingungen" },
+      { href: "/channels", label: "Chat-Apps öffnen" },
     ],
   },
 };

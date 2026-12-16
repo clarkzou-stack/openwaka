@@ -60,6 +60,10 @@ export function invitationEmail(input: InvitationEmailInput, baseURL: string): E
           subject: `${inviter} convidou você para ${org} na Waka`,
           invite: (who: string, team: string) => `${who} convidou você para a equipe ${team} na Waka como ${admin ? "administrador" : "membro"}.`,
           signIn: (email: string) => `Entre na Waka com ${email} e abra este link para aceitar:`,
+        } : input.locale === "de" ? {
+          subject: `${inviter} hat Sie zu ${org} auf Waka eingeladen`,
+          invite: (who: string, team: string) => `${who} hat Sie als ${admin ? "Admin" : "Mitglied"} zum Team ${team} auf Waka eingeladen.`,
+          signIn: (email: string) => `Melden Sie sich mit ${email} bei Waka an und öffnen Sie diesen Link, um die Einladung anzunehmen:`,
         } : {
           subject: `${inviter} invited you to join ${org} on Waka`,
           invite: (who: string, team: string) => `${who} invited you to join ${team} on Waka as ${admin ? "an admin" : "a member"}.`,

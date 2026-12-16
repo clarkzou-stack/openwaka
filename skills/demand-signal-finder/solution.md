@@ -203,3 +203,69 @@ Veja uma execução real de 8 de dezembro de 2026: pessoas pedindo ferramentas d
 - label: Experimente no OpenWaka
 - heading: Descubra quem está pedindo antes de construir
 - body: Abra o chat da Waka com /demand-signal-finder e o exemplo do Calendly preenchido, ou troque pelo seu próprio problema ou ferramenta.
+
+## de
+
+- title: Radar für Nachfrage und Probleme
+- tagline: Nennen Sie ein Problem oder ein ungeliebtes Tool. Waka zeigt, wer auf Reddit und X danach fragt, was stört, was sie zahlen würden und ob die Nachfrage echt ist.
+- blurb: Finden Sie Menschen, die nach dem fragen, was Sie verkaufen möchten.
+- deliverable: Eine klare Antwort, ob Menschen es wollen, und warum
+- cover: /solutions/demand-signal-finder/cover.png
+- coverAlt: Plastische Illustration einer Radarschüssel vor einer Wolke grauer Sprechblasen, daneben ein kleiner Stapel gesammelter Blasen, von denen eine blau ist
+
+### Prompts
+- Wer sucht eine Alternative zu Calendly? Prüfe Reddit für das vergangene Jahr und X für diesen Monat und sag mir, was die Leute stört und was sie zahlen würden.
+- Gibt es echte Nachfrage nach einer einfachen Rechnungs-App für Freelancer? Finde Leute, die danach fragen, und die Funktionen, die sie nennen. Bleib unter 0,20 $.
+- Schick mir jeden Montag neue Reddit-Threads, in denen Leute nach einer Notion-Alternative fragen.
+
+### Problem
+#### Hören Sie auf zu raten, ob jemand will, was Sie bauen möchten
+Gründer, Indie-Entwickler und Agenturen entscheiden nach Bauchgefühl, ein paar Upvotes oder eigenem Frust, was sie bauen oder anbieten, und merken nach dem Start, dass niemand danach gefragt hat.
+
+- **Echte Anfragen, keine Erwähnungen**: Zählt Menschen, die nach einer Empfehlung fragen oder ein Tool verlassen, und hält Beiträge wie „Ich habe eine kostenlose Alternative gebaut“ getrennt, damit Anbieter nie als Käufer durchgehen.
+- **Probleme, Wünsche und Preise in ihren Worten**: Gruppiert, worüber sich Menschen beschweren, welche Funktionen sie sich wünschen, welche Alternativen sie nennen und welche Preise sie erwähnen, jeweils mit Links zu den Threads.
+- **Ein Urteil mit Begründung**: Stark, mittel oder schwach, entschieden danach, wie viele Menschen gefragt haben, in wie vielen Communities und wie aktuell.
+
+### How it works
+#### Von einem Problem zu einem Nachfrage-Urteil in einer Nachricht
+1. **Problem oder Tool nennen**: Sagen Sie Waka, was Menschen ersetzen wollen oder welches Problem sie haben, nennen Sie mögliche Wettbewerber und wie weit er zurückschauen soll.
+2. **Kosten im Griff behalten**: Waka nennt den Preis der Abfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+3. **Lesen, was Menschen wirklich sagen**: Waka sucht auf Reddit und X so, wie Käufer fragen, öffnet die aktivsten Threads und trennt Menschen, die fragen, von Menschen, die klagen, und von Menschen, die ihre eigene Lösung verkaufen.
+4. **Urteil erhalten, dann weiter beobachten**: Das Urteil, die wichtigsten Probleme, gewünschte Funktionen, genannte Alternativen und Preise kommen im Chat an, dazu eine Tabelle mit jedem Beitrag. Neue Threads können Sie jede Woche bekommen.
+
+### What you get
+#### Wer eine Alternative zu Calendly gesucht hat
+Hier ein echter Lauf vom 8. Dezember 2026: Menschen, die auf Reddit im vergangenen Jahr und auf X in den letzten 30 Tagen nach Terminplanungs-Tools und Calendly-Alternativen gefragt haben. Waka las 194 thematisch passende Threads, Beiträge und Antworten für 0,028 $ an Datenabfragen (ohne Modellnutzung).
+
+| Befund | Was die Threads zeigten | Wo |
+| --- | --- | --- |
+| Urteil | Stark: 30 Menschen fragten nach einer Empfehlung oder sagten, dass sie wechseln, verteilt auf 23 Subreddits; 2 davon in den letzten 30 Tagen | Reiter Summary |
+| Umfang | 61 Reddit-Threads aus dem vergangenen Jahr, 27 X-Beiträge aus den letzten 30 Tagen und 106 Antworten aus 7 der 8 Threads, die Waka geöffnet hat (der achte lieferte keine) | Reiter Summary |
+| Wer fragt | Kleine Dienstleistungsunternehmen: Hundefriseure, Nachhilfelehrer, Steuerberater, Therapeuten, Musiklehrer, Pilates-Studios, Handwerker, Airbnb-Gastgeber und Shopify-Shops, dazu Menschen, die selbst hosten möchten | Reiter Signals |
+| Größtes Problem: Kosten | Preis oder Abokosten kamen 27-mal in 10 Threads vor, mit Wünschen nach kostenlosen, günstigen oder Einmalzahlungs-Optionen | Reiter Themes |
+| Weitere Probleme | Spam, gefälschte oder nicht wahrgenommene Buchungen (7 Erwähnungen in 7 Threads); Buchungslinks, die auf Interessenten unpersönlich wirken (8 Erwähnungen, angeführt von einem Vertriebs-Thread mit 94 Antworten); Ausfälle oder schlechter Support (2) | Reiter Themes |
+| Gewünschte Funktionen | Buchung auf der eigenen Website (15 Erwähnungen in 8 Threads), Zahlung oder Anzahlung bei der Buchung (13 in 7), Kalendersynchronisierung (9 in 8), Selbst-Hosting (8 in 4) | Reiter Themes |
+| Genannte Alternativen | Cal.com (9 Erwähnungen), TidyCal (7), Acuity (7), Easy!Appointments (5), Square Appointments (4), Microsoft Bookings (2) | Reiter Themes |
+| Genannte Preise | 3 Antworten nannten einen Preis: TidyCal für etwa 30 $ einmalig, „100 $ im Jahr zu sparen reicht nicht“ für einen Eigenbau, und Cal.com selbst gehostet auf einem Server für 5 $ | Reiter Signals |
+| Schon in Arbeit | 10 Threads und Beiträge stammten von Menschen, die ihre eigene kostenlose oder günstigere Alternative vorstellten; aufgelistet, aber nicht als Nachfrage gezählt | Reiter Signals |
+| X in diesem Monat | 27 thematisch passende Beiträge, keiner davon von jemandem, der fragt: Tool-Übersichten, Marketing-Threads und 2 Personen, die ihr eigenes Produkt vorstellen | Reiter Signals |
+| Nächste Schritte | Mit Zahlung bei der Buchung und einer Einbettung für kleine Dienstleistungsunternehmen starten; einen kostenlosen oder einmaligen Preis anbieten; die zwei Threads mit Fragen aus den letzten 30 Tagen beantworten | Antwort im Chat |
+| Kosten | 0,028 $ für 14 kostenpflichtige Abfragen | Reiter Summary |
+| Vollständige Tabelle | calendly-demand-signals_2026-12-08.xlsx: Reiter Summary, Themes und Signals | Excel-Arbeitsmappe |
+
+### FAQ
+- **Brauche ich ein Reddit- oder X-Konto?**
+  Nein. Waka liest öffentliche Threads und Beiträge über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
+- **Wie wird das Urteil festgelegt?**
+  Nach einer festen Regel: Stark heißt, 10 oder mehr Menschen fragen oder wechseln, in mindestens 5 Communities, davon mindestens 2 in den letzten 30 Tagen. Mittel heißt, 4 oder mehr in mindestens 2 Communities. Alles darunter ist schwach. Launch-Beiträge und Antworten zählen nicht, und die Regel steht in der Tabelle.
+- **Sagt mir der Skill, was Menschen zahlen würden?**
+  Nur, was sie tatsächlich geschrieben haben. Im Calendly-Lauf nannten 3 Antworten einen Preis. Waka zitiert diese mit Links und schätzt nie einen Preis, den niemand genannt hat.
+- **Wie unterscheidet sich das von Keyword-Recherche?**
+  Keyword-Recherche (/keyword-niche-research) zeigt, wie viele Menschen einen Begriff bei Google suchen. Hier sehen Sie, ob Menschen in eigenen Worten danach fragen, und warum. Führen Sie beides aus, bevor Sie bauen.
+- **Kann er jede Woche nach neuen Threads suchen?**
+  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf betrachtet nur Threads seit dem letzten. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Finden Sie heraus, wer fragt, bevor Sie bauen
+- body: Öffnen Sie den Waka-Chat mit /demand-signal-finder und dem vorausgefüllten Calendly-Beispiel, oder setzen Sie stattdessen Ihr eigenes Problem oder Tool ein.

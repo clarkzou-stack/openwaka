@@ -43,7 +43,7 @@ export function SkillVisualPreview({ name, source, locale, cover, compact = fals
     );
   }
   const height = compact ? "h-[146px]" : "h-[168px]";
-  const previewLabel = locale === "zh" ? "效果示意" : locale === "pt-BR" ? "Exemplo" : "Preview";
+  const previewLabel = locale === "zh" ? "效果示意" : locale === "de" ? "Beispiel" : locale === "pt-BR" ? "Exemplo" : "Preview";
   return (
     <div
       aria-hidden
@@ -84,10 +84,12 @@ function renderPreview(name: string, locale: Locale) {
 }
 
 function InfluencerPreview({ locale }: { locale: Locale }) {
-  const verified = locale === "zh" ? "WaveInflu 实测" : locale === "pt-BR" ? "WaveInflu · JP" : "WaveInflu · JP";
+  const verified = locale === "zh" ? "WaveInflu 实测" : locale === "de" ? "WaveInflu · JP" : locale === "pt-BR" ? "WaveInflu · JP" : "WaveInflu · JP";
   const headers = locale === "zh"
     ? ["达人", "场均", "互动", "邮箱"]
-    : locale === "pt-BR"
+    : locale === "de"
+      ? ["Creator", "Aufrufe", "ER", "E-Mail"]
+      : locale === "pt-BR"
       ? ["Criador", "Views", "ER", "E-mail"]
       : ["Creator", "Views", "ER", "Email"];
   const rows = [
@@ -135,11 +137,11 @@ function InfluencerPreview({ locale }: { locale: Locale }) {
 }
 
 function AdLibraryPreview({ locale }: { locale: Locale }) {
-  const active1 = locale === "zh" ? "Meta · 投放 24 天" : locale === "pt-BR" ? "Meta · 24d ativo" : "Meta · 24d active";
-  const active2 = locale === "zh" ? "Meta · 投放 38 天" : locale === "pt-BR" ? "Meta · 38d ativo" : "Meta · 38d active";
-  const hook1 = locale === "zh" ? "Cruiser：记忆棉全天舒适" : locale === "pt-BR" ? "Cruiser: Conforto o dia todo" : "Cruiser: All-day memory foam";
-  const hook2 = locale === "zh" ? "Dasher NZ：轻量透气通勤" : locale === "pt-BR" ? "Dasher NZ: Leve e respirável" : "Dasher NZ: Breathable comfort";
-  const footer = locale === "zh" ? "Allbirds 实测 · 5 条在投广告 + 落地页" : locale === "pt-BR" ? "Allbirds · 5 anúncios ativos + links" : "Allbirds · 5 active ads + landing audit";
+  const active1 = locale === "zh" ? "Meta · 投放 24 天" : locale === "de" ? "Meta · 24 Tage aktiv" : locale === "pt-BR" ? "Meta · 24d ativo" : "Meta · 24d active";
+  const active2 = locale === "zh" ? "Meta · 投放 38 天" : locale === "de" ? "Meta · 38 Tage aktiv" : locale === "pt-BR" ? "Meta · 38d ativo" : "Meta · 38d active";
+  const hook1 = locale === "zh" ? "Cruiser：记忆棉全天舒适" : locale === "de" ? "Cruiser: Ganztägiger Memory-Foam-Komfort" : locale === "pt-BR" ? "Cruiser: Conforto o dia todo" : "Cruiser: All-day memory foam";
+  const hook2 = locale === "zh" ? "Dasher NZ：轻量透气通勤" : locale === "de" ? "Dasher NZ: Leicht und atmungsaktiv" : locale === "pt-BR" ? "Dasher NZ: Leve e respirável" : "Dasher NZ: Breathable comfort";
+  const footer = locale === "zh" ? "Allbirds 实测 · 5 条在投广告 + 落地页" : locale === "de" ? "Allbirds · 5 aktive Anzeigen + Landingpages" : locale === "pt-BR" ? "Allbirds · 5 anúncios ativos + links" : "Allbirds · 5 active ads + landing audit";
   return (
     <div className="flex h-full w-full max-w-[360px] flex-col gap-2">
       <div className="grid flex-1 grid-cols-2 gap-2">
@@ -184,7 +186,7 @@ function AdLibraryPreview({ locale }: { locale: Locale }) {
 }
 
 function B2bLeadsPreview({ locale }: { locale: Locale }) {
-  const city = locale === "zh" ? "慕尼黑 · 20 家" : locale === "pt-BR" ? "Munique · 20 leads" : "Munich · 20 leads";
+  const city = locale === "zh" ? "慕尼黑 · 20 家" : locale === "de" ? "München · 20 Leads" : locale === "pt-BR" ? "Munique · 20 leads" : "Munich · 20 leads";
   const leads = [
     { name: "Outdoor & Sports Co.", rating: "4.7", site: "outdoor-sports-company.com" },
     { name: "Globetrotter München", rating: "4.4", site: "globetrotter.de" },
@@ -229,7 +231,9 @@ function B2bLeadsPreview({ locale }: { locale: Locale }) {
 function AmazonReportPreview({ locale }: { locale: Locale }) {
   const kpis = locale === "zh"
     ? [{ k: "TOP20 占比", v: "62%" }, { k: "预估净利", v: "31%" }, { k: "1688 成本", v: "$4.8" }]
-    : locale === "pt-BR"
+    : locale === "de"
+      ? [{ k: "TOP20-Anteil", v: "62%" }, { k: "Marge", v: "31%" }, { k: "COGS 1688", v: "$4.8" }]
+      : locale === "pt-BR"
       ? [{ k: "TOP20", v: "62%" }, { k: "Margem", v: "31%" }, { k: "COGS 1688", v: "$4.8" }]
       : [{ k: "TOP20 Share", v: "62%" }, { k: "Est. Margin", v: "31%" }, { k: "1688 COGS", v: "$4.8" }];
   const bars = [
@@ -264,7 +268,9 @@ function AmazonReportPreview({ locale }: { locale: Locale }) {
 function TeamSkillPreview({ name, locale }: { name: string; locale: Locale }) {
   const steps = locale === "zh"
     ? ["01 读取团队口径", "02 调用已连工具", "03 按固定格式交付"]
-    : locale === "pt-BR"
+    : locale === "de"
+      ? ["01 Teamregeln laden", "02 Verbundene Tools ausführen", "03 Im Teamformat liefern"]
+      : locale === "pt-BR"
       ? ["01 Regras da equipe", "02 Executar ferramentas", "03 Entrega padronizada"]
       : ["01 Load team rules", "02 Run connected tools", "03 Deliver in team format"];
   return (

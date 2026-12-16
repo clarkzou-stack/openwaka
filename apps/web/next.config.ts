@@ -46,8 +46,9 @@ const nextConfig: NextConfig = {
       { ...appOnly, source: "/integrations/:channel(whatsapp|slack|telegram)", destination: "/", permanent: true },
       { ...appOnly, source: "/zh/integrations/:channel(whatsapp|slack|telegram)", destination: "/zh", permanent: true },
       { ...appOnly, source: "/pt-br/integrations/:channel(whatsapp|slack|telegram)", destination: "/pt-br", permanent: true },
+      { ...appOnly, source: "/de/integrations/:channel(whatsapp|slack|telegram)", destination: "/de", permanent: true },
       ...Object.entries(movedProductPages).flatMap(([page, destination]) =>
-        ["", "/zh", "/pt-br"].map((prefix) => ({ ...appOnly, source: `${prefix}/product/${page}`, destination: `${prefix}${destination}`, permanent: true })),
+        ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/product/${page}`, destination: `${prefix}${destination}`, permanent: true })),
       ),
     ];
   },

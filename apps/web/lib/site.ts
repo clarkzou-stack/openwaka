@@ -12,4 +12,4 @@ export const OPENWAKA_SOCIAL_PROFILES = [
   { href: "https://www.linkedin.com/company/openwaka/", label: "LinkedIn" },
 ] as const;
 
-export const OPEN_GRAPH_LOCALES: Record<Locale, string> = { en: "en_US", zh: "zh_CN", "pt-BR": "pt_BR" };
+export const OPEN_GRAPH_LOCALES: Record<Locale, string> = { en: "en_US", zh: "zh_CN", "pt-BR": "pt_BR", de: "de_DE" };

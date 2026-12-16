@@ -158,6 +158,7 @@ function classListOf(node: HastNode): string[] {
 export function detectDocLocale(title: string, markdown: string, fallbackLocale?: string | null): DocLocale {
   if (CJK_RE.test(title) || CJK_RE.test(markdown)) return "zh";
   if (fallbackLocale === "pt-BR") return "pt-BR";
+  if (fallbackLocale === "de") return "de";
   return "en";
 }
 
@@ -277,8 +278,8 @@ export async function renderDocMarkdown(input: {
 
   const convert = unified()
     .use(remarkRehype, {
-      footnoteLabel: locale === "zh" ? "注释" : locale === "pt-BR" ? "Notas" : "Footnotes",
-      footnoteBackLabel: locale === "zh" ? "返回正文" : locale === "pt-BR" ? "Voltar ao conteúdo" : "Back to content",
+      footnoteLabel: locale === "zh" ? "注释" : locale === "pt-BR" ? "Notas" : locale === "de" ? "Fußnoten" : "Footnotes",
+      footnoteBackLabel: locale === "zh" ? "返回正文" : locale === "pt-BR" ? "Voltar ao conteúdo" : locale === "de" ? "Zurück zum Inhalt" : "Back to content",
     })
     .use(rehypeSanitize, { ...defaultSchema, clobber: [] });
 
@@ -361,7 +362,7 @@ export async function renderDocMarkdown(input: {
             "div",
             {
               className: ["doc-diagram-toolbar"],
-              ariaLabel: locale === "zh" ? "图表缩放控制" : locale === "pt-BR" ? "Controles de zoom do diagrama" : "Diagram zoom controls",
+              ariaLabel: locale === "zh" ? "图表缩放控制" : locale === "pt-BR" ? "Controles de zoom do diagrama" : locale === "de" ? "Zoom-Steuerung für das Diagramm" : "Diagram zoom controls",
             },
             [
               el(
@@ -370,7 +371,7 @@ export async function renderDocMarkdown(input: {
                   type: "button",
                   className: ["doc-diagram-btn"],
                   "data-diagram-action": "out",
-                  ariaLabel: locale === "zh" ? "缩小图表" : locale === "pt-BR" ? "Reduzir zoom" : "Zoom out",
+                  ariaLabel: locale === "zh" ? "缩小图表" : locale === "pt-BR" ? "Reduzir zoom" : locale === "de" ? "Verkleinern" : "Zoom out",
                 },
                 [txt("−")],
               ),
@@ -380,7 +381,7 @@ export async function renderDocMarkdown(input: {
                   type: "button",
                   className: ["doc-diagram-btn", "doc-diagram-zoom-label"],
                   "data-diagram-action": "reset",
-                  ariaLabel: locale === "zh" ? "重置缩放" : locale === "pt-BR" ? "Redefinir zoom" : "Reset zoom",
+                  ariaLabel: locale === "zh" ? "重置缩放" : locale === "pt-BR" ? "Redefinir zoom" : locale === "de" ? "Zoom zurücksetzen" : "Reset zoom",
                 },
                 [txt("100%")],
               ),
@@ -390,7 +391,7 @@ export async function renderDocMarkdown(input: {
                   type: "button",
                   className: ["doc-diagram-btn"],
                   "data-diagram-action": "in",
-                  ariaLabel: locale === "zh" ? "放大图表" : locale === "pt-BR" ? "Ampliar zoom" : "Zoom in",
+                  ariaLabel: locale === "zh" ? "放大图表" : locale === "pt-BR" ? "Ampliar zoom" : locale === "de" ? "Vergrößern" : "Zoom in",
                 },
                 [txt("+")],
               ),
@@ -406,7 +407,7 @@ export async function renderDocMarkdown(input: {
               {
                 className: ["doc-diagram"],
                 role: "figure",
-                ariaLabel: locale === "zh" ? "Mermaid 图表" : locale === "pt-BR" ? "Diagrama Mermaid" : "Mermaid diagram",
+                ariaLabel: locale === "zh" ? "Mermaid 图表" : locale === "pt-BR" ? "Diagrama Mermaid" : locale === "de" ? "Mermaid-Diagramm" : "Mermaid diagram",
               },
               [toolbar, viewport],
             ),
@@ -435,9 +436,9 @@ export async function renderDocMarkdown(input: {
       }
 
       processedPres.add(preNode);
-      const langLabel = LANG_LABELS[lang] ?? (requested !== "text" ? requested : locale === "zh" ? "文本" : locale === "pt-BR" ? "Texto" : "Text");
-      const copyLabel = locale === "zh" ? "复制" : locale === "pt-BR" ? "Copiar" : "Copy";
-      const copiedLabel = locale === "zh" ? "已复制" : locale === "pt-BR" ? "Copiado" : "Copied";
+      const langLabel = LANG_LABELS[lang] ?? (requested !== "text" ? requested : locale === "zh" ? "文本" : locale === "pt-BR" ? "Texto" : locale === "de" ? "Text" : "Text");
+      const copyLabel = locale === "zh" ? "复制" : locale === "pt-BR" ? "Copiar" : locale === "de" ? "Kopieren" : "Copy";
+      const copiedLabel = locale === "zh" ? "已复制" : locale === "pt-BR" ? "Copiado" : locale === "de" ? "Kopiert" : "Copied";
       const bar = el("div", { className: ["doc-code-bar"] }, [
         el("span", { className: ["doc-code-lang"] }, [txt(langLabel)]),
         el(
@@ -479,7 +480,7 @@ export async function renderDocMarkdown(input: {
                 className: ["table-scroll"],
                 tabIndex: 0,
                 role: "region",
-                ariaLabel: locale === "zh" ? "表格" : locale === "pt-BR" ? "Tabela" : "Table",
+                ariaLabel: locale === "zh" ? "表格" : locale === "pt-BR" ? "Tabela" : locale === "de" ? "Tabelle" : "Table",
               },
               [child],
             )

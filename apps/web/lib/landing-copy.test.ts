@@ -10,11 +10,12 @@ import { DOCS_LOCALES, SECURITY_PATH, SOLUTION_PAGES, solutionHref } from "@/lib
 import { LOCALES, type Locale } from "@/lib/locale";
 import { SKILL_SOLUTION_SLUGS, skillSolutionHref } from "@/lib/skill-solutions";
 import en from "@/messages/en.json";
+import de from "@/messages/de.json";
 import ptBR from "@/messages/pt-BR.json";
 import zh from "@/messages/zh.json";
 
 /** messages/<locale>.json, which the public pages read through next-intl (components/landing/messages.ts). */
-const MESSAGES: Record<Locale, typeof en> = { en, zh, "pt-BR": ptBR };
+const MESSAGES: Record<Locale, typeof en> = { en, zh, "pt-BR": ptBR, de };
 const byLocale = <T,>(pick: (messages: typeof en) => unknown) =>
   Object.fromEntries(LOCALES.map((locale) => [locale, pick(MESSAGES[locale])])) as Record<Locale, T>;
 const LANDING_COPY = byLocale<LandingCopy>((messages) => messages.Landing);
@@ -132,7 +133,7 @@ describe("homepage demo copy", () => {
   it("quotes the web chat attachment limits in each localized FAQ", () => {
     const maxMB = CHAT_UPLOAD_MAX_BYTES / (1024 * 1024);
     for (const locale of LOCALES) {
-      const answer = LANDING_COPY[locale].faq.items.find(({ q }) => /files|文件|arquivos/i.test(q))?.a ?? "";
+      const answer = LANDING_COPY[locale].faq.items.find(({ q }) => /files|文件|arquivos|dateien/i.test(q))?.a ?? "";
       assert.ok(answer.includes(`${CHAT_UPLOAD_MAX_FILES} `), `${locale} files per message`);
       assert.ok(answer.includes(`${maxMB} MB`), `${locale} size per file`);
     }
@@ -141,8 +142,8 @@ describe("homepage demo copy", () => {
   it("describes web chat scheduling in the FAQ", () => {
     for (const locale of LOCALES) {
       const { faq } = LANDING_COPY[locale];
-      const scheduleAnswer = faq.items.find(({ q }) => /scheduled tasks|定时任务|tarefas agendadas/i.test(q))?.a ?? "";
-      assert.match(scheduleAnswer, /in Web chat|在网页聊天|no chat na web/i);
+      const scheduleAnswer = faq.items.find(({ q }) => /scheduled tasks|定时任务|tarefas agendadas|geplante Aufgaben/i.test(q))?.a ?? "";
+      assert.match(scheduleAnswer, /in Web chat|在网页聊天|no chat na web|im Web-Chat/i);
     }
   });
 
@@ -157,7 +158,7 @@ describe("homepage demo copy", () => {
   it("says on the Slack card who can use Waka there, without the old verified-email requirement", () => {
     for (const locale of LOCALES) {
       const copy = LANDING_COPY[locale];
-      assert.match(copy.channels.cards.slack.body, /Full members|正式成员|Membros do workspace/, `${locale} Slack card names full members`);
+      assert.match(copy.channels.cards.slack.body, /Full members|正式成员|Membros do workspace|Vollmitglieder/, `${locale} Slack card names full members`);
       for (const [path, text] of strings([copy.demo.slack, copy.channels.cards.slack, copy.faq])) {
         assert.doesNotMatch(text, /must match a verified|按已验证的邮箱对上|precisa ser o de uma conta|pelo e-mail verificado/i, `${locale}.${path}: "${text}"`);
       }
@@ -202,7 +203,7 @@ describe("Product and Solutions page copy", () => {
         assert.doesNotMatch(text, /\bby email\b|per seat|por assento|按人头|\d[\d,.]*\+/i, `${locale}.${path}: "${text}"`);
       }
       // "AI employee" catches the search term in the FAQ only; the page calls Waka an AI coworker.
-      const employee = /AI employee|AI 员工|funcionária de IA/;
+      const employee = /AI employee|AI 员工|funcionária de IA|KI-Mitarbeiter/;
       assert.match(overview.faq[0].q, employee, `${locale} first FAQ question`);
       for (const [path, text] of strings({ ...overview, faq: [] })) assert.doesNotMatch(text, employee, `${locale}.overview.${path}`);
     }

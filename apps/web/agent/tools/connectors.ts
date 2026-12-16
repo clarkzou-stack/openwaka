@@ -29,7 +29,7 @@ import { isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberSco
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
 /** The chat's language, so a sign-in message reads like the rest of the conversation (not the account setting). */
-const language = z.enum(["zh", "en", "pt-BR"]).optional()
+const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
   .describe("Use the language the person is writing in for approvals and sign-in messages.");
 const execution = z.object({
   actionId,
@@ -73,6 +73,10 @@ function disconnectPrompt(preview: DisconnectPreview): string {
   if (preview.locale === "pt-BR") {
     const scopeLabel = preview.scope === "team" ? "equipe" : "pessoal";
     return `Desconectar a conta "${preview.account}" do ${preview.displayName} (${scopeLabel})?\nIsso revoga o acesso da Waka a esta conta.`;
+  }
+  if (preview.locale === "de") {
+    const scopeLabel = preview.scope === "team" ? "Team" : "persönlich";
+    return `${preview.displayName}-Konto „${preview.account}“ (${scopeLabel}) trennen?\nDadurch wird Wakas Zugriff auf dieses Konto widerrufen.`;
   }
   return `Disconnect ${preview.displayName} account "${preview.account}" (${preview.scope})?\nThis revokes Waka's access to this account.`;
 }

@@ -22,6 +22,10 @@ const COPY = {
     subject: (title: string) => `Sua tarefa agendada “${title}” tem um novo resultado`,
     link: "Abrir chat na web",
   },
+  de: {
+    subject: (title: string) => `Ihre geplante Aufgabe „${title}“ hat ein neues Ergebnis`,
+    link: "Web-Chat öffnen",
+  },
 };
 
 export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string) {

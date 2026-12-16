@@ -54,8 +54,22 @@ export const APPROVAL_COPY: Record<Locale, {
     replyWithNumberHint: "Responda com um número ou confirmação para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
   },
+  de: {
+    approve: "Freigeben",
+    deny: "Ablehnen",
+    stop: "Stoppen",
+    approved: "Freigegeben",
+    denied: "Abgelehnt",
+    stopped: "Gestoppt",
+    cancelled: "Abgebrochen",
+    expired: "Nicht mehr nötig",
+    waitingStatus: "Pausiert, bis eine Freigabe oder Ablehnung vorliegt.",
+    replyWithNumberHint: "Antworten Sie mit einer Nummer oder einer Bestätigung, um auszuwählen.",
+    multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
+  },
 };
 
+const DE_PATTERN = /\b(?:trennen|planen|ausführen|abbrechen|genehmigen|freigeben|ablehnen|persönlich|Konto|Aufgabe|fortfahren|stoppen|löschen|aktualisieren|endgültig)\b/iu;
 const CJK_PATTERN = /[\u3400-\u9fff]/;
 const PT_BR_PATTERN = /[ãõç]|(?:\b(?:desconectar|agendar|executar|cancelar|aprovar|recusar|equipe|pessoal|conta|tarefa|orçamento|continuar|parar)\b)/iu;
 
@@ -66,14 +80,17 @@ const PT_BR_PATTERN = /[ãõç]|(?:\b(?:desconectar|agendar|executar|cancelar|ap
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
     if (/^Executar \d+ consulta|^Definir um orçamento de dados AIsa/.test(prompt)) return "pt-BR";
+    if (/^(?:Diese Datenabfrage|\d+ Datenabfragen) für voraussichtlich|^Ein AIsa-Datenbudget von/.test(prompt)) return "de";
     if (/^Set a US\$.* AIsa data budget|^Run .* for an estimated US\$.*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
     // Lookup keywords can be in a different language from the member's approval controls.
     if (/^Run (?:this data lookup|\d+ data lookups) for an estimated US\$/.test(prompt)) return fallback;
     // Connector headings start with a localized verb. Quoted text and recipient names can be in any language.
     if (/^(?:Send|Forward|Publish|Post|Share|Request|Delete|Cancel|Make|Proceed)\b/.test(prompt)) return "en";
     if (/^(?:Enviar|Encaminhar|Publicar|Compartilhar|Solicitar|Excluir|Cancelar|Fazer|Realizar)\b/.test(prompt)) return "pt-BR";
+    if (/^(?:(?:E-Mail|Antwort|Nachricht|Einladung|\d+ E-Mails)\b[^\n]*\bsenden|Diese Nachricht\b[^\n]*\bweiterleiten|(?:Diesen Beitrag|Kommentar)\b[^\n]*\bveröffentlichen|Zugriff\b[^\n]*\bteilen|Zahlung\b[^\n]*\banfordern|Dieses Element\b[^\n]*\b(?:löschen|abbrechen)|Diese Änderung\b[^\n]*\bvornehmen|Diese \d+ Aktionen\b[^\n]*\bausführen)\?/.test(prompt)) return "de";
     if (CJK_PATTERN.test(prompt)) return "zh";
     if (PT_BR_PATTERN.test(prompt)) return "pt-BR";
+    if (DE_PATTERN.test(prompt)) return "de";
   }
   return fallback;
 }
@@ -97,6 +114,7 @@ export function localizeApprovalOutcome(
   if (!answeredBy) return base;
   if (locale === "zh") return `${base}（${answeredBy}）`;
   if (locale === "pt-BR") return `${base} por ${answeredBy}`;
+  if (locale === "de") return `${base} von ${answeredBy}`;
   return `${base} by ${answeredBy}`;
 }
 
@@ -149,6 +167,25 @@ const APPROVE_WORDS = new Set([
   "concordo",
   "pode",
   "tudo bem",
+  // German
+  "genehmigen",
+  "genehmigt",
+  "genehmige",
+  "freigeben",
+  "freigegeben",
+  "gebe frei",
+  "ja",
+  "jawohl",
+  "bestätigen",
+  "bestätigt",
+  "bestätige",
+  "bestaetigen",
+  "bestaetigt",
+  "bestaetige",
+  "einverstanden",
+  "in ordnung",
+  "alles klar",
+  "passt",
 ]);
 
 const DENY_WORDS = new Set([
@@ -184,6 +221,19 @@ const DENY_WORDS = new Set([
   "nao",
   "parar",
   "negar",
+  // German
+  "ablehnen",
+  "abgelehnt",
+  "lehne ab",
+  "abbrechen",
+  "abgebrochen",
+  "nein",
+  "nee",
+  "nö",
+  "noe",
+  "stopp",
+  "stoppen",
+  "verweigern",
 ]);
 
 const TRAILING_PUNCTUATION = /[\s.。!！~～]+$/u;

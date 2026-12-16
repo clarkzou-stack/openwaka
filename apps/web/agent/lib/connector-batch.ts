@@ -11,7 +11,7 @@ export const connectorBatch = z.object({
     actionId: connectorActionId,
     input: z.record(z.string(), z.unknown()),
   }).strict()).min(2).max(20),
-  language: z.enum(["zh", "en", "pt-BR"]).optional(),
+  language: z.enum(["zh", "en", "pt-BR", "de"]).optional(),
 }).strict();
 
 export type ConnectorBatch = z.infer<typeof connectorBatch>;

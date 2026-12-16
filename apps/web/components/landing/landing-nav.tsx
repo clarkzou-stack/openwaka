@@ -226,7 +226,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
               open={mobileOpen}
               onOpenChange={setMobileOpen}
               title={copy.nav.menu}
-              closeLabel={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : "Close"}
+              closeLabel={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"}
               sections={[
                 {
                   title: menus.product.label,

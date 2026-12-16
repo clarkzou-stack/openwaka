@@ -47,7 +47,7 @@ export function legacyLandingPath(pathname: string): string | null {
  * Languages the product documentation (`/docs`, `/docs/<id>`) is published in: English, the original, and the translations in
  * knowledge/locales. An article's Markdown (`/docs/<id>.md`), llms.txt and llms-full.txt are English only.
  */
-export const DOCS_LOCALES = ["en", "zh", "pt-BR"] as const satisfies readonly Locale[];
+export const DOCS_LOCALES = ["en", "zh", "pt-BR", "de"] as const satisfies readonly Locale[];
 export type DocsLocale = (typeof DOCS_LOCALES)[number];
 
 /** The documentation index and an article, by their English path. */

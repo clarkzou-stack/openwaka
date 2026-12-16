@@ -233,7 +233,7 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
     }];
   });
   const barLabel = fill(copy.barLabel, { total: format.credits(report.balanceMicros) })
-    + (segments.length ? (locale === "zh" ? "：" : ": ") + format.list(segments.map((segment) => `${segment.amount} ${segment.label.toLocaleLowerCase(locale)}`)) : "");
+    + (segments.length ? (locale === "zh" ? "：" : ": ") + format.list(segments.map((segment) => `${segment.amount} ${locale === "de" ? segment.label : segment.label.toLocaleLowerCase(locale)}`)) : "");
   const auto = stripe?.autoTopUp;
   const nextRenewal = subscription?.cancelAt ? null : renewal;
   const setup: RunwaySetup = !admin || !stripe ? { role: "member", renewal: nextRenewal } : free ? { role: "free" } : {

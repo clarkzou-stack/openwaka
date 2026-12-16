@@ -19,7 +19,7 @@ export type HastNode = {
   position?: { start: { line: number; column: number } };
 };
 
-export type DocLocale = "zh" | "en" | "pt-BR";
+export type DocLocale = "zh" | "en" | "pt-BR" | "de";
 export type TocEntry = { id: string; text: string; depth: 2 | 3 };
 export type RenderedAttachment = { name: string; size: number; href: string };
 
@@ -48,6 +48,14 @@ const LABELS: Record<DocLocale, Labels> = {
     attachmentCount: (count) => (count === 1 ? "1 arquivo" : `${count} arquivos`),
     download: "Baixar",
     downloadLabel: (name, size) => `Baixar ${name} (${size})`,
+  },
+  de: {
+    contents: "Inhalt",
+    closeContents: "Inhalt schließen",
+    attachments: "Anhänge",
+    attachmentCount: (count) => (count === 1 ? "1 Datei" : `${count} Dateien`),
+    download: "Herunterladen",
+    downloadLabel: (name, size) => `${name} herunterladen (${size})`,
   },
   en: {
     contents: "Contents",

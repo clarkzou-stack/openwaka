@@ -136,7 +136,7 @@ function zoneParts(id: string, locale: string, now: Date): { offset: string; min
 export function timeZoneOptions(locale: string, zones: readonly string[] = listTimeZones(), now = new Date()): TimeZoneOption[] {
   const zh = locale.startsWith("zh");
   const options = zones.map((id): TimeZoneOption => {
-    const { offset, minutes, name } = zoneParts(id, zh ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : "en-US", now);
+    const { offset, minutes, name } = zoneParts(id, zh ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", now);
     const city = (zh ? ZH_CITY[id] : undefined) ?? (id.split("/").pop() ?? id).replace(/_/g, " ");
     const sign = minutes < 0 ? "-" : "+";
     const hours = Math.floor(Math.abs(minutes) / 60);

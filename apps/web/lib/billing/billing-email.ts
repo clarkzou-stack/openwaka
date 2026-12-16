@@ -65,6 +65,25 @@ const messages = {
     askSubject: (name: string) => `${name} pediu mais créditos Waka`,
     askBody: (name: string, team: string) => `${name} pediu a um administrador de ${team} para adicionar créditos Waka.`,
   },
+  de: {
+    subjects: { 70: "Waka-Guthaben: 70 % verbraucht", 90: "Waka-Guthaben: 90 % verbraucht", 100: "Ihrem Waka-Team ist das Guthaben ausgegangen" },
+    remaining: (team: string, amount: string) => `${team} hat noch ${amount} Waka-Credits.`,
+    billing: "Abrechnung ansehen",
+    limitSubjects: { 80: "80 % des Budgets für automatisches Aufladen verbraucht", 100: "Automatisches Aufladen hat das Limit des Abrechnungszeitraums erreicht" },
+    limitBodies: {
+      80: (team: string) => `${team} hat in diesem Abrechnungszeitraum mindestens 80 % des Limits für automatisches Aufladen ausgegeben.`,
+      100: (team: string) => `Das nächste Paket würde das Limit von ${team} überschreiten. Automatisches Aufladen ist bis zum nächsten Abrechnungszeitraum pausiert, sofern Sie das Limit nicht erhöhen.`,
+    },
+    reminderSubject: "Waka-Erinnerung zum Aufladen",
+    reminderBody: (team: string) => `${team} hat nur noch wenig Waka-Guthaben. Bezahlen Sie die Pix-Rechnung, um Guthaben aufzuladen.`,
+    renewalSubject: "Zahlung für den Waka-Tarif fehlgeschlagen",
+    renewalBody: (team: string) => `Die Verlängerungszahlung für ${team} ist fehlgeschlagen. Bezahlen Sie die Rechnung innerhalb von 7 Tagen, um Ihre neuen Tarif-Credits für diesen Abrechnungszeitraum zu behalten.`,
+    autoSubject: "Automatisches Aufladen bei Waka pausiert",
+    autoBody: (team: string) => `Die Abbuchung für das automatische Aufladen von ${team} ist fehlgeschlagen. Das automatische Aufladen wurde ausgeschaltet.`,
+    invoice: "Stripe-Rechnung bezahlen",
+    askSubject: (name: string) => `${name} bittet um weiteres Waka-Guthaben`,
+    askBody: (name: string, team: string) => `${name} hat einen Admin von ${team} gebeten, Waka-Guthaben aufzuladen.`,
+  },
 } as const;
 
 const MAX_BILLING_EMAIL_ADMINS = 5;

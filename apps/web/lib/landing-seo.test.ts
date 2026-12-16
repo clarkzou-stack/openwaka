@@ -12,10 +12,11 @@ import { LOCALES, type Locale } from "@/lib/locale";
 import { SITE_ORIGIN, siteOrigin } from "@/lib/site";
 import { SKILL_SOLUTIONS, SKILL_SOLUTION_SLUGS, skillSolutionHref, skillSolutionMetaTitle } from "@/lib/skill-solutions";
 import en from "@/messages/en.json";
+import de from "@/messages/de.json";
 import ptBR from "@/messages/pt-BR.json";
 import zh from "@/messages/zh.json";
 
-const MESSAGES: Record<Locale, typeof en> = { en, zh, "pt-BR": ptBR };
+const MESSAGES: Record<Locale, typeof en> = { en, zh, "pt-BR": ptBR, de };
 const PATHS = [
   "/",
   PRODUCT_OVERVIEW,
@@ -37,7 +38,7 @@ describe("public page addresses", () => {
   it("keep English unprefixed and give the other languages their own prefix", () => {
     assert.deepEqual(
       LOCALES.map((locale) => [localePath("/", locale), localePath("/solutions/agencies", locale)]),
-      [["/", "/solutions/agencies"], ["/zh", "/zh/solutions/agencies"], ["/pt-br", "/pt-br/solutions/agencies"]],
+      [["/", "/solutions/agencies"], ["/zh", "/zh/solutions/agencies"], ["/pt-br", "/pt-br/solutions/agencies"], ["/de", "/de/solutions/agencies"]],
     );
   });
 
@@ -46,6 +47,7 @@ describe("public page addresses", () => {
       en: "/solutions/agencies",
       "zh-Hans": "/zh/solutions/agencies",
       "pt-BR": "/pt-br/solutions/agencies",
+      de: "/de/solutions/agencies",
       "x-default": "/solutions/agencies",
     });
   });
@@ -72,6 +74,7 @@ describe("share cards", () => {
         assert.ok(Array.isArray(openGraph?.images));
         const [image] = openGraph.images;
         assert.ok(typeof image === "object" && "alt" in image && image.alt && !image.alt.includes("\n"));
+        assert.ok(!image.alt.includes("- "), `${locale}${path} alt has broken hyphen: ${image.alt}`);
         assert.deepEqual(image, { url, width: 1200, height: 630, type: "image/jpeg", alt: image.alt });
         assert.ok(twitter && "card" in twitter && twitter.card === "summary_large_image");
         assert.deepEqual(twitter.images, openGraph.images);
@@ -107,7 +110,7 @@ describe("sitemap", () => {
     for (const entry of entries) {
       assert.equal(new URL(entry.url).origin, SITE_ORIGIN);
       const languages = entry.alternates?.languages as Record<string, string>;
-      assert.deepEqual(Object.keys(languages).sort(), ["en", "pt-BR", "x-default", "zh-Hans"]);
+      assert.deepEqual(Object.keys(languages).sort(), ["de", "en", "pt-BR", "x-default", "zh-Hans"]);
       // Reciprocal: the entry is one of its own alternates, and every alternate has its own entry.
       assert.ok(Object.values(languages).includes(entry.url), `${entry.url} lists itself`);
       for (const href of Object.values(languages)) assert.ok(urls.includes(href), `${href} has an entry`);

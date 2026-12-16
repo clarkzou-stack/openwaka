@@ -21,6 +21,7 @@ export const SCHEDULED_HEADING = {
   en: (title: string) => `Scheduled task “${title}”`,
   zh: (title: string) => `定时任务「${title}」`,
   "pt-BR": (title: string) => `Tarefa agendada “${title}”`,
+  de: (title: string) => `Geplante Aufgabe „${title}“`,
 } as const;
 
 /** A history reply split into its scheduled-task heading and the reply under it; null for any other reply. */

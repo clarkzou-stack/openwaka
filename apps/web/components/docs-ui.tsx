@@ -13,7 +13,7 @@ import { useLocale } from "@/lib/i18n";
 export function useDocsText() {
   const { locale, t } = useLocale();
   const zh = locale === "zh";
-  return { zh, locale, docsTitle: t("navDocs"), tr: (en: string, cn: string, pt: string) => (zh ? cn : locale === "pt-BR" ? pt : en) };
+  return { zh, locale, docsTitle: t("navDocs"), tr: (en: string, cn: string, pt: string, de: string) => (zh ? cn : locale === "pt-BR" ? pt : locale === "de" ? de : en) };
 }
 
 /** Exact local date and time, including seconds (e.g. "Jan 2, 2024, 11:04:05" in English or year-month-day order in Chinese). */
@@ -54,14 +54,14 @@ export function DocVisibility({ visibility, className }: { visibility: "team" | 
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-[13px]", shared ? "text-success" : "text-muted-foreground", className)}>
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{shared ? tr("Public link enabled", "已公开分享", "Link público ativado") : tr("Team members only", "仅团队可见", "Somente membros da equipe")}</span>
+      <span className="truncate">{shared ? tr("Public link enabled", "已公开分享", "Link público ativado", "Öffentlicher Link aktiv") : tr("Team members only", "仅团队可见", "Somente membros da equipe", "Nur Teammitglieder")}</span>
     </span>
   );
 }
 
 export function DocCreator({ id, name }: { id: string | null; name: string | null }) {
   const { tr } = useDocsText();
-  if (!name) return <span className="text-[13px] text-muted-foreground">{tr("Deleted user", "已删除用户", "Usuário excluído")}</span>;
+  if (!name) return <span className="text-[13px] text-muted-foreground">{tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}</span>;
   return (
     <span className="flex min-w-0 items-center gap-2">
       <PersonAvatar id={id ?? name} label={name} className="size-6 text-[11px]" />
@@ -112,14 +112,14 @@ export function useDocDownload(id: string, title: string, { version, snapshot, f
 
   const label = format === "pdf"
     ? current.busy
-      ? tr("Preparing PDF…", "正在生成 PDF…", "Preparando PDF…")
-      : tr("Export as PDF", "导出为 PDF", "Exportar como PDF")
+      ? tr("Preparing PDF…", "正在生成 PDF…", "Preparando PDF…", "PDF wird vorbereitet …")
+      : tr("Export as PDF", "导出为 PDF", "Exportar como PDF", "Als PDF exportieren")
     : current.busy
-    ? tr("Downloading…", "下载中…", "Baixando…")
+    ? tr("Downloading…", "下载中…", "Baixando…", "Wird heruntergeladen …")
     : current.error
-      ? tr("Retry download", "重试下载", "Tentar baixar novamente")
+      ? tr("Retry download", "重试下载", "Tentar baixar novamente", "Download wiederholen")
       : version
-        ? tr(`Download v${version} HTML`, `下载 v${version} HTML`, `Baixar HTML da v${version}`)
-        : tr("Download HTML", "下载 HTML", "Baixar HTML");
+        ? tr(`Download v${version} HTML`, `下载 v${version} HTML`, `Baixar HTML da v${version}`, `HTML von v${version} herunterladen`)
+        : tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen");
   return { busy: current.busy, error: current.error, label, download };
 }

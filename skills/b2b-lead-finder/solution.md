@@ -197,3 +197,67 @@ Uma segunda execução real buscou o fundador e o líder de marketing de cinco e
 - label: Testar no OpenWaka
 - heading: Monte sua próxima planilha B2B verificada em uma conversa
 - body: Abra o chat da Waka com /b2b-lead-finder e o pedido de atacadistas em São Paulo preenchido, ou troque pela sua cidade, setor, limite de leads e teto de gasto.
+
+## de
+
+- title: B2B- und Lokal-Lead-Finder
+- tagline: Nennen Sie Stadt und Branche oder eine Firmenliste. Waka findet Großhändler, lokale Betriebe oder Gründer und Marketingleitung mit geprüfter E-Mail-Adresse.
+- blurb: Finden Sie Käufer nach Stadt oder den richtigen Ansprechpartner in jedem Unternehmen.
+- deliverable: Eine Liste von Betrieben und Personen, die Sie heute kontaktieren können
+- cover: /solutions/b2b-lead-finder/cover.png
+- coverAlt: Plastische Illustration zweier Bürogebäude neben einem Stapel Lead-Karten mit blauer Oberkarte und einem Kompass
+
+### Prompts
+- Finde 5 Großhändler für Regenschirme oder Regenbekleidung in São Paulo, Brasilien (Name, Website, Telefon, E-Mail, wenn verifiziert). Maximal 5 Leads, AIsa-Ausgaben unter 0,30 $, keine Entwürfe für Ansprachen.
+- Finde den Gründer und die Marketingleitung bei Typeform, Pipedrive, Calendly, lemlist und MailerLite, mit verifizierten geschäftlichen E-Mail-Adressen. AIsa-Ausgaben unter 0,50 $, keine Entwürfe für Ansprachen.
+- Finde 15 Großhändler für Outdoor-Ausrüstung in München, Deutschland, mit Websites, Telefonnummern und verifizierten öffentlichen Kontakt-E-Mails in einer Excel-Tabelle, unter 0,50 $.
+
+### Problem
+#### Schluss damit, Karteneinträge in Tabellen zu kopieren, die unverifizierte Kontakte verbergen
+Export-Vertriebsteams, Agenturen und lokale B2B-Vertriebler verschwenden Stunden damit, Verzeichnisse abzugrasen, Einzelhändler zu jagen, die fälschlich als Großhändler geführt werden, und an erratene `info@`-Adressen zu schreiben, die nie ankommen.
+
+- **Echte Großhandels- und Registerprüfung**: Prüft Unternehmenswebsites auf B2B-Mindestmengen oder Großhandelsbedingungen und gleicht amtliche Register ab (etwa den CNPJ-Status in Brasilien), statt nach einer Kartenkategorie zu raten.
+- **Keine erfundenen E-Mails oder Bewertungen**: Erfasst nur E-Mail-Adressen von Unternehmenswebsites oder aus verifizierter Anreicherung und kennzeichnet blockierte Seiten, fehlende E-Mails und nicht belegte Bewertungen als Unverified.
+- **Ehrlich, wenn eine Stadt wenig hergibt**: Kennzeichnet Fabriken außerhalb des Gebiets und schlecht passende Einzelhändler, statt Ihre Tabelle mit erfundenen Top-Prioritäts-Leads aufzufüllen.
+- **Die richtige Person, nicht nur das Unternehmen**: Nennen Sie die Unternehmen und die gewünschten Rollen, und Waka findet, wer sie innehat, und eine geschäftliche E-Mail-Adresse, die er belegen kann. Er baut nie eine Adresse aus einem Namen.
+
+### How it works
+#### Von Zielstadt und Produkt zu einer verifizierten B2B-Excel-Tabelle
+1. **Zielkunden, Stadt und feste Obergrenzen festlegen**: Sagen Sie Waka Käufertyp, Produktnische, Stadt oder Land, Lead-Obergrenze, AIsa-Ausgabenlimit und ob Entwürfe für Ansprachen entfallen sollen. Oder nennen Sie die Unternehmen und die Rollen, die Sie erreichen wollen.
+2. **Einen Plan für Recherche und Anreicherung freigeben**: Waka schätzt die AIsa-Kosten, bevor er kostenpflichtige lokale Suche, Website-, E-Mail- oder Registerabfragen aufruft, und nutzt gespeicherte Dateien erneut, wenn Sie dieselbe Liste noch einmal anfragen.
+3. **Websites, E-Mails und Standorte prüfen**: Skripte entfernen doppelte Interessenten, sondern Einträge außerhalb des Gebiets aus, lesen echte Websites, Telefonnummern, WhatsApp-Kontakte und öffentliche E-Mail-Adressen aus und prüfen, wo möglich, den Registerstatus. Bei genannten Unternehmen findet Waka, wer die jeweilige Rolle innehat, und sucht dessen geschäftliche E-Mail-Adresse.
+4. **Die Leads senden**: Waka nennt im Chat, wie viele er gefunden und was er ausgegeben hat, und sendet dann eine Tabelle: ein Blatt mit den Betrieben, eines mit der Zusammenfassung, und jedes ungeprüfte Feld ist klar markiert.
+
+### What you get
+#### Was die verifizierte B2B-Lead-Tabelle liefert
+Hier ein echter Lauf: Großhändler für Regenschirme und Regenbekleidung in São Paulo. Waka lieferte eine Tabelle mit 5 Leads für 0,0153 $ an AIsa-Daten (Budget 0,30 $), wie gewünscht ohne Entwürfe für Ansprachen. Kontakte, Adressen und Telefonnummern der Geschäfte sind hier aus Datenschutzgründen weggelassen.
+
+Ein zweiter echter Lauf suchte den Gründer und die Marketingleitung bei fünf mittelgroßen Softwareunternehmen (Typeform, Pipedrive, Calendly, lemlist und MailerLite). Für 0,26 $ an AIsa-Daten (Budget 0,50 $) nannte Waka für alle 10 Rollen eine Person und fand für 9 davon eine geprüfte geschäftliche E-Mail-Adresse. 6 dieser 9 gehören zu Unternehmen, deren Mailserver jede Adresse annehmen, daher sind sie als wahrscheinlich statt als sicher markiert, und die eine, die er nicht finden konnte, bleibt leer. Nur 2 der 5 Unternehmen nannten jemanden mit dem Titel Gründer; bei den anderen 3 führte Waka den CEO auf und sagte das dazu. Namen und E-Mail-Adressen sind hier aus Datenschutzgründen weggelassen.
+
+| Abschnitt | B2B-Lead-Tabelle (Großhändler für Regenschirme und Regenbekleidung, São Paulo) | Ergebnis |
+| --- | --- | --- |
+| Qualifizierte Leads | 5 Großhändler für Regenschirme und Regenbekleidung in São Paulo | Reiter Leads |
+| Trefferquote bei Website und Telefon | 5/5 Websites und Telefon/WhatsApp bestätigt | Reiter Summary |
+| Verifizierte öffentliche E-Mails | 4/5 verifizierte E-Mails von Unternehmenswebsites; 1/5 nur Telefon/WhatsApp (E-Mail als Unverified markiert) | Reiter Summary |
+| Amtliche Registerprüfungen | 3/5 aktive brasilianische CNPJ per Registerabfrage bestätigt; 2/5 CNPJ als Unverified markiert | Reiter Leads |
+| Signale für Großhandelseignung | Darunter ein reiner B2B-Importeur/Großhändler für Regenschirme (CNPJ und Mindestbestellung erforderlich), ein Großhändler mit R$ 1.000 Mindestbestellwert und Hersteller von Einweg-/PVC-Regenmänteln | Reiter Leads |
+| Tatsächliche AIsa-Ausgaben | 0,0153 $ bei 0,30 $ Limit (0 $ zusätzliche Ausgaben, als dieselbe Liste erneut geprüft wurde) | Laufzusammenfassung |
+| Ausdrücklich nicht geprüft | 1 E-Mail und 2 CNPJ Unverified; 1 Hausnummer und Postleitzahl unbestätigt, weil die Kontaktseite blockiert war; Bewertungen/Rezensionszahlen bei 3 Leads nicht durch gespeicherte Dateien belegt (nur 1 Google-Maps-Bewertung bestätigt: 4,4 bei 19 Rezensionen); Entwürfe für Ansprachen wie vorgegeben übersprungen | Laufzusammenfassung |
+| Aufbau der Arbeitsmappe | sao_paulo_umbrella_raingear_wholesale_leads_2026-12-07.xlsx: Reiter Leads (Priority, Company Name, Category / Segment, City & Country, Rating / Reviews, Phone / WhatsApp, Website, Verified Email, Contact Name / Role, Email Source, Fit Notes with Unverified flags, Discovery Source, Collection Date, Outreach Status) und formelgesteuerter Reiter Summary | Excel-Arbeitsmappe |
+
+### FAQ
+- **Brauche ich ein CRM-Abo oder Scraping-Schlüssel von Drittanbietern?**
+  Nein. Der Skill nutzt die integrierte AIsa-Suche nach lokalen Betrieben, das Lesen von Websites, die E-Mail-Anreicherung und die amtlichen brasilianischen CNPJ-Register-Tools von Waka und liefert eine Standard-Excel-Datei, die Sie in jedes CRM importieren können.
+- **Was passiert, wenn eine Stadt wenige verifizierte Großhändler hat?**
+  Waka sagt es Ihnen offen, statt Prioritätsstufen aufzufüllen. In einem begleitenden Lauf für Rio de Janeiro (0,015 $ Ausgaben) lieferte Waka 5 Leads (5/5 Telefonnummern, 2/5 Websites und E-Mails), stufte 0 als Top-Priorität ein, weil keine Großhandelsbedingungen bestätigt waren, kennzeichnete 1 Hersteller außerhalb des Gebiets im Bundesstaat Rio und markierte unbestätigten Großhandelsstatus und Bewertungen als Unverified.
+- **Rät Waka info@-Adressen, wenn eine Website ihre Adresse verbirgt?**
+  Nein. Erscheint auf der Unternehmenswebsite oder in der verifizierten Anreicherung keine öffentliche E-Mail, lässt Waka die E-Mail-Zelle leer und markiert sie als Unverified, damit Ihr Team stattdessen per Telefon oder WhatsApp Kontakt aufnehmen kann.
+- **Kann Waka den Gründer oder die Marketingleitung bei Unternehmen finden, die ich nenne?**
+  Ja. Geben Sie ihm die Unternehmen (oder beschreiben Sie die Art, die Sie wollen) und die Rollen. Waka findet, wer die jeweilige Rolle innehat, sucht die geschäftliche E-Mail-Adresse und markiert sie nur als geprüft, wenn die Quelle sie bestätigt. Hat niemand genau diesen Titel, nennt er die nächstpassende leitende Person und sagt das dazu, statt einen CEO als Gründer auszugeben.
+- **Was passiert, wenn ich Waka bitte, eine bereits erstellte Liste erneut zu prüfen?**
+  Waka prüft zuerst seine gespeicherte Arbeitsmappe, ohne neues Guthaben auszugeben (0 $ zusätzliche Ausgaben bei der erneuten Prüfung für São Paulo), und gleicht jedes Feld mit den gespeicherten Daten ab. Was nicht belegt ist, markiert er als Unverified.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Erstellen Sie in einem Chat eine verifizierte B2B-Interessentenliste
+- body: Öffnen Sie den Waka-Chat mit /b2b-lead-finder und dem vorausgefüllten Prompt zu den Großhändlern in São Paulo, oder setzen Sie stattdessen Ihre eigene Stadt, Branche, Lead-Obergrenze und Ihr Budgetlimit ein.

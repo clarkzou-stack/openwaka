@@ -44,18 +44,21 @@ const scheduleQuestion = {
   en: (title: string) => `Schedule ${title}?`,
   zh: (title: string) => `安排「${title}」吗？`,
   "pt-BR": (title: string) => `Agendar “${title}”?`,
+  de: (title: string) => `„${title}“ planen?`,
 };
 
 const updateQuestion = {
   en: (title: string) => `Update ${title}?`,
   zh: (title: string) => `更新「${title}」吗？`,
   "pt-BR": (title: string) => `Atualizar “${title}”?`,
+  de: (title: string) => `„${title}“ aktualisieren?`,
 };
 
 const cancelQuestion = {
   en: (title: string) => `Permanently cancel ${title}?`,
   zh: (title: string) => `永久取消「${title}」吗？`,
   "pt-BR": (title: string) => `Cancelar “${title}” permanentemente?`,
+  de: (title: string) => `„${title}“ endgültig abbrechen?`,
 };
 
 const quotePromptLine = {
@@ -71,6 +74,10 @@ const quotePromptLine = {
     quote.mayExceedEstimate
       ? `Cotação AIsa atual: ~${formatAisaUsd(quote.totalMicros)} (o custo real pode ser maior)`
       : `Cotação AIsa atual: ${formatAisaUsd(quote.totalMicros)}`,
+  de: (quote: LatestAisaQuote) =>
+    quote.mayExceedEstimate
+      ? `Aktuelle AIsa-Kostenschätzung: ca. ${formatAisaUsd(quote.totalMicros)} (die tatsächlichen Kosten können höher sein)`
+      : `Aktuelle AIsa-Kostenschätzung: ${formatAisaUsd(quote.totalMicros)}`,
 };
 
 const budgetPromptLine = {
@@ -86,59 +93,74 @@ const budgetPromptLine = {
     micros === 0
       ? "Orçamento de dados AIsa: US$0.00 por execução (chamadas pagas bloqueadas)"
       : `Orçamento de dados AIsa: até ${formatAisaUsd(micros)} por execução`,
+  de: (micros: number) =>
+    micros === 0
+      ? "AIsa-Datenbudget: 0,00 US$ pro Ausführung (kostenpflichtige Aufrufe gesperrt)"
+      : `AIsa-Datenbudget: bis zu ${formatAisaUsd(micros)} pro Ausführung`,
 };
 
 const defaultBudgetPromptLine = {
   en: "AIsa data budget: default automatic limit (up to US$0.10/call, US$0.30/run)",
   zh: "AIsa 数据预算：默认自动上限（单次最多 US$0.10，每次运行最多 US$0.30）",
   "pt-BR": "Orçamento de dados AIsa: limite automático padrão (até US$0.10/chamada, US$0.30/execução)",
+  de: "AIsa-Datenbudget: automatisches Standardlimit (bis zu 0,10 US$ pro Aufruf, 0,30 US$ pro Ausführung)",
 };
 
 const updateVisibilityLine = {
   en: (v: "org" | "personal") => (v === "org" ? "Visibility: team" : "Visibility: personal"),
   zh: (v: "org" | "personal") => (v === "org" ? "可见范围：团队任务" : "可见范围：个人任务"),
   "pt-BR": (v: "org" | "personal") => (v === "org" ? "Visibilidade: equipe" : "Visibilidade: pessoal"),
+  de: (v: "org" | "personal") => (v === "org" ? "Sichtbarkeit: Team" : "Sichtbarkeit: persönlich"),
 };
 
 const updateResumeLine = {
   en: "Status: active",
   zh: "状态：恢复运行",
   "pt-BR": "Status: ativo",
+  de: "Status: aktiv",
 };
 
 const updateScheduleLine = {
   en: (summary: string) => `New schedule: ${summary}`,
   zh: (summary: string) => `新计划：${summary}`,
   "pt-BR": (summary: string) => `Novo agendamento: ${summary}`,
+  de: (summary: string) => `Neuer Zeitplan: ${summary}`,
 };
 
 const onceLabel = {
   en: "Once",
   zh: "单次",
   "pt-BR": "Uma vez",
+  de: "Einmalig",
 };
 
 const firstRunPrefix = {
   en: "First run: ",
   zh: "首次：",
   "pt-BR": "Primeira execução: ",
+  de: "Erste Ausführung: ",
 };
 
 const weekdayLabels = {
   zh: ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"],
   "pt-BR": ["", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom."],
+  de: ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
   en: ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 } as const;
 
 /** Human-readable schedule summary for approval cards (pure Node, mirrors console `describeSchedule`). */
-export function formatScheduleSummary(schedule: Schedule, locale: "en" | "zh" | "pt-BR"): string {
+export function formatScheduleSummary(schedule: Schedule, locale: "en" | "zh" | "pt-BR" | "de"): string {
   const zh = locale === "zh";
   if (schedule.kind === "once") {
     const at = schedule.at.replace("T", " ");
-    return zh ? `${at} 一次` : locale === "pt-BR" ? `Uma vez em ${at}` : `Once at ${at}`;
+    return zh ? `${at} 一次` : locale === "pt-BR" ? `Uma vez em ${at}` : locale === "de" ? `Einmalig am ${at}` : `Once at ${at}`;
   }
   if (schedule.kind === "interval") {
     const every = schedule.everyMinutes;
+    if (locale === "de") {
+      if (every === 60) return "Stündlich";
+      return every % 60 === 0 ? `Alle ${every / 60} Std.` : `Alle ${every} Min.`;
+    }
     const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60}h`) : zh ? `${every} 分钟` : `${every} min`;
     return zh ? `每 ${span}` : locale === "pt-BR" ? `A cada ${span}` : `Every ${span}`;
   }
@@ -148,25 +170,27 @@ export function formatScheduleSummary(schedule: Schedule, locale: "en" | "zh" | 
       ? `每月 ${schedule.dayOfMonth} 日 ${hhmm}`
       : locale === "pt-BR"
         ? `Todo mês no dia ${schedule.dayOfMonth} às ${hhmm}`
-        : `Monthly on day ${schedule.dayOfMonth} ${hhmm}`;
+        : locale === "de"
+          ? `Monatlich am ${schedule.dayOfMonth}. um ${hhmm} Uhr`
+          : `Monthly on day ${schedule.dayOfMonth} ${hhmm}`;
   }
   const sorted = [...schedule.weekdays].sort((a, b) => a - b);
   const key = sorted.join(",");
   if (key === "1,2,3,4,5,6,7") {
-    return zh ? `每天 ${hhmm}` : locale === "pt-BR" ? `Todos os dias às ${hhmm}` : `Every day ${hhmm}`;
+    return zh ? `每天 ${hhmm}` : locale === "pt-BR" ? `Todos os dias às ${hhmm}` : locale === "de" ? `Täglich um ${hhmm} Uhr` : `Every day ${hhmm}`;
   }
   if (key === "1,2,3,4,5") {
-    return zh ? `每个工作日 ${hhmm}` : locale === "pt-BR" ? `De segunda a sexta às ${hhmm}` : `Every weekday ${hhmm}`;
+    return zh ? `每个工作日 ${hhmm}` : locale === "pt-BR" ? `De segunda a sexta às ${hhmm}` : locale === "de" ? `Montag bis Freitag um ${hhmm} Uhr` : `Every weekday ${hhmm}`;
   }
   const days = sorted.map((day) => weekdayLabels[locale][day] ?? "").filter(Boolean).join(zh ? "、" : ", ");
-  return zh ? `每${days} ${hhmm}` : locale === "pt-BR" ? `Toda semana: ${days} às ${hhmm}` : `Every ${days} ${hhmm}`;
+  return zh ? `每${days} ${hhmm}` : locale === "pt-BR" ? `Toda semana: ${days} às ${hhmm}` : locale === "de" ? `Wöchentlich: ${days} um ${hhmm} Uhr` : `Every ${days} ${hhmm}`;
 }
 
 function formatScheduleTiming(
   schedule: Schedule,
   nextRunAt: Date | null,
   timeZone: string,
-  promptLocale: "en" | "zh" | "pt-BR",
+  promptLocale: "en" | "zh" | "pt-BR" | "de",
 ): string {
   if (!nextRunAt) return formatScheduleSummary(schedule, promptLocale);
   const when = new Intl.DateTimeFormat(promptLocale, {

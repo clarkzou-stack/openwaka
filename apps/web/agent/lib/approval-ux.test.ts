@@ -48,6 +48,18 @@ describe("approval-copy", () => {
     }
   });
 
+  it("parses German confirmation and cancellation only as whole messages", () => {
+    for (const word of ["ja", "Ja.", "jawohl", "Freigeben", "freigegeben", "gebe frei", "genehmige", "in Ordnung", "alles klar", "einverstanden!", "bestätigt", "bestätige", "bestaetigen", "bestaetigt", "bestaetige"]) {
+      assert.equal(parseTypedApprovalDecision(word), "approve", `expected approve for ${word}`);
+    }
+    for (const word of ["nein", "Nein.", "nee", "nö", "noe", "ablehnen", "lehne ab", "abgebrochen", "stopp"]) {
+      assert.equal(parseTypedApprovalDecision(word), "deny", `expected deny for ${word}`);
+    }
+    for (const nonMatch of ["ja, aber nur die Hälfte", "ja?", "nein danke, später", "Freigabe heute nicht", "nicht freigeben"]) {
+      assert.equal(parseTypedApprovalDecision(nonMatch), null, `expected null for ${nonMatch}`);
+    }
+  });
+
   it("infers locale from prompt text before falling back to account locale", () => {
     assert.equal(inferApprovalLocale("断开 Gmail 连接「tom's Gmail」（个人）？", "en"), "zh");
     assert.equal(inferApprovalLocale("Desconectar a conta pessoal do Gmail?", "en"), "pt-BR");
@@ -165,8 +177,14 @@ describe("connector approval text", () => {
     assert.equal(singlePrompt(item, "waka-web").split("\n\n").length, 3);
     assert.match(singlePrompt({ ...item, language: "zh" }), /^用 Sales 邮箱向 nina@example.test 发送邮件？\n主题: Desk lamps/);
     assert.match(singlePrompt({ ...item, language: "pt-BR" }), /^Enviar um e-mail para nina@example.test pela caixa de e-mail Sales\?\nAssunto: Desk lamps/);
+    assert.match(singlePrompt({ ...item, language: "de" }), /^E-Mail über das Postfach Sales an nina@example.test senden\?\nBetreff: Desk lamps/);
+    assert.equal(
+      singlePrompt({ actionId: "mail.forward_message", account: "Sales", language: "de", input: { to: "nina@example.test", body: "FYI" } }),
+      "Diese Nachricht über das Konto Sales an nina@example.test weiterleiten?\nFYI",
+    );
     assert.equal(inferApprovalLocale(singlePrompt({ ...item, input: { ...item.input, body: "中文" } }), "zh"), "en");
     assert.equal(inferApprovalLocale(singlePrompt({ ...item, language: "pt-BR", input: { ...item.input, body: "中文" } }), "en"), "pt-BR");
+    assert.equal(inferApprovalLocale(singlePrompt({ ...item, language: "de", input: { ...item.input, body: "中文" } }), "en"), "de");
   });
 
   it("describes destructive and unknown operations without tool or action identifiers", () => {
@@ -175,11 +193,16 @@ describe("connector approval text", () => {
     assert.equal(singlePrompt(opaque), "Make this change?\nItem: order-17");
     assert.equal(singlePrompt({ ...opaque, language: "zh" }), "执行这项更改？\n项目: order-17");
     assert.equal(singlePrompt({ ...opaque, language: "pt-BR" }), "Fazer esta alteração?\nItem: order-17");
+    assert.equal(singlePrompt({ ...opaque, language: "de" }, "waka-slack", { name: "Cancel order" }), "Dieses Element abbrechen?\nElement: order-17");
     const mixed = { service: "store", account: "Sales", scope: "team" as const,
       items: [opaque, { actionId: "store.share_file", input: { recipient: "Ada", file: "Prices" } }] };
     const prompt = batchPrompt(mixed);
     assert.equal(prompt, "Proceed with these 2 actions using the Sales account?\n• Make this change — Item: order-17\n• Share access — Ada — file: Prices");
     assert.doesNotMatch(prompt, /store|operation_77|share_file|connector_execute/);
+    const mixedDe = batchPrompt({ ...mixed, language: "de" }, "waka-web");
+    assert.ok(mixedDe.startsWith("Diese 2 Aktionen mit dem Konto Sales ausführen?\n\n"));
+    assert.equal(inferApprovalLocale(mixedDe, "en"), "de");
+    assert.equal(webBatchCard("<!--waka-batch:de1-->\n" + mixedDe)?.rows.length, 2);
   });
 
   it("shortens the body by Unicode character and preserves copy recipients", () => {
@@ -199,6 +222,10 @@ describe("connector approval text", () => {
     assert.equal(web[0], "Send 6 emails from the Sales mailbox?");
     assert.equal(web[1], "");
     assert.equal(web.length, 8);
+    const batchDe = batchPrompt({ ...batch, language: "de" }, "waka-web");
+    assert.ok(batchDe.startsWith("6 E-Mails über das Postfach Sales senden?\n\n"));
+    assert.equal(inferApprovalLocale(batchDe, "en"), "de");
+    assert.equal(webBatchCard("<!--waka-batch:de2-->\n" + batchDe)?.rows.length, 6);
     items.forEach(({ input }, i) => assert.equal(web[i+2], "- " + input.to + " — Desk lamps — " + input.body.replace("\n", " ").slice(0,80) + "…"));
     for (const channel of ["waka-whatsapp", "waka-slack", "waka-telegram"]) {
       assert.deepEqual(batchPrompt(batch, channel).split("\n").slice(1), web.slice(2).map(line => line.replace(/^- /, "• ")));
@@ -620,16 +647,22 @@ describe("approval-ux channel card rendering", () => {
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 45, start: "2026-12-10T16:00" }, "en"), "Every 45 min");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "pt-BR"), "A cada 1h");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 45, start: "2026-12-10T16:00" }, "pt-BR"), "A cada 45 min");
+    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "de"), "Stündlich");
+    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 120, start: "2026-12-10T16:00" }, "de"), "Alle 2 Std.");
+    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 45, start: "2026-12-10T16:00" }, "de"), "Alle 45 Min.");
 
     assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [1, 2, 3, 4, 5, 6, 7] }, "zh"), "每天 09:00");
     assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [1, 2, 3, 4, 5] }, "zh"), "每个工作日 09:00");
     assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [5, 1] }, "zh"), "每周一、周五 09:00");
     assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [1, 2, 3, 4, 5] }, "en"), "Every weekday 09:00");
     assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [1, 3] }, "pt-BR"), "Toda semana: seg., qua. às 09:00");
+    assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [1, 2, 3, 4, 5] }, "de"), "Montag bis Freitag um 09:00 Uhr");
+    assert.equal(formatScheduleSummary({ kind: "weekly", minuteOfDay: 540, weekdays: [1, 3] }, "de"), "Wöchentlich: Mo, Mi um 09:00 Uhr");
 
     assert.equal(formatScheduleSummary({ kind: "monthly", minuteOfDay: 570, dayOfMonth: 15 }, "zh"), "每月 15 日 09:30");
     assert.equal(formatScheduleSummary({ kind: "monthly", minuteOfDay: 570, dayOfMonth: 15 }, "en"), "Monthly on day 15 09:30");
     assert.equal(formatScheduleSummary({ kind: "monthly", minuteOfDay: 570, dayOfMonth: 15 }, "pt-BR"), "Todo mês no dia 15 às 09:30");
+    assert.equal(formatScheduleSummary({ kind: "monthly", minuteOfDay: 570, dayOfMonth: 15 }, "de"), "Monatlich am 15. um 09:30 Uhr");
 
     assert.equal(formatScheduleSummary({ kind: "once", at: "2026-12-11T09:00" }, "zh"), "2026-12-11 09:00 一次");
     assert.equal(formatScheduleSummary({ kind: "once", at: "2026-12-11T09:00" }, "en"), "Once at 2026-12-11 09:00");

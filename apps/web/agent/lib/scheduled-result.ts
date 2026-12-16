@@ -20,6 +20,12 @@ const failureCopy = {
     other: (title: string) => `A tarefa “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a tarefa.`,
     delivery: (title: string) => `A Waka não conseguiu enviar o resultado da tarefa “${title}”. Tente novamente ou verifique a tarefa.`,
   },
+  de: {
+    credits: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. Bitten Sie einen Admin, Guthaben aufzuladen.`,
+    lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
+    other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
+    delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
+  },
 };
 
 export async function finishScheduledRun(id: string, error: string | null, parts: MessagePart[] = []) {

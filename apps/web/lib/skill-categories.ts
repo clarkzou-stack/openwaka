@@ -16,21 +16,25 @@ export const PLAYBOOK_CATEGORY_COPY: Record<PlaybookCategory, Record<Locale, Pla
     en: { label: "Find customers", blurb: "Build a prospect list with contact details" },
     zh: { label: "找客户", blurb: "筛选潜在客户，整理联系方式" },
     "pt-BR": { label: "Encontrar clientes", blurb: "Encontre empresas e organize os contatos" },
+    de: { label: "Kunden finden", blurb: "Eine Interessentenliste mit Kontaktdaten aufbauen" },
   },
   seo: {
     en: { label: "SEO & AI search", blurb: "Check your visibility in search results and AI answers" },
     zh: { label: "SEO 与 AI 搜索", blurb: "了解品牌在搜索结果和 AI 回答中的表现" },
     "pt-BR": { label: "SEO e busca por IA", blurb: "Veja onde sua marca aparece nas buscas e nas respostas da IA" },
+    de: { label: "SEO & KI-Suche", blurb: "Ihre Sichtbarkeit in Suchergebnissen und KI-Antworten prüfen" },
   },
   "ads-social": {
     en: { label: "Ads & social", blurb: "Compare competitors’ ads and follow trending topics" },
     zh: { label: "广告与社媒", blurb: "分析竞品广告，跟踪社媒热点" },
     "pt-BR": { label: "Anúncios e redes sociais", blurb: "Veja o que a concorrência anuncia e o que está em alta" },
+    de: { label: "Werbung & Social Media", blurb: "Sehen, was die Konkurrenz schaltet und worüber gesprochen wird" },
   },
   commerce: {
     en: { label: "E-commerce", blurb: "Compare products and assess market demand" },
     zh: { label: "电商", blurb: "对比商品表现，评估类目机会" },
     "pt-BR": { label: "E-commerce", blurb: "Compare produtos e avalie a demanda por categoria" },
+    de: { label: "E-Commerce", blurb: "Produkte vergleichen und die Marktnachfrage einschätzen" },
   },
 };
 

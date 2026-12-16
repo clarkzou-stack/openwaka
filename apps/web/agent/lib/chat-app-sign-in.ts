@@ -42,6 +42,10 @@ const SIGN_IN_TEXT: Record<Locale, Record<ChatAppChannel, string>> = {
     telegram: "Abra o link para vincular sua conta do Telegram. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de tocar em Start no Telegram, eu confirmo aqui.",
     slack: "Abra o link para conectar o Slack para a equipe. É preciso aprovar no navegador como administrador da equipe. O link vale por 1 hora e eu confirmo aqui assim que conectar.",
   },
+  de: {
+    telegram: "Öffnen Sie den Link, um Ihr eigenes Telegram-Konto zu verknüpfen. Er gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter. Sobald Sie in Telegram auf Start getippt haben, bestätige ich das hier.",
+    slack: "Öffnen Sie den Link, um Slack für das Team zu verbinden. Sie müssen die Verbindung als Team-Admin im Browser freigeben. Der Link gilt 1 Stunde lang, und ich bestätige es hier, sobald die Verbindung steht.",
+  },
 };
 
 export function chatAppDisplayName(channel: ChatAppChannel): string {

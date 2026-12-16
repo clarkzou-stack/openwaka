@@ -9,7 +9,7 @@ import { useLocale } from "@/lib/i18n";
 export function staleClock(iso: string, locale: Locale) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : "en-GB", {
+  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",

@@ -156,7 +156,7 @@ const localeInput = {
     version: 1 as const,
     vendor: "waka",
     validate: (value: unknown) =>
-      value === null || isLocale(value) ? { value } : { issues: [{ message: "locale must be zh, en or pt-BR" }] },
+      value === null || isLocale(value) ? { value } : { issues: [{ message: "locale must be zh, en, pt-BR or de" }] },
   },
 };
 

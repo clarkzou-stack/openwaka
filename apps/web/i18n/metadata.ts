@@ -42,7 +42,7 @@ function shareImage(path: PublicPath, locale: Locale) {
   const fallback = path.startsWith("/docs/") ? "/docs" : path.startsWith("/solutions/") ? "/playbooks" : "/";
   const page = Object.hasOwn(headlines, path) ? path as keyof typeof headlines : fallback;
   const lines = headlines[page][locale];
-  const headline = lines.replace("\n", locale === "zh" && !lines.startsWith("Waka") ? "" : " ");
+  const headline = lines.replace(/-\n/g, "").replace(/\n/g, locale === "zh" && !lines.startsWith("Waka") ? "" : " ");
   return {
     url: `/og/${locale.toLowerCase()}${page === "/" ? "/home" : page}.jpg`,
     width: 1200,

@@ -1,8 +1,8 @@
-export const LOCALES = ["en", "zh", "pt-BR"] as const;
+export const LOCALES = ["en", "zh", "pt-BR", "de"] as const;
 export type Locale = (typeof LOCALES)[number];
-export const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", zh: "Simplified Chinese", "pt-BR": "Brazilian Portuguese" };
-export const LOCALE_LABELS: Record<Locale, string> = { en: "English", zh: "简体中文", "pt-BR": "Português (Brasil)" };
-export const LOCALE_MENU_LABELS: Record<Locale, string> = { en: "Language", zh: "语言", "pt-BR": "Idioma" };
+export const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", zh: "Simplified Chinese", "pt-BR": "Brazilian Portuguese", de: "German" };
+export const LOCALE_LABELS: Record<Locale, string> = { en: "English", zh: "简体中文", "pt-BR": "Português (Brasil)", de: "Deutsch" };
+export const LOCALE_MENU_LABELS: Record<Locale, string> = { en: "Language", zh: "语言", "pt-BR": "Idioma", de: "Sprache" };
 export function localeTag(locale: Locale): string { return locale === "zh" ? "zh-CN" : locale; }
 export function htmlLanguage(locale: Locale): string { return locale === "zh" ? "zh-Hans" : locale; }
 
@@ -31,6 +31,7 @@ export function acceptLanguageLocale(acceptLanguage: string | null | undefined):
     if (tag === "zh" || tag.startsWith("zh-")) return "zh";
     if (tag === "en" || tag.startsWith("en-")) return "en";
     if (tag === "pt" || tag.startsWith("pt-")) return "pt-BR";
+    if (tag === "de" || tag.startsWith("de-")) return "de";
   }
   return null;
 }

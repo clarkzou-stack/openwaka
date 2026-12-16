@@ -890,5 +890,5 @@ function ChatAppsCell({ row, known }: { row: MemberChatAppsRow | null; known: bo
 function formatDate(value: string | Date, locale: Locale): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : "en", { year: "numeric", month: "short", day: "numeric" }).format(date);
+  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en", { year: "numeric", month: "short", day: "numeric" }).format(date);
 }

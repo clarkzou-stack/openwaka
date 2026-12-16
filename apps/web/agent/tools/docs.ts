@@ -84,7 +84,7 @@ type PublicUpdateTarget = {
 };
 
 function normalizeUserLocale(value: string | null | undefined): Locale {
-  if (value === "zh" || value === "pt-BR") return value;
+  if (value === "zh" || value === "pt-BR" || value === "de") return value;
   return "en";
 }
 
@@ -150,12 +150,16 @@ function formatPublicDocUpdatePrompt(target: {
           ? "，并移除全部附件"
           : locale === "pt-BR"
             ? ", removendo todos os anexos"
-            : ", removing all attachments"
+            : locale === "de"
+              ? ", alle Anhänge werden entfernt"
+              : ", removing all attachments"
         : locale === "zh"
           ? `，并附带 ${target.attachments.length} 个附件`
           : locale === "pt-BR"
             ? `, com ${target.attachments.length} anexo(s)`
-            : `, with ${target.attachments.length} attachment(s)`;
+            : locale === "de"
+              ? `, mit ${target.attachments.length === 1 ? "1 Anhang" : `${target.attachments.length} Anhängen`}`
+              : `, with ${target.attachments.length} attachment(s)`;
 
   if (locale === "zh") {
     const basePart = versionTag ? `（基于 ${versionTag}）` : "";
@@ -171,6 +175,14 @@ function formatPublicDocUpdatePrompt(target: {
       `Atualizar o documento público "${displayTitle}"?`,
       `ID: ${target.docId}${basePart}${attachmentClause}`,
       "O link público mostrará a nova versão imediatamente; versões anteriores continuam restauráveis na página.",
+    ].join("\n");
+  }
+  if (locale === "de") {
+    const basePart = versionTag ? ` (basierend auf ${versionTag})` : "";
+    return [
+      `Öffentliches Dokument „${displayTitle}“ aktualisieren?`,
+      `Dokument-ID: ${target.docId}${basePart}${attachmentClause}`,
+      "Der öffentliche Link zeigt die neue Version sofort an; frühere Versionen lassen sich auf der Seite wiederherstellen.",
     ].join("\n");
   }
   const basePart = versionTag ? ` (from ${versionTag})` : "";

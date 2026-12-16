@@ -64,7 +64,7 @@ export function useSortedPage<T>({
   const sorted = React.useMemo(() => {
     const column = sort ? columns.find((item) => item.id === sort.id) : undefined;
     if (!sort || !column?.sortValue) return rows;
-    const collator = new Intl.Collator(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : "en", { numeric: true, sensitivity: "base" });
+    const collator = new Intl.Collator(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en", { numeric: true, sensitivity: "base" });
     const value = column.sortValue;
     const sign = sort.direction === "asc" ? 1 : -1;
     return [...rows].sort((a, b) => {

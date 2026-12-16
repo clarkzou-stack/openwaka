@@ -45,6 +45,11 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "• Mencione @Waka em qualquer thread ou me envie uma mensagem direta.",
     "• Convidados do Slack ainda não podem usar a Waka.",
   ].join("\n"),
+  de: [
+    "Hallo, ich bin Waka, der KI-Assistent Ihres Teams. Ich beantworte Fragen, recherchiere, entwerfe Dokumente und richte geplante Aufgaben ein.",
+    "• Erwähnen Sie @Waka in einem beliebigen Thread oder schreiben Sie mir eine Direktnachricht.",
+    "• Slack-Gäste können Waka noch nicht nutzen.",
+  ].join("\n"),
 };
 
 /** The team's reply language, English when none is set. */

@@ -65,7 +65,7 @@ Good places to start are the [good first issues](https://github.com/openwaka/ope
 - Run `pnpm lint`, `pnpm typecheck` and `pnpm test`. CI runs the same checks on every pull request.
 - Every behavior change lands with a deterministic test: a unit or integration test, or an end-to-end spec with the fake model (`pnpm e2e <spec>`). See [verification levels](docs/testing.md#verification-levels).
 - When documented behavior changes, update the matching page under `docs/` in the same pull request.
-- Add every user-facing string in English, Simplified Chinese and Brazilian Portuguese ([`apps/web/messages/`](apps/web/messages)).
+- Add every user-facing string in English, Simplified Chinese, Brazilian Portuguese and German ([`apps/web/messages/`](apps/web/messages)).
 - Keep changes small. Reuse existing code rather than adding layers.
 
 ## Commits and pull requests

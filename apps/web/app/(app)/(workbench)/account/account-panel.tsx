@@ -50,6 +50,7 @@ const LANGUAGES: { value: Locale; label: string }[] = [
   { value: "en", label: "English" },
   { value: "zh", label: "简体中文" },
   { value: "pt-BR", label: "Português (Brasil)" },
+  { value: "de", label: "Deutsch" },
 ];
 
 const panel = settingsPanel;

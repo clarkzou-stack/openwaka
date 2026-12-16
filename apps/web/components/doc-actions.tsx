@@ -31,11 +31,13 @@ export function DocEditInstructionDialog({ id, title, onClose }: { id: string; t
   const { locale, tr } = useDocsText();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
-  const label = tr("Edit with Agent", "让 Waka 修改", "Editar com a Waka");
+  const label = tr("Edit with Agent", "让 Waka 修改", "Editar com a Waka", "Mit Waka bearbeiten");
   const value = locale === "zh"
     ? `请修改文档「${title}」（docId: ${id}）。先读取最新版本到工作区，在本地修改文件，然后基于读取的版本发布。我的修改要求：`
     : locale === "pt-BR"
       ? `Edite “${title}” (docId: ${id}). Leia a versão mais recente no espaço de trabalho, edite o arquivo local e publique com base na versão lida. Minhas alterações: `
+    : locale === "de"
+      ? `Bearbeiten Sie „${title}“ (docId: ${id}). Lesen Sie die neueste Version in den Arbeitsbereich, bearbeiten Sie die lokale Datei und veröffentlichen Sie sie auf Grundlage der gelesenen Version. Meine gewünschten Änderungen: `
     : `Edit “${title}” (docId: ${id}). Read the latest version into the workspace, edit the local file, then publish based on the version read. My requested changes: `;
 
   async function copy() {
@@ -55,11 +57,11 @@ export function DocEditInstructionDialog({ id, title, onClose }: { id: string; t
         <DialogHeader className="pr-8">
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
-            {tr("Copy into this team's Waka chat and add your requested changes.", "复制到该团队的 Waka 聊天中，并补充修改要求。", "Copie para a conversa desta equipe com a Waka e acrescente as alterações desejadas.")}
+            {tr("Copy into this team's Waka chat and add your requested changes.", "复制到该团队的 Waka 聊天中，并补充修改要求。", "Copie para a conversa desta equipe com a Waka e acrescente as alterações desejadas.", "Kopieren Sie den Text in den Waka-Chat dieses Teams und ergänzen Sie Ihre gewünschten Änderungen.")}
           </DialogDescription>
         </DialogHeader>
         <Textarea
-          aria-label={tr("Edit instruction", "修改指令", "Instrução de edição")}
+          aria-label={tr("Edit instruction", "修改指令", "Instrução de edição", "Bearbeitungsanweisung")}
           readOnly
           rows={5}
           value={value}
@@ -68,13 +70,13 @@ export function DocEditInstructionDialog({ id, title, onClose }: { id: string; t
         />
         {error ? (
           <p role="alert" className="text-[13px] text-destructive">
-            {tr("Copy failed. Select the text and copy manually.", "复制失败，请选中文本手动复制。", "Não foi possível copiar. Selecione o texto e copie manualmente.")}
+            {tr("Copy failed. Select the text and copy manually.", "复制失败，请选中文本手动复制。", "Não foi possível copiar. Selecione o texto e copie manualmente.", "Kopieren fehlgeschlagen. Markieren Sie den Text und kopieren Sie ihn manuell.")}
           </p>
         ) : null}
         <DialogFooter>
           <Button onClick={() => void copy()}>
             {copied ? <Check /> : <Copy />}
-            {copied ? tr("Copied", "已复制", "Copiado") : tr("Copy instruction", "复制指令", "Copiar instrução")}
+            {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy instruction", "复制指令", "Copiar instrução", "Anweisung kopieren")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -140,8 +142,8 @@ export function DocManageDialog({
       <Dialog open onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader className="pr-8">
-            <DialogTitle>{tr("Rename doc", "修改标题", "Renomear documento")}</DialogTitle>
-            <DialogDescription>{tr("The link stays the same.", "修改标题不会改变链接。", "O link permanece o mesmo.")}</DialogDescription>
+            <DialogTitle>{tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}</DialogTitle>
+            <DialogDescription>{tr("The link stays the same.", "修改标题不会改变链接。", "O link permanece o mesmo.", "Der Link bleibt gleich.")}</DialogDescription>
           </DialogHeader>
           <form
             className="grid gap-4"
@@ -153,7 +155,7 @@ export function DocManageDialog({
           >
             <div className="space-y-2">
               <label htmlFor={inputId} className="text-[13px] font-medium text-foreground">
-                {tr("Title", "标题", "Título")}
+                {tr("Title", "标题", "Título", "Titel")}
               </label>
               <Input
                 id={inputId}
@@ -167,11 +169,11 @@ export function DocManageDialog({
             {errorLine}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-                {tr("Cancel", "取消", "Cancelar")}
+                {tr("Cancel", "取消", "Cancelar", "Abbrechen")}
               </Button>
               <Button type="submit" disabled={busy || !title.trim()}>
                 {busy ? <Loader2 className="animate-spin" /> : null}
-                {busy ? tr("Saving…", "正在保存…", "Salvando…") : tr("Save", "保存", "Salvar")}
+                {busy ? tr("Saving…", "正在保存…", "Salvando…", "Speichern …") : tr("Save", "保存", "Salvar", "Speichern")}
               </Button>
             </DialogFooter>
           </form>
@@ -187,23 +189,24 @@ export function DocManageDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {restore ? tr(`Restore v${version}?`, `恢复 v${version}？`, `Restaurar v${version}?`) : tr(`Delete “${doc.title}”?`, `删除「${doc.title}」？`, `Excluir “${doc.title}”?`)}
+            {restore ? tr(`Restore v${version}?`, `恢复 v${version}？`, `Restaurar v${version}?`, `v${version} wiederherstellen?`) : tr(`Delete “${doc.title}”?`, `删除「${doc.title}」？`, `Excluir “${doc.title}”?`, `„${doc.title}“ löschen?`)}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {restore
               ? tr(
                   `Restore v${version} as a new version. All history is kept.${publicNote ? " The restored content becomes public immediately." : ""}`,
                   `将 v${version} 恢复为新版本，保留全部历史。${publicNote ? "恢复的内容将立即公开。" : ""}`, `Restaurar v${version} como uma nova versão. Todo o histórico será mantido.${publicNote ? " O conteúdo restaurado se tornará público imediatamente." : ""}`,
+                  `v${version} als neue Version wiederherstellen. Der gesamte Verlauf bleibt erhalten.${publicNote ? " Der wiederhergestellte Inhalt wird sofort öffentlich." : ""}`,
                 )
-              : tr("The link stops working immediately. All versions will be deleted. This cannot be undone.", "链接将立即失效，所有版本都会删除，此操作无法撤销。", "O link deixará de funcionar imediatamente. Todas as versões serão excluídas. Esta ação não pode ser desfeita.")}
+              : tr("The link stops working immediately. All versions will be deleted. This cannot be undone.", "链接将立即失效，所有版本都会删除，此操作无法撤销。", "O link deixará de funcionar imediatamente. Todas as versões serão excluídas. Esta ação não pode ser desfeita.", "Der Link funktioniert sofort nicht mehr. Alle Versionen werden gelöscht. Das lässt sich nicht rückgängig machen.")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {errorLine}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{tr("Cancel", "取消", "Cancelar")}</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{tr("Cancel", "取消", "Cancelar", "Abbrechen")}</AlertDialogCancel>
           <AlertDialogAction disabled={busy} className={restore ? undefined : DESTRUCTIVE_ACTION} onClick={() => void save()}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {busy ? tr("Saving…", "正在保存…", "Salvando…") : restore ? tr("Restore", "恢复", "Restaurar") : tr("Delete", "删除", "Excluir")}
+            {busy ? tr("Saving…", "正在保存…", "Salvando…", "Speichern …") : restore ? tr("Restore", "恢复", "Restaurar", "Wiederherstellen") : tr("Delete", "删除", "Excluir", "Löschen")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

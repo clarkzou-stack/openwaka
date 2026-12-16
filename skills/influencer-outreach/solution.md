@@ -185,3 +185,63 @@ Veja uma execução real: 5 criadores no Instagram no México que avaliam tênis
 - label: Testar no OpenWaka
 - heading: Monte sua próxima lista de criadores sem achismo
 - body: Abra o chat da Waka com /influencer-outreach e o pedido de avaliadores de tênis no México preenchido, ou troque pela sua plataforma, país, nicho e teto de gasto.
+
+## de
+
+- title: Influencer-Suche und Ansprache
+- tagline: Nennen Sie Nische und Land. Waka findet Creator auf Instagram, TikTok und YouTube, prüft öffentliche Kontakte und gibt Ihnen eine Liste zur Ansprache.
+- blurb: Finden Sie Creator in Ihrer Nische und Ihrem Land, Kontakte bereits geprüft.
+- deliverable: Eine Shortlist von Creatorn, die Sie ansprechen können
+- cover: /solutions/influencer-outreach/cover.png
+- coverAlt: Plastische Illustration eines Creator-Ringlichts, das einen blauen Umschlag an drei Creator-Figuren auf einem weißen Sockel schickt
+
+### Prompts
+- Finde 5 Instagram-Creator in Mexiko, die Laufschuhe testen (Handle, Follower, Engagement, öffentliche E-Mail, wenn verifiziert). Maximal 5 Creator, AIsa-Ausgaben unter 0,30 $, keine Ansprache-Entwürfe.
+- Finde 10 TikTok-Creator in Brasilien, die wasserdichte Reiseausrüstung oder Regenkleidung testen (10–300 Tsd. Follower), prüfe die öffentlichen E-Mails und erstelle eine gestufte Excel-Shortlist unter 0,30 $.
+- Finde 10 US-YouTube-Creator, die über Laufausrüstung berichten und verifizierte öffentliche Kontakt-E-Mails haben, markiere Wettbewerber-Gründer und exportiere eine priorisierte Excel-Arbeitsmappe.
+
+### Problem
+#### Schluss mit Creator-Listen aus manuellem Scrollen und ungeprüften E-Mails
+Marketingteams und Agenturen verbringen Stunden damit, Hashtags zu durchsuchen, Follower-Zahlen in Tabellen zu kopieren und Pitches an veraltete oder erratene Adressen zu schicken, die zurückkommen.
+
+- **Entdeckung mit Budgetgrenze**: Legen Sie vorab eine feste Creator-Zahl und eine AIsa-Ausgabengrenze fest, damit Sie ein neues Land oder eine neue Nische in Minuten testen können, bevor eine tiefe Prüfung läuft.
+- **Keine erratenen Kontakt-E-Mails**: Gleicht Suchergebnisse mit der E-Mail-Suche ab, lässt fehlgeschlagene Abfragen leer, statt Adressen zu raten, und kennzeichnet die Prüftiefe je Zeile.
+- **Klare Prüfgrenzen**: Trennt ungeprüfte Kandidaten aus der Suche von vollständig geprüften Creatorn und markiert ungeprüfte Aktualität der Beiträge, niedrige durchschnittliche Aufrufe oder mögliche Markenkonflikte.
+
+### How it works
+#### Vom Nischen-Briefing zur Excel-Shortlist mit Creatorn
+1. **Plattform, Land und feste Grenzen festlegen**: Nennen Sie Waka die Plattform (Instagram, TikTok oder YouTube), den Markt, die Nische, die Creator-Obergrenze, die AIsa-Budgetgrenze und ob Ansprache-Entwürfe entfallen sollen.
+2. **Kostenschätzung für den Abfragestapel freigeben**: Prüfen Sie die geschätzten AIsa-Suchkosten (zum Beispiel 0,0600 $ für eine Instagram-Suche mit 10 Ergebnissen) und klicken Sie in OpenWaka auf „Freigeben“, bevor kostenpflichtige Abfragen laufen.
+3. **Passung filtern und E-Mails prüfen**: Skripte entfernen Dubletten, vergleichen Nischenrelevanz, Follower, Engagement und durchschnittliche Aufrufe und führen die E-Mail-Suche aus. Unbestätigte E-Mails bleiben leer.
+4. **Liste erhalten**: Waka gibt im Chat eine kurze Zusammenfassung und nennt seine Ausgaben, dann sendet er eine Tabelle: eine Seite mit den Creatorn, eine mit der Zusammenfassung, und alles Ungeprüfte ist klar markiert.
+
+### What you get
+#### Was die Shortlist aus der Creator-Suche liefert
+Hier ein echter Lauf: 5 Instagram-Creator in Mexiko, die Laufschuhe testen. Waka schickte eine Shortlist als Tabelle für 0,07 $ an AIsa-Daten (Budget 0,30 $), wie gewünscht ohne Ansprache-Entwürfe. Handles und Kontaktdaten der Creator sind hier aus Datenschutzgründen ausgelassen.
+
+| Abschnitt | Creator-Shortlist (Instagram-Laufschuh-Tester in Mexiko) | Ergebnis |
+| --- | --- | --- |
+| Gelieferte Creator | 5 Instagram-Creator in Mexiko (eingegrenzt aus einer Suchabfrage mit 10 Ergebnissen, passend zur Obergrenze von 5 Creatorn) | Reiter Shortlist |
+| Prüfstufe | Alle 5 als ungeprüfte Kandidaten aus der Suche gekennzeichnet (keine Prüfung der Aktualität anhand von Beitragsdaten) | Reiter Summary |
+| Mix aus Reichweite und Passung | 1.417–25.265 Follower bei den 5 Konten: 2 reine Laufschuh-Tester (die Top-Empfehlung mit durchschnittlich ca. 23 Tsd. Aufrufen), 1 Lauftrainer mit gelegentlichen Schuhtests und 2 gelegentliche Tester (einer mit durchschnittlich ca. 1,5 Tsd. Aufrufen) | Reiter Shortlist |
+| Abdeckung öffentlicher E-Mails | 2 von 5 lieferten eine E-Mail; 3 haben keine nutzbare E-Mail (1 in der Suche gelistete E-Mail scheiterte an der Abfrage und blieb leer) | Reiter Shortlist |
+| Tatsächliche AIsa-Ausgaben | 0,07 $ bei einer Grenze von 0,30 $ (Suche vorab mit 0,0600 $ veranschlagt) | Lauf-Zusammenfassung |
+| Ausdrücklich ungeprüft | Beitragsdaten (letzte Aktivität als Unverified markiert), Gegenprüfung auf externen Websites für die 2 gelieferten E-Mails, Wettbewerbsprüfung bei 1 vom Creator gegründeten Marke in der Bio und Ansprache-Entwürfe (laut Vorgabe ausgeschlossen) | Lauf-Zusammenfassung |
+| Aufbau der Arbeitsmappe | mexico_instagram_running_shoe_reviewers_2026-12-07.xlsx: Reiter Shortlist (Priority Tier, Handle, Display Name, Platform, Profile URL, Region, Content Language, Followers, Avg Views, Engagement Rate, 30-Day Activity Evidence, Public Email, Email Verification Level, Fit Reason, Red Flags / Notes) und formelbasierter Reiter Summary | Excel-Arbeitsmappe |
+
+### FAQ
+- **Woher bezieht Waka Creator-Kennzahlen und E-Mails?**
+  Er nutzt die integrierten AIsa-Tools von Waka für Creator-Suche und E-Mail-Abfrage auf Instagram, TikTok und YouTube. Sie müssen keine persönlichen Social-Logins oder externen Influencer-Plattformen verbinden.
+- **Warum hat der Mexiko-Lauf alle 5 Creator als ungeprüfte Kandidaten aus der Suche gekennzeichnet?**
+  Beim kleinen Suchbudget hat Waka weder einzelne Beitragsdaten geprüft noch externe Websites geöffnet, um die zwei gelieferten E-Mails gegenzuprüfen. Statt sie als geprüft zu bezeichnen, nennt Waka die Stufe und die Prüflücken offen, damit Ihr Team weiß, was noch zu prüfen ist.
+- **Was passiert, wenn ein Suchergebnis eine E-Mail nennt, die die Abfrage nicht bestätigen kann?**
+  Waka verwirft die unbestätigte Adresse und lässt die E-Mail-Zelle leer, statt eine unsichere oder erratene E-Mail in Ihre Ansprache-Tabelle zu schreiben.
+- **Kann Waka Ansprache-E-Mails entwerfen, sobald ich meine Shortlist gewählt habe?**
+  Ja. Wenn Sie Ansprache verlangen (statt Entwürfe auszuschließen) und Gmail unter „Integrationen“ verbinden, entwirft Waka persönliche Pitches und wartet auf Ihre Freigabe, bevor er etwas sendet.
+- **Kann Waka Creator finden, die einem ähneln, mit dem ich schon arbeite?**
+  Ja. Senden Sie ein bis drei Creator, die für Sie gut funktioniert haben, und die gewünschte Plattform. Waka nutzt sie als Ausgangspunkte, um Creator mit vergleichbarer Zielgruppe und ähnlichen Inhalten zu finden, und fügt sie derselben Shortlist hinzu, mit Followern, Engagement und jedem verifizierten öffentlichen Kontakt.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Erstellen Sie Ihre nächste Creator-Shortlist ohne Rätselraten
+- body: Öffnen Sie den Waka-Chat mit /influencer-outreach und dem vorausgefüllten Prompt zu Instagram-Laufschuh-Testern in Mexiko, oder setzen Sie stattdessen Ihre eigene Plattform, Ihr Land, Ihre Nische und Ihre Ausgabengrenze ein.

@@ -185,3 +185,63 @@ Veja uma execução real de 7 de dezembro de 2026: anúncios da Allbirds e da On
 - label: Testar no OpenWaka
 - heading: Audite os anúncios dos concorrentes antes do próximo sprint criativo
 - body: Abra o chat da Waka com /ad-library-spy e a auditoria Allbirds vs. On Running nos EUA preenchida, ou troque pelas suas marcas concorrentes, plataformas e país.
+
+## de
+
+- title: Werbeanzeigen-Analyse der Wettbewerber
+- tagline: Nennen Sie Ihre Wettbewerber. Waka holt die Anzeigen, die sie gerade auf Meta und TikTok schalten, und zeigt, welche Hooks, Motive und Angebote immer wiederkehren.
+- blurb: Sehen Sie, welche Anzeigen Wettbewerber jetzt schalten und welche Ansätze sich lohnen.
+- deliverable: Eine Auswertung der laufenden Anzeigen Ihrer Wettbewerber
+- cover: /solutions/ad-library-spy/cover.png
+- coverAlt: Plastische Illustration einer Werbetafel neben einer Reihe von Anzeigenkarten, wobei ein blaues Motiv unter einer Lupe liegt
+
+### Prompts
+- Prüfe die aktiven Meta- und TikTok-Anzeigen von Allbirds und On Running in den USA: vergleiche Hooks, Motivformate, Angebote und Landingpages.
+- Prüfe die aktiven Meta-Anzeigen eines US-Schuhwettbewerbers (bis zu 10 Anzeigen, AIsa-Ausgaben unter 0,30 $) und fasse Hooks, Formate, Angebote und Landingpages zusammen.
+- Hole aktive Motive aus Meta und dem Google Ads Transparency Center für 2 konkurrierende Skincare-Marken in Brasilien und liefere ein Vergleichs-Doc plus Excel-Tracker.
+
+### Problem
+#### Schluss damit, Kreativbriefings aus verstreuten Screenshots der Ad Library zu bauen
+Performance-Marketer, Agenturen und E-Commerce-Growth-Teams verlieren Stunden damit, sich durch Meta Ad Library und TikTok-Tabs zu klicken, Anzeigentexte von Hand zu kopieren und Landingpages einzeln zu prüfen, bevor ein Kreativ-Sprint startet.
+
+- **Motivmix im direkten Vergleich**: Vergleichen Sie Video-, Katalog-, dynamische und von Creatorn freigegebene Formate über Marken hinweg anhand ausgewogener Stichproben statt handverlesener Anzeigen.
+- **Abgleich von Anzeige und Landingpage**: Erkennen Sie Lücken zwischen dem, was der Anzeigentext verspricht, und dem, was die Produktseite oder der Kollektionsbereich tatsächlich bewirbt, einschließlich Rückgabebedingungen und Sale-Bannern.
+- **Belege ohne erfundene Kennzahlen**: Trennt die Zahl aktiver Anzeigen, Stichprobengrößen und Laufzeitsignale von privaten Performance-Daten und weist direkt auf die Suchgrenzen der Plattformen hin.
+
+### How it works
+#### Von Markennamen zur Motivanalyse und Testmatrix
+1. **Marken, Plattformen und Markt nennen**: Sagen Sie Waka, welche Wettbewerber, Ad Libraries (Meta, TikTok oder Google Ads Transparency Center), welches Land und optional welches Budgetlimit geprüft werden sollen.
+2. **Kostenschätzung für den Datenabruf freigeben**: Prüfen Sie die geschätzten AIsa-Abfragekosten im Chat und klicken Sie auf „Freigeben“, bevor kostenpflichtige Abrufe aus der Ad Library laufen.
+3. **Deduplizieren, klassifizieren und Landingpages prüfen**: Skripte entfernen doppelte Motive, berechnen Formatanteile und Funnel-Routing, prüfen die Zielseiten und ziehen wörtliche Hooks aus den gespeicherten Laufdaten.
+4. **Analyse senden**: Waka teilt eine schriftliche Analyse mit drei Kreativansätzen für den Test nächste Woche, dazu eine Tabelle mit jeder Anzeige und einer Zusammenfassung je Marke.
+
+### What you get
+#### Was die Anzeigenprüfung für Meta und TikTok in den USA liefert
+Hier ein echter Lauf vom 7. Dezember 2026: Anzeigen von Allbirds und On Running in den USA. Waka lieferte eine schriftliche Analyse und eine Tabelle mit jeder geprüften Anzeige, für 0,161 $ an AIsa-Daten (Modellnutzung nicht eingerechnet).
+
+| Abschnitt | Prüfung Meta + TikTok USA (Allbirds vs. On Running) | Ergebnis |
+| --- | --- | --- |
+| Ausgewogene Stichprobe | Insgesamt 72 deduplizierte Anzeigen: 30 vs. 30 aus der US-Meta-Stichprobe plus 12 TikTok-Anzeigen (erhoben am 7. Dezember 2026) | Waka Doc & Excel |
+| Allbirds auf Meta USA | 88 aktive Anzeigen (30 in der Stichprobe): 70 % eigenständige Videos, 13 % videogestützte dynamische Motive, 100 % Weiterleitung auf Produktseiten der Farbvarianten | Reiter Brand Summary |
+| Allbirds: Hooks und Lücke zur Landingpage | Spürbarer Tragekomfort, wasserdichtes Reisen („Wet socks ruin a trip“), UGC in der Ich-Perspektive und Dringlichkeit bei knappem Bestand; keine einzige Rabatterwähnung im Anzeigentext trotz Sale-Bannern der Weihnachtsaktion auf der ganzen Website und Hürden wie 15 Tage Rückgabe / Final Sale auf Produktseiten | Waka Doc |
+| On Running auf Meta USA | 113 aktive Anzeigen (30 in der Stichprobe): 57 % Kataloganzeigen mit sechs Karten, 40 % dynamische Motive, 3 % Creator-Video mit Freigabe; 73 % der übergeordneten Links führen auf Kollektionsbereiche | Reiter Brand Summary |
+| On Running: Angebote und Funnel | Bündelt Preisnachlässe gezielt in einer „Last Season“-Aktion (14 von 30 Anzeigen der Stichprobe), daneben Hero-Schuhe zum vollen Preis (150–200 $), Kultur-Kollaborationen (On × Erewhon, On × Sky High Goods), aufbereitete Gebraucht-Schuhe (Trade-ins), Weihnachts-RSVP-Events, kostenlosen Versand ab 50 $ und 90 Tage kostenlose Rückgabe | Waka Doc |
+| TikTok Ad Library | On AG zeigt geschätzt 2.387 Anzeigen weltweit (12 in der Stichprobe, 100 % Video); Allbirds lieferte per Werbetreibenden- und Stichwortsuche 0 aktive Anzeigen, Stand 7. Dezember 2026 | Reiter Ads |
+| Tatsächliche AIsa-Ausgaben | 0,161 $ für AIsa-Datenabrufe (Modellnutzung nicht eingerechnet) | Laufzusammenfassung |
+| Ausdrücklich nicht geprüft und Grenzen | Die öffentliche TikTok-Suche bietet keinen Filter nur für die USA und zeigt weder Beschreibungen noch Ziel-URLs; die am längsten laufenden Motive sind nur Signale für anhaltende Auslieferung (keine belegten Conversions oder Werbeausgaben); das Google Ads Transparency Center lag außerhalb dieses Laufs | Waka Doc |
+| Vollständiger Excel-Tracker | allbirds_vs_on_running_us_ad_audit_balanced_2026-12-07.xlsx: Reiter Ads (Brand, Platform, Status, Start Date, Format, Headline / Hook, Primary Copy, CTA, Landing Page URL, Creative Link/ID, Source Tool, Collection Date) und formelgesteuerter Reiter Brand Summary | Excel-Arbeitsmappe |
+
+### FAQ
+- **Muss ich einen Meta Business Manager oder ein TikTok-Ads-Konto verbinden?**
+  Nein. Der Skill liest öffentliche Ad Libraries über die integrierten AIsa-Tools von Waka (Meta Ad Library, TikTok Ad Library und Google Ads Transparency Center) sowie Landingpage-Prüfungen, ohne OAuth für ein Werbekonto.
+- **Nennt die Analyse Werbeausgaben, CTR oder ROAS der Wettbewerber?**
+  Nein. Öffentliche Ad Libraries zeigen aktive Motive, Laufzeiten, Formate, Texte und Landingpages, aber keine privaten Conversion-Kennzahlen. Die am längsten laufenden Anzeigen werden nur als Signale für anhaltende Auslieferung vermerkt, nie als bewiesene Conversion-Gewinner.
+- **Was passiert, wenn bei einer Plattform oder Marke Daten fehlen?**
+  Waka benennt die Lücke ausdrücklich. Im Lauf Allbirds vs. On Running lieferte Allbirds mit Stand 7. Dezember 2026 null aktive TikTok-Anzeigen, und Waka vermerkte, dass die öffentliche TikTok-Suche weder Filter nur für die USA noch Beschreibungen oder Ziel-URLs zeigt.
+- **Kann ich die Analyse kleiner halten oder zuerst mit einer Marke starten?**
+  Ja. In Ihrem Prompt können Sie Markenzahl, Stichprobengröße, Plattformen und AIsa-Budget begrenzen. Waka nennt kostenpflichtige Mengen vorab mit Preis und markiert nicht geprüfte Landingpages als Unverified.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Analysieren Sie Wettbewerber-Anzeigen vor Ihrem nächsten Kreativ-Sprint
+- body: Öffnen Sie den Waka-Chat mit /ad-library-spy und der vorausgefüllten US-Prüfung Allbirds vs. On Running, oder setzen Sie stattdessen Ihre eigenen Wettbewerber, Plattformen und Ihr Land ein.

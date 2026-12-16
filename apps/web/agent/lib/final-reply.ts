@@ -9,6 +9,7 @@ const notices = {
   en: "Sorry, my reply couldn't be delivered. Please ask again.",
   zh: "抱歉，我的回复未能送达。请再问一次。",
   "pt-BR": "Desculpe, não consegui entregar minha resposta. Por favor, pergunte novamente.",
+  de: "Entschuldigung, meine Antwort konnte nicht zugestellt werden. Bitte fragen Sie erneut.",
 } satisfies Record<Locale, string>;
 
 type Channel = "whatsapp" | "telegram" | "slack";

@@ -197,3 +197,67 @@ Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferrame
 - label: Testar no OpenWaka
 - heading: Saiba do que o seu mercado está falando antes da reunião de segunda
 - body: Abra o chat da Waka com /social-trend-radar e o exemplo de ferramentas de IA para programar preenchido, ou troque pelo seu tema, apps e período.
+
+## de
+
+- title: Social-Trend-Radar
+- tagline: Nennen Sie ein Thema oder Konten. Waka liest die stärksten Posts der Woche auf X, Reddit, TikTok oder Xiaohongshu, ordnet sie und rät zum nächsten Schritt.
+- blurb: Sehen Sie, worüber Menschen diese Woche zu Ihrem Thema posten.
+- deliverable: Ein schneller Überblick über die größten Gespräche dieser Woche
+- cover: /solutions/social-trend-radar/cover.png
+- coverAlt: Plastische Illustration einer Radarschüssel, die auf schwebende Sprechblasen gerichtet ist, daneben Stapel sortierter Karten, wobei der höchste Stapel von einer blauen Karte gekrönt wird
+
+### Prompts
+- Was ist diese Woche auf X und Reddit bei KI-Coding-Tools gerade heiß? Gruppiere die Themen und sag mir, was ich damit tun soll.
+- Beobachte die X-Konten von OpenAI Developers, Anthropic und GitHub und schick mir täglich eine Übersicht dessen, was sie gepostet haben.
+- Was sagen Menschen auf Xiaohongshu und TikTok in diesem Monat über Matcha Latte? Bleib unter 0,20 $.
+
+### Problem
+#### Schluss mit dem Scrollen durch fünf Apps, um zu erfahren, worüber Ihr Markt spricht
+Marketer, Gründer und Agentur-Teams prüfen jede Woche von Hand X, Reddit und TikTok, machen Screenshots von ein paar Beiträgen und können trotzdem nicht sagen, welches Gespräch wirklich groß ist oder warum es wichtig ist.
+
+- **Nur Beiträge mit echter Interaktion**: Beginnt bei den Beiträgen mit den meisten Likes, Upvotes und Antworten in Ihrem Zeitfenster, nicht bei einem zufälligen Feed.
+- **Themen mit Zahlen und Links**: Gruppiert Beiträge zu einer Handvoll Themen, jeweils mit der Zahl der abgedeckten Beiträge und den stärksten Beispielen zum Öffnen.
+- **Ehrlich bei Rauschen und Lücken**: Themenfremde Ergebnisse bleiben aus den Themen heraus, und alles, was fehlschlug oder nicht geprüft wurde, wird benannt.
+
+### How it works
+#### Von einem Thema zum Wochenüberblick in einer Nachricht
+1. **Thema oder Konten nennen**: Sagen Sie Waka das Thema oder die Konten, die er beobachten soll, welche Apps, wie weit zurück, und optional ein Budget.
+2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+3. **Gruppieren und zählen**: Waka behält nur Beiträge in Ihrem Zeitfenster, ordnet sie Themen zu und zählt Beiträge und Engagement je Thema.
+4. **Überblick erhalten, dann zur Routine machen**: Die Themen und die nächsten Schritte kommen im Chat an, dazu eine Tabelle mit jedem Beitrag. Sie können daraus eine tägliche oder wöchentliche Übersicht machen.
+
+### What you get
+#### Wie eine Woche Gespräche über KI-Coding-Tools aussah
+Hier ein echter Lauf vom 7. Dezember 2026: was Menschen vom 30. November bis 7. Dezember auf X und Reddit über KI-Coding-Tools gepostet haben. Waka sichtete 225 Beiträge für 0,027 $ an Datenabfragen (ohne Modellnutzung).
+
+| Thema | Was die Beiträge zeigten | Wo |
+| --- | --- | --- |
+| Umfang | 225 Beiträge im Zeitfenster, 40 von X und 185 von Reddit, dazu 35 Kommentare aus den zwei aktivsten Threads | Reiter Summary |
+| Cursor wird zu Grok Build | 19 Beiträge: Die Ankündigung der Umbenennung brachte 48.303 Interaktionen, und die Cursor-Community antwortete mit Abschiedsbeiträgen und „Was nutzt ihr jetzt?“-Threads | Reiter Themes |
+| Kann man dem Agenten vertrauen? | 26 Beiträge über Modelle, die schwächer wirken, Agenten, die Abkürzungen nehmen, und Fixes, die Tests bestehen, aber nicht merge-fertig sind | Reiter Themes |
+| Ist Vibe Coding echtes Engineering? | 24 Beiträge, angeführt von einem Reddit-Thread mit 9.137 Interaktionen zu einer Aussage eines Microsoft-Managers, Code zu lesen und zu schreiben gehe den Weg von Assembler | Reiter Themes |
+| Zwischen Tools wechseln | 23 Beiträge von Menschen, die zwischen Claude Code, Codex und Gemini wechseln, wenn Nutzungslimits greifen, und dabei jedes Mal ihren Kontext verlieren | Reiter Themes |
+| Launches der Tool-Hersteller | 14 Beiträge, angeführt von Updates der Claude-Code-Desktop-App (7.844 Interaktionen) und Codex Cloud mit Browser (4.539) | Reiter Themes |
+| Was Menschen gebaut haben | 28 Beiträge, alle auf Reddit: Dashboards, Spiele und Nebenprojekte, mit KI gebaut | Reiter Themes |
+| Ausgelassen | 91 Beiträge aus breiten Suchen, die zu keinem Thema passten, etwa Meme-Communities und animierte Mauszeiger | Reiter Posts |
+| Nächste Schritte | „Was nutzt ihr jetzt?“-Threads beantworten, solange Wechsler sich entscheiden; Inhalte dazu machen, wie man Kontext zwischen Tools mitnimmt; mit Prüfung und Verifikation statt mit Tempo werben | Antwort im Chat |
+| Kosten | 0,027 $ für 13 kostenpflichtige Abfragen; eine X-Suche scheiterte ohne Kosten und wurde erneut ausgeführt | Reiter Summary |
+| Vollständige Tabelle | ai-coding-tools-trend-radar_2026-12-07.xlsx: Reiter Themes, Posts, Comments und Summary | Excel-Arbeitsmappe |
+
+### FAQ
+- **Muss ich meine X-, Reddit- oder TikTok-Konten verbinden?**
+  Nein. Waka liest öffentliche Beiträge über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
+- **Welche Apps deckt er ab?**
+  X, Reddit, YouTube, TikTok, Xiaohongshu und die Hot-Search-Liste von Douyin. Die YouTube-Suche zeigt Aufrufe, aber keine Likes, und die Upload-Zeitpunkte sind nur ungefähre Angaben.
+- **Kann er bestimmte Konten beobachten?**
+  Ja, auf X. Bei einer Prüfung von drei offiziellen Produktkonten holte Waka 40 aktuelle Beiträge, übersprang 17 Reposts und 15 ältere Beiträge und meldete ein Konto, das nichts lieferte.
+- **Kann er jeden Tag oder jede Woche laufen?**
+  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt nur ab, was seit dem letzten neu ist. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+- **Misst er Stimmung oder Reichweite?**
+  Nein. Er zählt Beiträge und deren Likes, Kommentare und Shares. Er schätzt weder die Follower-Reichweite noch bewertet er die Stimmung, und er stellt einen X-Beitrag nie so neben einen Reddit-Beitrag, als bedeuteten die Zahlen dasselbe.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Erfahren Sie, worüber Ihr Markt spricht, bevor das Montagsmeeting beginnt
+- body: Öffnen Sie den Waka-Chat mit /social-trend-radar und dem vorausgefüllten Beispiel zu KI-Coding-Tools, oder setzen Sie stattdessen Ihr eigenes Thema, Ihre Apps und Ihr Zeitfenster ein.

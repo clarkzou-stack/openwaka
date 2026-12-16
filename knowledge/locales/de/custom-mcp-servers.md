@@ -1,0 +1,43 @@
+---
+id: custom-mcp-servers
+title: Eigene MCP-Server
+summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
+source: 514e1808e907
+---
+
+## Überblick
+
+Ein MCP-Server ist ein Dienst, der KI-Assistenten Tools anbietet. Fügt ein Team-Admin einen hinzu, kann Waka seine Tools in den Chats aller Mitglieder in diesem Team finden und nutzen, neben seinen anderen Fähigkeiten.
+
+## Verfügbarkeit und Voraussetzungen
+
+Eigene MCP-Server finden Sie auf dem Tab Eigene MCP-Server der Seite Integrationen in der Web-Konsole. Sie hängen nicht vom Integrationskatalog ab, der für verbundene Dienste genutzt wird.
+
+- Admins können Server hinzufügen, bearbeiten, ein- oder ausschalten, autorisieren und löschen. Nur Admins können neue Einstellungen testen, bevor sie sie speichern.
+- Mitglieder sehen die Liste der Server und die Tools jedes Servers und können die Verbindung eines gespeicherten Servers testen. Mitglieder sehen nur die Adresse des Servers ohne seinen vollständigen Pfad und nie seine Zugangsdaten.
+
+## Verwendung
+
+1. Wählen Sie als Admin Eigenen MCP-Server hinzufügen. Geben Sie einen Namen (1 bis 40 Zeichen, im Team eindeutig) und die Adresse des Servers ein, die mit https:// beginnen muss.
+2. Wählen Sie, wie sich Waka beim Server anmeldet: Keine, ein Bearer-Token, benutzerdefinierte Header (bis zu 10, zum Beispiel ein API-Schlüssel-Header) oder OAuth.
+3. Nutzen Sie Verbindung testen. Dabei wird eine Verbindung zum Server hergestellt und seine Tools werden aufgelistet.
+4. Öffnen Sie bei einem OAuth-Server den Server und wählen Sie Autorisieren, dann geben Sie den Zugriff im Fenster, das sich öffnet, frei. Nutzen Sie später bei Bedarf Erneut autorisieren.
+5. Bitten Sie Waka im Chat in einfachen Worten um die Aufgabe. Er sucht das passende Tool auf dem Server und nutzt es.
+
+Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nicht, bis er wieder eingeschaltet wird.
+
+## Grenzen
+
+- Tools laufen nur dann ohne Rückfrage, wenn der Server sie als schreibgeschützt kennzeichnet. Jedes andere Tool wartet auf die Freigabe der Person, die gefragt hat. In einem geplanten Lauf wird ein solches Tool abgelehnt. Fordern Sie es stattdessen im Chat an.
+- Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied.
+- Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
+- Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.
+- Zugangsdaten lassen sich nach dem Speichern nicht mehr ansehen. Das Bearbeiten der Anmeldung ersetzt sie. Wenn Sie den Server auf einen anderen Host umstellen, müssen Sie sie erneut eingeben, und wenn Sie die Adresse eines OAuth-Servers ändern, müssen Sie ihn erneut autorisieren.
+- Ein Test listet bis zu 500 Tools auf und gibt nach 15 Sekunden auf.
+- Fällt ein Server während einer Anfrage aus, schlägt dieser Tool-Aufruf fehl, und Waka sagt es Ihnen. Den Server kennzeichnet er nicht als defekt.
+
+## Häufige Irrtümer
+
+- „Jedes Mitglied kann einen eigenen MCP-Server hinzufügen.“ Nur Admins können das.
+- „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er hat einen eigenen Tab, und seine Tools werden vom ganzen Team gemeinsam genutzt.
+- „Waka nutzt jedes Tool auf dem Server ohne Rückfrage.“ Nur Tools, die der Server als schreibgeschützt kennzeichnet, laufen sofort.

@@ -10,21 +10,24 @@ interface ChannelDefinition {
     zh: string;
     en: string;
     "pt-BR": string;
+    de: string;
   };
   iconName: string;
   description: {
     zh: string;
     en: string;
     "pt-BR": string;
+    de: string;
   };
 }
 
 const CHANNELS_CATALOG: readonly ChannelDefinition[] = [
   {
-    id: "whatsapp", name: { zh: "WhatsApp", "pt-BR": "WhatsApp", en: "WhatsApp" }, iconName: "MessageSquare",
+    id: "whatsapp", name: { zh: "WhatsApp", "pt-BR": "WhatsApp", de: "WhatsApp", en: "WhatsApp" }, iconName: "MessageSquare",
     description: {
       zh: "打开 WhatsApp 发送预填消息即可关联。AI 对话支持巴西（+55）、欧洲经济区和土耳其（+90）号码。",
       "pt-BR": "Abra o WhatsApp e envie a mensagem preenchida para vincular. Chat com IA para Brasil (+55), EEE e Turquia (+90).",
+      de: "Öffnen Sie WhatsApp und senden Sie die vorausgefüllte Nachricht, um das Konto zu verknüpfen. Der KI-Chat unterstützt Nummern aus Brasilien (+55), dem EWR und der Türkei (+90).",
       en: "Open WhatsApp and send the prefilled message to link. AI chat supports Brazil (+55), EEA, and Türkiye (+90) numbers.",
     },
   },
@@ -32,7 +35,7 @@ const CHANNELS_CATALOG: readonly ChannelDefinition[] = [
 
 const WEB_CHAT_NAME = {
   zh: "网页聊天",
-  "pt-BR": "Chat na web", en: "Web chat",
+  "pt-BR": "Chat na web", de: "Web-Chat", en: "Web chat",
 } as const;
 
 function isCatalogChannelId(value: unknown): value is CatalogChannelId {

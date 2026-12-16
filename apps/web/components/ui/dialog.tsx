@@ -47,7 +47,7 @@ function DialogContent({
   closeLabel?: string
 }) {
   const locale = useOptionalLocale()
-  const resolvedCloseLabel = closeLabel || (locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : "Close")
+  const resolvedCloseLabel = closeLabel || (locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close")
 
   return (
     <DialogPortal>
@@ -103,7 +103,7 @@ function DialogFooter({
   closeLabel?: string
 }) {
   const locale = useOptionalLocale()
-  const resolvedCloseLabel = closeLabel || (locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : "Close")
+  const resolvedCloseLabel = closeLabel || (locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close")
 
   return (
     <div

@@ -93,13 +93,13 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
     if (data && offset > 0 && !data.items.length) setOffset(Math.max(0, Math.ceil(data.total / PAGE) * PAGE - PAGE));
   }, [data, offset]);
 
-  const sortLabel = (value: unknown) => (value === "created" ? tr("Recently created", "最近创建", "Criados recentemente") : tr("Recently updated", "最近更新", "Atualizados recentemente"));
+  const sortLabel = (value: unknown) => (value === "created" ? tr("Recently created", "最近创建", "Criados recentemente", "Zuletzt erstellt") : tr("Recently updated", "最近更新", "Atualizados recentemente", "Zuletzt aktualisiert"));
   const visibilityLabel = (value: unknown) =>
-    value === "team" ? tr("Team only", "仅团队可见", "Somente a equipe") : value === "public" ? tr("Public", "已公开分享", "Público") : tr("All sharing", "全部分享", "Todas as visibilidades");
+    value === "team" ? tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team") : value === "public" ? tr("Public", "已公开分享", "Público", "Öffentlich") : tr("All sharing", "全部分享", "Todas as visibilidades", "Alle Freigaben");
   const creatorLabel = (value: unknown) => {
-    if (!value || value === ALL) return tr("All creators", "所有创建者", "Todos os criadores");
+    if (!value || value === ALL) return tr("All creators", "所有创建者", "Todos os criadores", "Alle Ersteller");
     const found = data?.creators.find((item) => item.id === value);
-    return found?.name || tr("Deleted user", "已删除用户", "Usuário excluído");
+    return found?.name || tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer");
   };
 
   const filters = (
@@ -111,7 +111,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           setOffset(0);
         }}
       >
-        <SelectTrigger className="h-[38px] w-full min-w-0 xl:w-36" aria-label={tr("Filter sharing", "按分享状态筛选", "Filtrar por visibilidade")}>
+        <SelectTrigger className="h-[38px] w-full min-w-0 xl:w-36" aria-label={tr("Filter sharing", "按分享状态筛选", "Filtrar por visibilidade", "Nach Freigabe filtern")}>
           <SelectValue>{visibilityLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-44">
@@ -129,14 +129,14 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           setOffset(0);
         }}
       >
-        <SelectTrigger className="h-[38px] w-full min-w-0 xl:w-40" aria-label={tr("Filter creator", "按创建者筛选", "Filtrar por criador")}>
+        <SelectTrigger className="h-[38px] w-full min-w-0 xl:w-40" aria-label={tr("Filter creator", "按创建者筛选", "Filtrar por criador", "Nach Ersteller filtern")}>
           <SelectValue>{creatorLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-52 max-w-[calc(100vw-2rem)]">
           <SelectItem value={ALL}>{creatorLabel(ALL)}</SelectItem>
           {data?.creators.map((item) => (
             <SelectItem key={item.id} value={item.id}>
-              <span className="whitespace-normal break-all">{item.name || tr("Deleted user", "已删除用户", "Usuário excluído")}</span>
+              <span className="whitespace-normal break-all">{item.name || tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}</span>
             </SelectItem>
           ))}
         </SelectContent>
@@ -149,9 +149,9 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           setOffset(0);
         }}
       >
-        <SelectTrigger className="h-[38px] w-auto min-w-0 xl:w-40" aria-label={tr("Sort docs", "排序", "Ordenar documentos")}>
+        <SelectTrigger className="h-[38px] w-auto min-w-0 xl:w-40" aria-label={tr("Sort docs", "排序", "Ordenar documentos", "Dokumente sortieren")}>
           <ArrowDownWideNarrow className="hidden text-muted-foreground sm:block" aria-hidden />
-          <SelectValue>{(value) => value === "created" ? tr("Created", "最近创建", "Criado em") : tr("Updated", "最近更新", "Atualizado em")}</SelectValue>
+          <SelectValue>{(value) => value === "created" ? tr("Created", "最近创建", "Criado em", "Erstellt") : tr("Updated", "最近更新", "Atualizado em", "Aktualisiert")}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-44">
           {(["updated", "created"] as const).map((value) => (
@@ -172,7 +172,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
         <div className="flex w-full min-w-0 items-center gap-2 xl:w-auto">
           <SearchInput
             wrapperClassName="sm:w-full xl:w-[260px]"
-            placeholder={tr("Search docs", "搜索文档", "Buscar documentos")}
+            placeholder={tr("Search docs", "搜索文档", "Buscar documentos", "Dokumente suchen")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -190,14 +190,14 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
               }}
             >
               <X />
-              {tr("Clear filters", "清除筛选", "Limpar filtros")}
+              {tr("Clear filters", "清除筛选", "Limpar filtros", "Filter zurücksetzen")}
             </Button>
           ) : null}
         </div>
         {filters}
       </div>
 
-      {error ? <PageLoadError message={tr("Could not load docs", "文档加载失败", "Não foi possível carregar os documentos")} onRetry={() => void reload()} /> : null}
+      {error ? <PageLoadError message={tr("Could not load docs", "文档加载失败", "Não foi possível carregar os documentos", "Dokumente konnten nicht geladen werden")} onRetry={() => void reload()} /> : null}
 
       {!data && !error ? (
         <div aria-busy="true" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
@@ -216,16 +216,16 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
       {data && !rows.length ? (
         filtered ? (
           <div className="rounded-xl border border-border bg-card px-4 py-10 text-center">
-            <p className="text-sm text-muted-foreground">{tr("No matching docs", "没有匹配的文档", "Nenhum documento encontrado")}</p>
+            <p className="text-sm text-muted-foreground">{tr("No matching docs", "没有匹配的文档", "Nenhum documento encontrado", "Keine passenden Dokumente")}</p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-14 text-center">
             <span aria-hidden className="mb-1 flex size-10 items-center justify-center bg-muted text-muted-foreground">
               <FileText className="size-5" />
             </span>
-            <p className="text-sm font-medium text-foreground">{tr("No docs yet", "还没有文档", "Nenhum documento ainda")}</p>
+            <p className="text-sm font-medium text-foreground">{tr("No docs yet", "还没有文档", "Nenhum documento ainda", "Noch keine Dokumente")}</p>
             <p className="max-w-sm text-[13px] text-muted-foreground">
-              {tr("Ask Waka in chat to write a doc for your team.", "在聊天中请 Waka 为你的团队写一份文档。", "Peça à Waka no chat para escrever um documento para sua equipe.")}
+              {tr("Ask Waka in chat to write a doc for your team.", "在聊天中请 Waka 为你的团队写一份文档。", "Peça à Waka no chat para escrever um documento para sua equipe.", "Bitten Sie Waka im Chat, ein Dokument für Ihr Team zu schreiben.")}
             </p>
           </div>
         )
@@ -237,10 +237,10 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
             aria-hidden
             className={`hidden h-[42px] items-center gap-4 border-b border-border bg-muted/30 px-4 text-[13px] font-medium text-muted-foreground xl:grid ${GRID}`}
           >
-            <span>{tr("Document", "文档", "Documento")}</span>
-            <span>{tr("Created by", "创建者", "Criado por")}</span>
-            <span>{tr("Sharing", "分享状态", "Visibilidade")}</span>
-            <span>{tr("Created", "创建时间", "Criado em")}</span>
+            <span>{tr("Document", "文档", "Documento", "Dokument")}</span>
+            <span>{tr("Created by", "创建者", "Criado por", "Erstellt von")}</span>
+            <span>{tr("Sharing", "分享状态", "Visibilidade", "Freigabe")}</span>
+            <span>{tr("Created", "创建时间", "Criado em", "Erstellt")}</span>
             <span />
           </div>
           <div className="divide-y divide-border">
@@ -263,18 +263,19 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
             {tr(
               `${offset + 1}–${Math.min(offset + rows.length, data.total)} of ${data.total}`,
               `第 ${offset + 1}–${Math.min(offset + rows.length, data.total)} 项，共 ${data.total} 项`, `${offset + 1}–${Math.min(offset + rows.length, data.total)} de ${data.total}`,
+              `${offset + 1}–${Math.min(offset + rows.length, data.total)} von ${data.total}`,
             )}
           </p>
           <div className="flex items-center gap-2">
             {offset > 0 ? (
               <Button variant="outline" size="sm" onClick={() => setOffset(Math.max(0, offset - PAGE))}>
                 <ChevronLeft />
-                {tr("Previous", "上一页", "Anterior")}
+                {tr("Previous", "上一页", "Anterior", "Zurück")}
               </Button>
             ) : null}
             {typeof data.nextOffset === "number" ? (
               <Button variant="outline" size="sm" onClick={() => setOffset(data.nextOffset as number)}>
-                {tr("Next", "下一页", "Próxima")}
+                {tr("Next", "下一页", "Próxima", "Weiter")}
                 <ChevronRight />
               </Button>
             ) : null}
@@ -302,7 +303,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           action={managing.action}
           onClose={() => setManaging(null)}
           onSaved={() => {
-            toast.success(managing.action === "rename" ? tr("Title saved.", "标题已保存。", "Título salvo.") : tr("Doc deleted.", "文档已删除。", "Documento excluído."));
+            toast.success(managing.action === "rename" ? tr("Title saved.", "标题已保存。", "Título salvo.", "Titel gespeichert.") : tr("Doc deleted.", "文档已删除。", "Documento excluído.", "Dokument gelöscht."));
             setManaging(null);
             void reload();
           }}
@@ -326,11 +327,11 @@ function DocListRow({
   const { locale, tr } = useDocsText();
   const download = useDocDownload(doc.id, doc.title);
   const pdf = useDocDownload(doc.id, doc.title, { version: doc.version?.number, format: "pdf" });
-  const shareLabel = tr("Share", "分享", "Compartilhar");
+  const shareLabel = tr("Share", "分享", "Compartilhar", "Teilen");
 
   async function downloadFromMenu(action: () => Promise<string | null>) {
     const failure = await action();
-    if (failure) toast.error(tr("Download failed", "下载失败", "Falha ao baixar"), { description: failure });
+    if (failure) toast.error(tr("Download failed", "下载失败", "Falha ao baixar", "Download fehlgeschlagen"), { description: failure });
   }
 
   return (
@@ -349,7 +350,7 @@ function DocListRow({
           <h2 className="truncate text-sm font-medium text-foreground group-hover:underline group-hover:underline-offset-2">{doc.title}</h2>
           {doc.version ? (
             <p className="truncate text-[13px] text-muted-foreground tabular-nums">
-              v{doc.version.number} · {tr("Updated", "更新于", "Atualizado em")} {formatDocDate(doc.version.createdAt, locale)}
+              v{doc.version.number} · {tr("Updated", "更新于", "Atualizado em", "Aktualisiert")} {formatDocDate(doc.version.createdAt, locale)}
             </p>
           ) : null}
         </div>
@@ -359,7 +360,7 @@ function DocListRow({
         <DocCreator id={doc.createdByUserId} name={doc.creatorName} />
         <DocVisibility visibility={doc.visibility} />
         <span className="basis-full text-[13px] whitespace-nowrap text-foreground/80 tabular-nums xl:basis-auto">
-          <span className="text-muted-foreground xl:hidden">{tr("Created ", "创建于 ", "Criado em ")}</span>
+          <span className="text-muted-foreground xl:hidden">{tr("Created ", "创建于 ", "Criado em ", "Erstellt ")}</span>
           <time dateTime={doc.createdAt} title={localTimeZone()}>
             {formatDocTime(doc.createdAt, locale)}
           </time>
@@ -376,7 +377,7 @@ function DocListRow({
           </Tooltip>
         ) : null}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${tr("More actions", "更多操作", "Mais ações")} ${doc.title}`} />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${tr("More actions", "更多操作", "Mais ações", "Weitere Aktionen")} ${doc.title}`} />}>
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
@@ -385,7 +386,7 @@ function DocListRow({
               onClick={() => void downloadFromMenu(download.download)}
             >
               <Download />
-              {tr("Download HTML", "下载 HTML", "Baixar HTML")}
+              {tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen")}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={pdf.busy} onClick={() => void downloadFromMenu(pdf.download)}>
               <FileDown />
@@ -395,12 +396,12 @@ function DocListRow({
               <>
                 <DropdownMenuItem onClick={() => onManage("rename")}>
                   <Pencil />
-                  {tr("Rename doc", "修改标题", "Renomear documento")}
+                  {tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => onManage("delete")}>
                   <Trash2 />
-                  {tr("Delete doc", "删除文档", "Excluir documento")}
+                  {tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
                 </DropdownMenuItem>
               </>
             ) : null}

@@ -16,14 +16,14 @@ import type { ReminderItem } from "@/lib/state";
 
 /** Localized short weekday and date, e.g. Mon 11/2. */
 export function dayFormatter(locale: Locale, timeZone: string) {
-  const tag = locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : "en-US";
+  const tag = locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US";
   const weekday = new Intl.DateTimeFormat(tag, { timeZone, weekday: "short" });
-  const date = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : "en-US", { timeZone, month: "numeric", day: "numeric" });
+  const date = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", { timeZone, month: "numeric", day: "numeric" });
   return { format: (day: Date) => `${weekday.format(day)} ${date.format(day)}` };
 }
 
 function rangeLabel(start: Date, end: Date, locale: Locale, timeZone: string) {
-  const format = new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : "en-US", { timeZone, month: "short", day: "numeric" });
+  const format = new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", { timeZone, month: "short", day: "numeric" });
   return `${format.format(start)} – ${format.format(end)}`;
 }
 

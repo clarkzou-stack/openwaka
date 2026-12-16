@@ -21,6 +21,7 @@ import { PLAYBOOKS_PATH } from "@/lib/landing-path";
 import { LOCALES } from "@/lib/locale";
 import { groupByPlaybookCategory, PLAYBOOK_CATEGORIES, PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
 import en from "@/messages/en.json";
+import de from "@/messages/de.json";
 import ptBR from "@/messages/pt-BR.json";
 import zh from "@/messages/zh.json";
 import {
@@ -97,6 +98,17 @@ describe("skill solutions compiler and bundle", () => {
     const amazonEntry = compiledSkills["amazon-category-report"]!;
     assert.equal(amazonEntry.category, "commerce");
     assert.deepEqual(amazonEntry.audiences, ["ecommerce"]);
+  });
+
+  it("requires the German article like the other locales", async () => {
+    const valid = await readFile(amazonSolutionFile, "utf8");
+    const parsed = parseSolutionMarkdown(valid, "skills/amazon-category-report/solution.md", "amazon-category-report");
+    const locales = parsed.locales as Record<string, unknown>;
+    assert.notDeepEqual(locales.de, locales.en);
+    assert.throws(
+      () => parseSolutionMarkdown(valid.split("\n## de\n")[0]!, "skills/amazon-category-report/solution.md", "amazon-category-report"),
+      /missing locale section "de"/,
+    );
   });
 
   it("rejects malformed solution.md frontmatter, sections, counts, tables, and missing assets", async () => {
@@ -249,7 +261,7 @@ describe("playbook categories", () => {
   });
 
   it("fill the Solutions menu: audiences, one column per category with its first four playbooks, and the library link", () => {
-    const messages = { en, zh, "pt-BR": ptBR };
+    const messages = { en, zh, "pt-BR": ptBR, de };
     for (const locale of LOCALES) {
       const { solutions } = navMenus(messages[locale].Product as unknown as ProductMessages, locale, messages[locale].Landing.nav);
       assert.deepEqual(solutions.audiences.items.map((item) => item.href), ["/solutions/agencies", "/solutions/ecommerce", "/solutions/small-business"]);

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export const SOLUTION_SCHEMA_VERSION = 1;
 
-const LOCALES = ["en", "zh", "pt-BR"];
+const LOCALES = ["en", "zh", "pt-BR", "de"];
 // Same list as PLAYBOOK_CATEGORIES in lib/skill-categories.ts (lib/skill-solutions.test.ts checks they match).
 export const CATEGORIES = ["leads", "seo", "ads-social", "commerce"];
 const SETUPS = ["aisa", "ready"];

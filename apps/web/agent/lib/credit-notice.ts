@@ -19,6 +19,10 @@ const outOfCredits = {
     admin: (url: string) => `Sua equipe está sem créditos. Acesse [Faturamento](${url}).`,
     member: "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
   },
+  de: {
+    admin: (url: string) => `Das Team hat kein Guthaben mehr. Öffnen Sie die [Abrechnung](${url}).`,
+    member: "Das Team hat kein Guthaben mehr. Bitten Sie einen Admin, Guthaben aufzuladen.",
+  },
 };
 
 const lowBalanceBusy = {
@@ -33,6 +37,10 @@ const lowBalanceBusy = {
   "pt-BR": {
     admin: (url: string) => `O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou adicione créditos em [Faturamento](${url}).`,
     member: "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou peça a um administrador para adicionar créditos.",
+  },
+  de: {
+    admin: (url: string) => `Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
+    member: "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
   },
 };
 

@@ -13,7 +13,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { teamAdminsForOrg } from "../lib/runtime-capabilities";
 import { memberScope, requireMember } from "../lib/tool-support";
 
-const language = z.enum(["zh", "en", "pt-BR"]).optional()
+const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
   .describe("Language the person is writing in right now; the connect card and instructions use it.");
 
 const CHAT_APP_CONNECT_AUTHENTICATORS = new Set(["waka-web", "waka-slack"]);
@@ -35,7 +35,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
     language,
   }).strict();
 
-  async function runConnect(channel: ChatAppChannel, chatLocale: "zh" | "en" | "pt-BR" | undefined, ctx: ToolContext) {
+  async function runConnect(channel: ChatAppChannel, chatLocale: "zh" | "en" | "pt-BR" | "de" | undefined, ctx: ToolContext) {
     const current = ctx.session.auth.current;
     if (!current || current.principalType !== "user" || current.attributes.scheduledOccurrenceId ||
         !CHAT_APP_CONNECT_AUTHENTICATORS.has(current.authenticator)) {

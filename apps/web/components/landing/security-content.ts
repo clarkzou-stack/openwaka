@@ -230,4 +230,81 @@ export const SECURITY: Record<Locale, InfoDocument> = {
       { href: "/support", label: "Ajuda e suporte" },
     ],
   },
+  de: {
+    kicker: "Sicherheit",
+    title: "Sicherheit und Vertrauen",
+    subtitle:
+      "Waka arbeitet in Ihrem Team mit Ihren Konten. Deshalb hält Waka Privates privat, handelt nur mit Zugriffen, die Sie bereits haben, und fragt vor jeder riskanten Aktion nach.",
+    tocTitle: "Auf dieser Seite",
+    sections: [
+      {
+        id: "private-and-team",
+        heading: "Ihr Bereich und der Bereich des Teams",
+        paragraphs: [
+          "Waka führt für jedes Mitglied einen privaten Bereich und für das Team einen gemeinsamen Bereich. Jedes Team ist von allen anderen Teams getrennt. Team-Admins verwalten das Team, nicht Ihren privaten Bereich: In Waka können sie Ihre privaten Dateien nicht öffnen, Ihre privaten Konten nicht nutzen und weder Ihr persönliches Gedächtnis noch Ihre Unterhaltungen lesen.",
+        ],
+        bullets: [
+          "Nur Ihnen gehören: Ihre Unterhaltungen mit Waka in allen Apps, Ihre privaten Dateien, Ihre privaten verbundenen Konten, Ihr persönliches Gedächtnis und Ihre persönlichen geplanten Aufgaben. Auch in einem gemeinsamen Slack-Thread hat jede Person ihre eigene Unterhaltung und ihre eigenen Freigabeanfragen.",
+          "Was Sie in einem Slack-Kanal oder -Thread schreiben, und die Antworten von Waka dort, sind für alle im Kanal sichtbar, wie jede Slack-Nachricht. Stellen Sie private Anfragen per Direktnachricht oder in Ihrer Einzelunterhaltung.",
+          "Dem Team gehören: Dateien, Skills, verbundene Konten, Gedächtnis und geplante Aufgaben des Teams.",
+          "Das persönliche Gedächtnis wird nur in Ihren Einzelunterhaltungen verwendet. In Slack-Kanälen nutzt Waka das Gedächtnis des Teams und des Kanals, nie das persönliche Gedächtnis einer Person.",
+          "Ein mit Waka veröffentlichtes Dokument ist nur für das Team sichtbar, bis die Person, die es erstellt hat, oder ein Admin es öffentlich macht.",
+        ],
+      },
+      {
+        id: "connected-accounts",
+        heading: "Verbundene Konten",
+        paragraphs: [
+          "Waka nutzt Shop, E-Mail und andere Dienste nur über die Konten, die Sie auf der Seite Integrationen verbunden haben. Jede Aktion läuft nur mit den Zugriffen, die diese Konten bereits haben.",
+        ],
+        bullets: [
+          "Private Konten: Jedes Mitglied kann sie hinzufügen, und nur diese Person kann sie nutzen, neu verbinden oder trennen. Sonst sieht sie niemand im Team, auch nicht die Admins.",
+          "Team-Konten: Nur Admins fügen sie hinzu. Alle Mitglieder können sie nutzen, ebenso die geplanten Aufgaben des Teams.",
+          "Geplante Aufgaben des Teams nutzen nur Team-Konten, nie das private Konto einer Person.",
+          "Waka wechselt nie von selbst auf eine andere Kontoart. Gibt es keines der gewünschten Art, fragt Waka vorher nach.",
+          "Senden Sie keine Passwörter im Chat. Konten werden auf der Seite Integrationen verbunden, und Waka speichert keine Passwörter im Gedächtnis.",
+        ],
+      },
+      {
+        id: "approvals",
+        heading: "Freigabe vor riskanten Aktionen",
+        paragraphs: [
+          "Vor bestimmten Aktionen hält Waka an und fragt nach. Die Aktion beginnt erst nach Ihrer Antwort und läuft nie, wenn Sie ablehnen. Feste Regeln legen fest, wann gefragt wird. Waka lässt sich also nicht überreden, die Frage zu überspringen.",
+        ],
+        bullets: [
+          "Das Senden von E-Mails, Aktionen, die der verbundene Dienst als zerstörerisch kennzeichnet, sowie eigene MCP-Tools, die nicht als schreibgeschützt (nur lesend) markiert sind.",
+          "Das Anlegen einer geplanten Aufgabe (außer einer kurzen persönlichen Erinnerung) sowie das endgültige Abbrechen einer geplanten Aufgabe.",
+          "Kostenpflichtige Abfragen über 0,10 US$ pro Aufruf oder 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
+          "Nur wer die Anfrage gestellt hat, kann freigeben, und die Freigabe einer Aktion gilt nicht für die nächsten.",
+          "Geplante Aufgaben laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird deshalb in einem geplanten Lauf abgelehnt.",
+        ],
+      },
+      {
+        id: "who-can-use-waka",
+        heading: "Wer Waka nutzen kann",
+        paragraphs: [
+          "Waka arbeitet für die Mitglieder Ihres Teams und für niemanden sonst. Bevor Waka etwas mit einer Nachricht tut, prüft Waka, wer sie gesendet hat und zu welchem Team die Person gehört. Erkennt Waka kein Mitglied, läuft keine Anfrage.",
+        ],
+        bullets: [
+          "WhatsApp und Telegram: nur Mitglieder, die ihr Konto auf der Seite Chat-Apps verknüpft haben, und nur in privaten Unterhaltungen.",
+          "Slack: Personen aus dem Workspace, den ein Team-Admin verbunden hat. Slack-Gäste können Waka nicht nutzen, es sei denn, die in Slack bestätigte E-Mail-Adresse passt zu einem Konto, das bereits im Team ist.",
+          "Personen aus einem anderen Slack-Workspace, auch in Slack-Connect-Kanälen, können keine Anfragen starten. In einem Kanal, den Sie mit einer anderen Organisation teilen, nutzt Waka nur das Gedächtnis dieses Kanals.",
+        ],
+      },
+      {
+        id: "your-data",
+        heading: "Ihre Daten",
+        paragraphs: [
+          "Für den gehosteten Dienst auf openwaka.com gilt die Datenschutzerklärung. Sie erklärt, was gespeichert wird, wie lange und wie Sie die Löschung Ihres Kontos oder Teams beantragen. Betreibt Ihre Organisation eine eigene Installation, ist deren Administrator für Ihre Daten verantwortlich.",
+          "Sie können Waka bitten, einen Gedächtniseintrag zu löschen, von Ihnen erstellte Dokumente zu löschen, private Konten zu trennen, WhatsApp oder Telegram zu entkoppeln und das Team zu verlassen. Admins können das ganze Team löschen. Das Entkoppeln von WhatsApp löscht den gespeicherten Gesprächsverlauf, und das Trennen von Slack löscht den gespeicherten Slack-Zugriff.",
+        ],
+      },
+    ],
+    relatedTitle: "Verwandte Seiten",
+    related: [
+      { href: "/privacy", label: "Datenschutzerklärung" },
+      { href: "/terms", label: "Nutzungsbedingungen" },
+      { href: "/support", label: "Hilfe und Support" },
+    ],
+  },
 };

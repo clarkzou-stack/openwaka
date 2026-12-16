@@ -352,7 +352,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   const [heading, ...detailLines] = lines;
   // Keep long recipient lists visible below Slack's short container title.
   const shortHeading = (heading?.length ?? 0) <= 140;
-  const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação" }[locale];
+  const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
   const details = (shortHeading ? detailLines : lines).join("\n");
   const detailText = structured ? { type: "plain_text", text: details } : { type: "mrkdwn", text: truncateText(escapeSlackMrkdwn(details), 2900) };
   function buttons(elements: SlackBlock[]) {

@@ -137,11 +137,11 @@ export function whenLabel(iso: string, locale: Locale, now = new Date(), timeZon
   const today = parts(now);
   const ordinal = (day: { year: number; month: number; day: number }) => Date.UTC(day.year, day.month - 1, day.day) / 86_400_000;
   const ago = ordinal(today) - ordinal(at);
-  if (ago === 0) return locale === "zh" ? `今天 ${at.time}` : locale === "pt-BR" ? `Hoje ${at.time}` : `Today ${at.time}`;
-  if (ago === 1) return locale === "zh" ? `昨天 ${at.time}` : locale === "pt-BR" ? `Ontem ${at.time}` : `Yesterday ${at.time}`;
+  if (ago === 0) return locale === "zh" ? `今天 ${at.time}` : locale === "pt-BR" ? `Hoje ${at.time}` : locale === "de" ? `Heute ${at.time}` : `Today ${at.time}`;
+  if (ago === 1) return locale === "zh" ? `昨天 ${at.time}` : locale === "pt-BR" ? `Ontem ${at.time}` : locale === "de" ? `Gestern ${at.time}` : `Yesterday ${at.time}`;
   const sameYear = at.year === today.year;
   if (locale === "zh") return `${sameYear ? "" : `${at.year}年`}${at.month}月${at.day}日`;
-  const text = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : "en-US", { timeZone, month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
+  const text = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", { timeZone, month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
   return text;
 }
 
@@ -152,8 +152,8 @@ export function readsLabel(
   now = new Date(),
   timeZone?: string,
 ): string {
-  if (reads.count <= 0) return locale === "zh" ? "从未" : locale === "pt-BR" ? "Nunca" : "Never";
-  const count = locale === "zh" ? `${reads.count} 次` : locale === "pt-BR" ? `${reads.count} ${reads.count === 1 ? "vez" : "vezes"}` : `${reads.count} ${reads.count === 1 ? "time" : "times"}`;
+  if (reads.count <= 0) return locale === "zh" ? "从未" : locale === "pt-BR" ? "Nunca" : locale === "de" ? "Nie" : "Never";
+  const count = locale === "zh" ? `${reads.count} 次` : locale === "pt-BR" ? `${reads.count} ${reads.count === 1 ? "vez" : "vezes"}` : locale === "de" ? `${reads.count} Mal` : `${reads.count} ${reads.count === 1 ? "time" : "times"}`;
   const when = reads.lastReadAt ? whenLabel(reads.lastReadAt, locale, now, timeZone) : null;
   return when ? `${count} · ${when}` : count;
 }

@@ -69,7 +69,7 @@ export function runAttemptOutcome(status: number): "accepted" | "rejected" {
   return status === 200 || status === 201 ? "accepted" : "rejected";
 }
 
-const UNKNOWN_CHANNEL = { zh: "未指定", en: "Not set", "pt-BR": "Não definido" } as const;
+const UNKNOWN_CHANNEL = { zh: "未指定", en: "Not set", "pt-BR": "Não definido", de: "Nicht festgelegt" } as const;
 
 /** Fall back to the reminder's channel if the run omits it. Ignore unrecognized channel values. */
 export function runRowChannelName(
@@ -120,7 +120,7 @@ export function userFacingChannelName(value: string | null | undefined, locale: 
   const raw = (value ?? "").trim().toLowerCase();
   if (raw === "whatsapp") return "WhatsApp";
   if (raw === "web") return deliveryChannelName("web", locale);
-  return locale === "zh" ? "未指定" : locale === "pt-BR" ? "Não definido" : "Not set";
+  return locale === "zh" ? "未指定" : locale === "pt-BR" ? "Não definido" : locale === "de" ? "Nicht festgelegt" : "Not set";
 }
 
 export function deliverableCatalogIds(views: ChannelView[]): Array<"whatsapp"> {

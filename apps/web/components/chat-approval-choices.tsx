@@ -95,6 +95,7 @@ function approvalCardLocale(
   const first = options[0]?.label.trim().toLowerCase();
   if (first === APPROVAL_COPY.zh.approve.toLowerCase()) return "zh";
   if (first === APPROVAL_COPY["pt-BR"].approve.toLowerCase()) return "pt-BR";
+  if (first === APPROVAL_COPY.de.approve.toLowerCase()) return "de";
   if (first === APPROVAL_COPY.en.approve.toLowerCase()) return "en";
   return inferApprovalLocale([heading, ...details].join("\n"));
 }

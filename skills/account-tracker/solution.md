@@ -197,3 +197,67 @@ Veja uma execução real de 7 de dezembro de 2026: lululemon, Alo, Vuori, On e H
 - label: Testar no OpenWaka
 - heading: Veja quais posts dos concorrentes bombaram esta semana
 - body: Abra o chat da Waka com /account-tracker e o exemplo das marcas esportivas preenchido, ou troque pelas suas contas e apps.
+
+## de
+
+- title: Konten-Tracker für Wettbewerber und Creator
+- tagline: Nennen Sie Konten auf Instagram, TikTok, YouTube oder Xiaohongshu. Waka zeigt, was sie gepostet haben, welche Posts besser liefen als üblich und wer wächst.
+- blurb: Sehen Sie, was Konkurrenzkonten gepostet haben und was gut lief.
+- deliverable: Ein wöchentlicher Überblick, was Ihre Wettbewerber gepostet haben
+- cover: /solutions/account-tracker/cover.png
+- coverAlt: Plastische Illustration eines Fernglases neben einer Reihe von Profilkarten, jede mit einem kleinen Stapel Post-Kacheln, wobei ein blauer Stapel weit über die anderen hinausragt
+
+### Prompts
+- Beobachte lululemon, Alo, Vuori, On und HOKA auf Instagram, TikTok und YouTube, dazu lululemon auf Xiaohongshu und Douyin. Was haben sie diese Woche gepostet, was lief überdurchschnittlich gut, und wer wächst?
+- Verfolge diese 8 Skincare-Creator auf TikTok und Instagram und schick mir jeden Montag um 9 Uhr eine Zusammenfassung. Halte jeden Lauf unter 0,10 $.
+- Welche Xiaohongshu-Notizen meiner 3 wichtigsten Wettbewerber liefen diesen Monat besser als sonst?
+
+### Problem
+#### Schluss damit, jeden Montag jedes Wettbewerber-Profil zu öffnen
+Marketer, Social-Media-Manager und Agenturen prüfen Konkurrenz- und Creator-Konten App für App, schätzen die Like-Zahlen über den Daumen und können trotzdem nicht sagen, ob ein Post für das jeweilige Konto gut lief oder ob wirklich jemand wächst.
+
+- **Gemessen am eigenen Normalwert jedes Kontos**: Ein Post fällt nur auf, wenn er mindestens doppelt so viele Likes, Kommentare und Shares erreicht wie bei diesem Konto üblich. So werden kleine und große Konten fair beurteilt.
+- **Alle Apps in einer Liste**: Instagram, TikTok, YouTube, Xiaohongshu und Douyin nebeneinander, eine Zeile pro Konto.
+- **Wachstum aus echten Follower-Zahlen**: Die Veränderung ergibt sich aus den beim letzten Lauf gespeicherten Zahlen und wird nie aus Likes geschätzt.
+- **Keine Doppelgänger-Konten**: Waka prüft zuerst jedes Profil. Führt ein Handle zu einem leeren oder inoffiziellen Konto, nennt er es als nicht geprüft, statt es zu lesen.
+
+### How it works
+#### Von einer Kontoliste zum wöchentlichen Überblick
+1. **Konten nennen**: Sagen Sie Waka die Marken oder Creator, wenn vorhanden deren Handles oder Profil-Links, die Apps und wie weit er zurückblicken soll.
+2. **Echte Konten bestätigen**: Waka schlägt jedes Profil nach, bevor er Posts liest, behält nur Konten mit passendem Namen und Verifizierungsabzeichen und sagt Ihnen, welche er nicht finden konnte.
+3. **Jeden Post mit dem Normalwert des Kontos vergleichen**: Waka liest die letzten Posts, ermittelt die typische Interaktion jedes Kontos und markiert die Posts aus Ihrem Zeitraum, die diesen Wert um das 2-Fache oder mehr übertreffen.
+4. **Überblick erhalten, dann wöchentlich machen**: Auffällige Posts, die aktivsten Konten und die Follower-Veränderung kommen im Chat an, dazu eine Tabelle mit jedem Post. Machen Sie daraus eine wöchentliche Zusammenfassung, und jeder Lauf vergleicht sich mit dem vorigen.
+
+### What you get
+#### So sah eine Woche bei fünf Sportswear-Marken aus
+Hier ein echter Lauf vom 7. Dezember 2026: lululemon, Alo, Vuori, On und HOKA auf Instagram, TikTok und YouTube, dazu lululemon auf Xiaohongshu und Douyin, für den 30. November bis 7. Dezember. Waka las 283 aktuelle Posts für 0,085 $ an Datenabfragen (Modellnutzung nicht eingerechnet).
+
+| Abschnitt | Was der Lauf ergab | Wo |
+| --- | --- | --- |
+| Umfang | 17 Konten angefragt, 15 bestätigt und gelesen; 283 aktuelle Posts, davon 43 aus der Woche | Reiter Summary |
+| Falsche Handles erkannt | 5 erste Vermutungen führten zu fehlenden oder ähnlich aussehenden Konten; 3 wurden mit dem echten Handle der Marke korrigiert, und die YouTube-Kanäle von On und HOKA blieben als nicht geprüft stehen, statt den Kanal eines Fremden zu lesen | Reiter Accounts |
+| Am aktivsten | Alo auf TikTok, mit 12 Videos in der Woche | Reiter Accounts |
+| Größte Ausreißer | Alos TikToks zur Winterkollektion mit einem bekannten Model erreichten das 56-Fache und das 47-Fache der üblichen Interaktion; 4 seiner 12 Videos der Woche lagen über dem 2-Fachen | Reiter Outliers |
+| Ons Reise nach São Paulo | Zwei Instagram-Posts von einem Store-Besuch in São Paulo erreichten das 15-Fache und das 10-Fache der üblichen Interaktion von On | Reiter Outliers |
+| Konten in China | Die Xiaohongshu-Notiz von lululemon zum Wettkampf seiner Schwimm-Botschafterin erreichte das 6,6-Fache der üblichen Interaktion; auf Douyin kam in der Woche nichts Neues | Reiter Outliers |
+| Interaktion im Verhältnis zur Reichweite | Ons typischer Post erzielte auf Instagram und TikTok die meiste Interaktion im Verhältnis zur Follower-Zahl | Reiter Accounts |
+| Follower-Wachstum | Erster Lauf: Waka speicherte jede Follower-Zahl als Ausgangspunkt, die Veränderung zeigt sich ab dem nächsten wöchentlichen Lauf | Reiter Accounts |
+| Kosten | 0,085 $ für 39 Abfragen, davon 7 für die Korrektur falscher Handles | Reiter Summary |
+| Vollständige Tabelle | sportswear-account-tracker_2026-12-07.xlsx: Reiter Accounts, Posts, Outliers und Summary | Excel-Arbeitsmappe |
+
+### FAQ
+- **Muss ich mich bei Instagram, TikTok oder YouTube anmelden?**
+  Nein. Waka liest öffentliche Profile und Posts über seine integrierten AIsa-Datentools, es muss also nichts verbunden werden. Abfragen werden vor dem Lauf bepreist, größere Mengen warten auf Ihre Freigabe.
+- **Welche Apps deckt er ab?**
+  Instagram, TikTok, YouTube, Xiaohongshu und Douyin. Ohne Anmeldung zeigt Instagram die letzten 12 Posts jedes Kontos. Für X-Konten nutzen Sie den Social-Trend-Radar.
+- **Wie entscheidet er, ob ein Post überdurchschnittlich lief?**
+  Er addiert Likes, Kommentare und Shares, ermittelt, was das Konto über seine letzten Posts üblicherweise erreicht, und markiert Posts in Ihrem Zeitraum ab dem Doppelten davon. Konten mit weniger als 5 aktuellen Posts werden nicht bewertet. Eine TikTok-Zahl vergleicht er nie mit einer Instagram-Zahl.
+- **Kann er jede Woche laufen?**
+  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf zeigt, was seit dem letzten neu ist und wie sich die Follower verändert haben. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+- **Kann ich auch Creator verfolgen, nicht nur Marken?**
+  Ja. Nennen Sie ein beliebiges öffentliches Marken- oder Creator-Konto. Waka fügt keine Konten hinzu, die Sie nicht genannt haben.
+
+### CTA
+- label: In OpenWaka ausprobieren
+- heading: Sehen Sie, welche Wettbewerber-Posts diese Woche gut liefen
+- body: Öffnen Sie den Waka-Chat mit /account-tracker und dem vorausgefüllten Beispiel der Sportswear-Marken, oder setzen Sie stattdessen Ihre eigenen Konten und Apps ein.
