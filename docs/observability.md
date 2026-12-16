@@ -141,7 +141,7 @@ The meter provider is created on the first point in each Node process and never 
 
 ## Partner attribution (Dub)
 
-[Setup, failure recovery and staging checks](deploy/dub.md) cover the Better Auth signup hook and the Stripe connection. In Dub Events, follow the original click to one `Sign Up` lead per eligible team and then to Stripe sales. The public application goes to Dub Partners directly. Applying to the program, opening a calculator and signing in again produce no customer leads. PostHog payment events are independent.
+[Setup, failure recovery and staging checks](deploy/dub.md) cover the Better Auth signup hook and the Stripe connection. In Dub, follow the original click to the referred user's customer, its one `Sign Up` lead after their first eligible team, and then to Stripe sales. The public application goes to Dub Partners directly. Applying to the program, opening a calculator and signing in again produce no customer leads. PostHog payment events are independent.
 
 ## Product analytics (PostHog)
 

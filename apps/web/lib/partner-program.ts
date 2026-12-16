@@ -9,3 +9,8 @@ export function dubApplication(value = "https://partners.dub.co/openwaka/channel
 
 export const applicationUrl = dubApplication(process.env.WAKA_PARTNER_APPLICATION_URL);
 export const showPartnerProgram = process.env.NODE_ENV === "development" || !!applicationUrl;
+
+/** Referral attribution needs the hosted program and a server-only Dub API key. Read at build time by the public layouts. */
+export function dubAttributionEnabled() {
+  return Boolean(applicationUrl && process.env.DUB_API_KEY?.trim());
+}

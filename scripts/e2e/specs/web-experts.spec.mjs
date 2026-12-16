@@ -141,7 +141,7 @@ test("web: disabling hosted intake keeps an unindexed local application draft in
   }
 }, { timeout: 120_000 });
 
-test("web: Dub referral survives navigation and signup, then belongs to the paying team", async (t) => {
+test("web: Dub referral survives navigation and signup, then qualifies on the first team", async (t) => {
   const page = await t.page(null, { locale: "en" });
   // Replace only the external browser script. The React wrapper, auth plugin and Node SDK run as shipped.
   await page.route("https://www.dubcdn.com/analytics/script.js", (route) => route.fulfill({
@@ -151,17 +151,22 @@ test("web: Dub referral survives navigation and signup, then belongs to the payi
   }));
   await page.goto("/zh/experts?dub_id=firstClick");
   await page.waitForFunction(() => document.cookie.includes("dub_id=firstClick"));
+  // The product Docs are a separate root layout and record clicks too.
+  await page.goto("/docs?dub_id=docsClick");
+  await page.waitForFunction(() => document.cookie.includes("dub_id=docsClick"));
   await page.goto("/pricing?dub_id=lastClick");
   await page.waitForFunction(() => document.cookie.includes("dub_id=lastClick"));
   t.assert.equal(await page.locator('script[data-sdkn="@dub/analytics"]').count(), 1);
   t.assert.ok(!(await page.content()).includes("dub_test_local"));
   const email = await t.signInInBrowser(page);
-  const [team] = await t.query('SELECT m."organizationId" AS id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
-  await t.waitFor(() => t.dub.leads.some((lead) => lead.customerExternalId === team.id));
-  const leads = t.dub.leads.filter((lead) => lead.customerExternalId === team.id);
-  t.assert.equal(leads.length, 1);
-  t.assert.equal(leads[0].clickId, "lastClick");
-  t.assert.equal(leads[0].eventName, "Sign Up");
+  const [creator] = await t.query('SELECT u.id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
+  // Sign-up stores the click on a deferred Dub customer; the first team turns it into the lead.
+  await t.waitFor(() => t.dub.leads.filter((lead) => lead.customerExternalId === creator.id).length === 2);
+  const leads = t.dub.leads.filter((lead) => lead.customerExternalId === creator.id);
+  t.assert.deepEqual(leads.map(({ clickId, eventName, mode }) => ({ clickId, eventName, deferred: mode === "deferred" })), [
+    { clickId: "lastClick", eventName: "Sign Up", deferred: true },
+    { clickId: "", eventName: "Sign Up", deferred: false },
+  ]);
   t.assert.ok(!JSON.stringify(leads).includes(email));
-  t.assert.ok(!(await page.context().cookies()).some((cookie) => cookie.name === "dub_id"));
+  t.assert.ok(!(await page.context().cookies()).some((cookie) => ["dub_id", "waka_dub_signup"].includes(cookie.name)));
 }, { timeout: 120_000 });
