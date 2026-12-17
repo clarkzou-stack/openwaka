@@ -34,7 +34,7 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   await page.getByRole("button", { name: "Reset example" }).click();
   t.assert.equal(await result.locator("output").innerText(), "$180");
   t.assert.match(await result.innerText(), /\$75 × 20% × 12/);
-  await t.screenshot(page, "partner-estimate", { caption: "The fourth month crosses the payout threshold.", fullPage: false });
+  await t.screenshot(page, "partner-estimate", { caption: "Accrued commissions reach $50 in month four. Each commission has a 30-day hold.", fullPage: false });
   // Capture the hero after exercising the controls. Playwright temporarily changes input styles during screenshots.
   await page.evaluate(() => window.scrollTo(0, 0));
   await t.screenshot(page, "partner-page", { caption: "Partner program and the default commission example.", fullPage: false });
@@ -110,6 +110,19 @@ test("web: email referrals use a local blank template and confirmed pilot terms 
     const answer = faq.mainEntity[3].acceptedAnswer.text;
     t.assert.match(answer, continuation);
     t.assert.equal(await page.locator("#faq details").nth(3).locator("p").textContent(), answer);
+
+    const payout = faq.mainEntity[4].acceptedAnswer.text;
+    t.assert.equal(await page.locator("#faq details").nth(4).locator("p").textContent(), payout);
+    const step = await page.locator('section[aria-labelledby="referrals-title"] li').nth(2).innerText();
+    const estimate = await page.locator("#commission").innerText();
+    for (const text of [estimate, step, payout]) {
+      t.assert.match(text, /30-day|30 天|30 dias|30 Tagen/, prefix);
+      t.assert.doesNotMatch(text, /15 days|15 天|15 dias|15 Tagen/, prefix);
+    }
+    for (const text of [step, payout]) {
+      t.assert.match(text, /15th of each month|每月 15 日|dia 15 de cada mês|15\. jedes Monats/, prefix);
+      t.assert.match(text, /\$50|US\$ 50|50 USD/, prefix);
+    }
   }
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });

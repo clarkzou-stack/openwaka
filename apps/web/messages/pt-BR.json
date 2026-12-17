@@ -1433,11 +1433,11 @@
       "monthly": "Comissão mensal",
       "total": "Comissão estimada",
       "eligible": "Pagamentos elegíveis por mês",
-      "threshold": "Primeiro mês com saldo de US$ 50 ou mais",
+      "threshold": "Primeiro mês com US$ 50 acumulados",
       "carry": "Abaixo de US$ 50 · saldo acumulado",
       "month": "Mês {n}",
       "reset": "Restaurar exemplo",
-      "note": "A estimativa em dólares americanos exclui impostos, reembolsos e estornos. A partir de US$ 50 de saldo, você pode receber a comissão após confirmar o extrato.",
+      "note": "A estimativa em dólares americanos exclui impostos, reembolsos e estornos. Para o pagamento, só contam as comissões liberadas após 30 dias de retenção.",
       "invalid": "Digite um número inteiro de 1 a 9.999.",
       "topUpHint": "Soma das recargas avulsas e automáticas em USD",
       "invalidTopUp": "Digite 0 ou um múltiplo positivo de {step}."
@@ -1454,7 +1454,7 @@
       },
       {
         "title": "Confira o extrato",
-        "body": "Até o dia 10, você recebe o extrato para conferir os pagamentos e ajustes do mês anterior. Se o saldo atingir US$ 50, você receberá a comissão em até 15 dias após confirmar o extrato."
+        "body": "Até o dia 10, você recebe o extrato do mês anterior. Cada comissão é liberada após 30 dias. No dia 15 de cada mês, processamos o pagamento se o saldo disponível for de pelo menos US$ 50."
       }
     ],
     "support": "O que os parceiros recebem",
@@ -1480,7 +1480,7 @@
         },
         {
           "q": "Quando recebo a comissão?",
-          "a": "Você receberá o extrato até o dia 10 do mês seguinte. Saldos abaixo de US$ 50 passam para o próximo mês. A partir de US$ 50, o pagamento é feito em até 15 dias após a confirmação do extrato. A equipe financeira ainda vai confirmar a forma de pagamento."
+          "a": "Cada comissão é liberada após 30 dias. Você recebe o extrato do mês anterior até o dia 10. No dia 15 de cada mês, processamos o pagamento se o saldo disponível for de pelo menos US$ 50. Valores menores passam para o mês seguinte. O prazo para receber o dinheiro depende da forma de pagamento, que a equipe financeira ainda vai confirmar."
         },
         {
           "q": "O que acontece em caso de reembolso ou estorno?",

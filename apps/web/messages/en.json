@@ -1437,7 +1437,7 @@
       "carry": "Below $50 · rolls over",
       "month": "Month {n}",
       "reset": "Reset example",
-      "note": "Estimates in USD exclude tax, refunds and chargebacks. Reaching $50 makes a balance eligible for payout. Payment follows statement confirmation.",
+      "note": "Estimates in USD exclude tax, refunds and chargebacks. The $50 milestone tracks total earnings. Only commissions that have cleared the 30-day hold count toward a payout.",
       "invalid": "Enter a whole number from 1 to 9,999.",
       "topUpHint": "Total of one-time and automatic top-ups in USD",
       "invalidTopUp": "Enter 0 or a positive multiple of {step}."
@@ -1454,7 +1454,7 @@
       },
       {
         "title": "Review your statement",
-        "body": "By the 10th, you’ll receive a statement showing the previous month’s payments and adjustments. Once the balance reaches $50, payment is due within 15 days of confirmation."
+        "body": "You’ll receive last month’s statement by the 10th. Each commission becomes available after a 30-day hold. On the 15th of each month, we process payouts for available balances of $50 or more."
       }
     ],
     "support": "What partners get",
@@ -1480,7 +1480,7 @@
         },
         {
           "q": "When will I get paid?",
-          "a": "You’ll receive a statement by the 10th of the following month. Balances below $50 carry forward. Once the balance reaches $50, payout follows within 15 days of statement confirmation. Our finance team will confirm the payment method."
+          "a": "Each commission becomes available after a 30-day hold. We send the previous month’s statement by the 10th. On the 15th of each month, we initiate payouts for available balances of $50 or more. Smaller balances carry over. How soon the funds arrive depends on the payment method, which our finance team will confirm."
         },
         {
           "q": "What happens after a refund or chargeback?",

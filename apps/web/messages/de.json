@@ -1437,7 +1437,7 @@
       "carry": "Unter 50 USD · Übertrag in den Folgemonat",
       "month": "Monat {n}",
       "reset": "Beispiel zurücksetzen",
-      "note": "Die Schätzung in USD schließt Steuern, Erstattungen und Rückbuchungen aus. Ab 50 USD Guthaben erfolgt die Auszahlung nach Bestätigung der Abrechnung.",
+      "note": "Die Schätzung in USD schließt Steuern, Erstattungen und Rückbuchungen aus. Für die Auszahlung zählen nur Provisionen, die nach 30 Tagen freigegeben wurden.",
       "invalid": "Geben Sie eine ganze Zahl von 1 bis 9.999 ein.",
       "topUpHint": "Einmalige und automatische Aufladungen zusammen in USD",
       "invalidTopUp": "Geben Sie 0 oder ein positives Vielfaches von {step} ein."
@@ -1454,7 +1454,7 @@
       },
       {
         "title": "Abrechnung prüfen",
-        "body": "Bis zum 10. des Monats erhalten Sie die Abrechnung für den Vormonat. Prüfen Sie die Zahlungen und Korrekturen. Ab 50 USD Guthaben erfolgt die Auszahlung innerhalb von 15 Tagen nach Bestätigung der Abrechnung."
+        "body": "Bis zum 10. erhalten Sie die Abrechnung für den Vormonat. Jede Provision wird nach 30 Tagen freigegeben. Am 15. jedes Monats veranlassen wir die Auszahlung, wenn Ihr verfügbares Guthaben mindestens 50 USD beträgt."
       }
     ],
     "support": "Was Sie als Partner erhalten",
@@ -1480,7 +1480,7 @@
         },
         {
           "q": "Wann erhalte ich meine Auszahlung?",
-          "a": "Sie erhalten die Abrechnung bis zum 10. des Folgemonats. Guthaben unter 50 USD wird in den nächsten Monat übertragen. Ab 50 USD erfolgt die Auszahlung innerhalb von 15 Tagen nach Bestätigung der Abrechnung. Die Zahlungsart wird noch vom Finanzteam bestätigt."
+          "a": "Jede Provision wird nach 30 Tagen freigegeben. Bis zum 10. jedes Monats erhalten Sie die Abrechnung für den Vormonat. Am 15. jedes Monats veranlassen wir die Auszahlung, wenn Ihr verfügbares Guthaben mindestens 50 USD beträgt. Kleinere Beträge werden in den Folgemonat übertragen. Unser Finanzteam bestätigt Ihnen die Auszahlungsmethode. Davon hängt ab, wann das Geld bei Ihnen eingeht."
         },
         {
           "q": "Was passiert bei einer Erstattung oder Rückbuchung?",
