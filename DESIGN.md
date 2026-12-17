@@ -30,7 +30,7 @@ With Chrome and Noto Serif CJK SC installed, run `pnpm og:render / /pricing` to 
 
 ### Navigation
 
-The [sticky header](apps/web/components/landing/landing-nav.tsx) has Product, Solutions and Resources disclosures, followed by Integrations and Pricing. The Product overview links to product sections and security. Solutions groups the audience pages and up to four playbooks per category. Resources links to documentation, help, homepage sections and the library. Disclosure panels support hover, click, Escape, focus exit and outside clicks. The mobile drawer loads on demand. Preserve language switching, social links and session-aware entry points. The [footer](apps/web/components/landing/channel-links.tsx) includes language links for crawlers.
+The [sticky header](apps/web/components/landing/landing-nav.tsx) has Product, Solutions and Resources disclosures, followed by Integrations and Pricing. When partner applications are enabled, show the localized Partner program link immediately after Pricing in both the header and the mobile drawer. The Product overview links to product sections and security. Solutions groups the audience pages and up to four playbooks per category. Resources links to documentation, help, homepage sections and the library. Disclosure panels support hover, click, Escape, focus exit and outside clicks. The mobile drawer loads on demand. Preserve language switching, social links and session-aware entry points. The [footer](apps/web/components/landing/channel-links.tsx) includes language links for crawlers.
 
 ### Homepage
 

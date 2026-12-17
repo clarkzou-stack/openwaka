@@ -46,11 +46,43 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
+test("web: the top-level partner link follows Pricing and keeps the active language", async (t) => {
+  const page = await t.page(null, { locale: "en", viewport: { width: 1024, height: 800 } });
+  for (const [prefix, label] of [
+    ["", "Partner program"],
+    ["/zh", "合作伙伴计划"],
+    ["/pt-br", "Programa de parceiros"],
+    ["/de", "Partnerprogramm"],
+  ]) {
+    await page.goto(prefix + "/pricing");
+    const link = page.locator(`header nav > a[href="${prefix}/pricing"] + a[href="${prefix}/experts"]`);
+    t.assert.equal(await link.innerText(), label);
+    await link.click();
+    await page.waitForURL("**" + prefix + "/experts");
+    await page.locator("#commission-estimate").waitFor();
+    t.assert.equal(await link.getAttribute("aria-current"), "page");
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const fits = await page.locator("header > div").evaluate((row) => {
+      const [logo, nav, actions] = [...row.children].map((el) => el.getBoundingClientRect());
+      return logo.left >= 0 && logo.right <= nav.left && nav.right <= actions.left && actions.right <= document.documentElement.clientWidth;
+    });
+    t.assert.ok(fits, `${label} fits between the logo and actions at 1024px`);
+    if (prefix === "/zh") {
+      await t.screenshot(page, "partner-navigation", { caption: "The active partner link follows Pricing in the localized header.", fullPage: false });
+    }
+  }
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
 test("web: all application links lead to the OpenWaka channel in all four languages", async (t) => {
   const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
   await page.goto("/zh");
   await page.locator('header button[aria-haspopup="dialog"]').click({ timeout: 60_000 });
-  await page.getByRole("dialog").getByRole("link", { name: "合作伙伴计划" }).click();
+  const drawer = page.getByRole("dialog");
+  const partnerLink = drawer.getByRole("link", { name: "合作伙伴计划" });
+  await partnerLink.waitFor();
+  t.assert.equal(await partnerLink.evaluate((el) => el.previousElementSibling?.getAttribute("href")), "/zh/pricing");
+  await partnerLink.click();
   await page.waitForURL("**/zh/experts");
   const channel = "https://partners.dub.co/openwaka/channel";
   // Exercise navigation without sending a request to the live partner program.
