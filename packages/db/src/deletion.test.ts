@@ -139,10 +139,6 @@ describe("packages/db deletion primitives", () => {
       });
       await deleteObjectKeys(objects, memKeys);
 
-      const referral = `waka-dub-lead:${orgA}`;
-      await db.insert(tables.verification).values({
-        id: referral, identifier: referral, value: "click", expiresAt: new Date(Date.now() + 60_000),
-      });
       const res = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: snapshot.members.map((m) => m.id),
         waUserIds: snapshot.waUserIds,
@@ -150,7 +146,6 @@ describe("packages/db deletion primitives", () => {
       });
       assert.equal(res.deleted, true);
 
-      assert.equal(await db.$count(tables.verification, eq(tables.verification.id, referral)), 0);
       // Verify DB cleanup
       assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgA)), 0);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
@@ -314,10 +309,6 @@ describe("packages/db deletion primitives", () => {
         personalReminders: snap.personalReminders,
         chats: snap.chats,
       }));
-      const referral = `waka-dub-signup:${memberUser}`;
-      await db.insert(tables.verification).values({
-        id: referral, identifier: referral, value: "click", expiresAt: new Date(Date.now() + 60_000),
-      });
       const res = await deleteUserDatabaseRecords({
         userId: memberUser,
         email: memberEmail,
@@ -329,7 +320,6 @@ describe("packages/db deletion primitives", () => {
       assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: memberEmail.toLowerCase() } }));
 
       // Member's private data is gone
-      assert.equal(await db.$count(tables.verification, eq(tables.verification.id, referral)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUser)), 0);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pChat!.id)), 0);
       assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);

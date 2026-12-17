@@ -1408,7 +1408,6 @@
     "pilot": "Pilotphase · 1. Jan. bis 30. Juni 2027",
     "headline": "Bringen Sie Kunden",
     "accent": "zu Waka.",
-    "prepare": "Bewerbung vorbereiten",
     "apply": "Jetzt bewerben",
     "estimate": "Provision berechnen",
     "example": "Gibt ein Kunde monatlich {spend} aus, können Sie <amount>{total} im Jahr</amount> verdienen.",
@@ -1503,18 +1502,6 @@
     },
     "closing": "Wem würden Sie Waka vorstellen?",
     "closingBody": "Erzählen Sie uns, mit welchen Teams Sie arbeiten und was Sie zuerst zeigen würden. Ein öffentliches Beispiel hilft. Geben Sie keine vertraulichen Kundendaten an.",
-    "draft": {
-      "title": "Bewerbung als Partner",
-      "note": "Bewerbungen sind noch nicht möglich. Sie können einen Entwurf auf diesem Gerät speichern. Waka erhält keine Daten. Bitte lassen Sie Kundendaten weg.",
-      "name": "Ihr Name",
-      "email": "Geschäftliche E-Mail-Adresse",
-      "company": "Unternehmen oder Community",
-      "plan": "Wie würden Sie Waka vorstellen?",
-      "hint": "Beschreiben Sie die Teams, mit denen Sie arbeiten, und eine Aufgabe, bei der Waka helfen könnte.",
-      "save": "Entwurf herunterladen",
-      "saved": "Der Entwurf liegt auf diesem Gerät bereit. Es wurde keine Bewerbung eingereicht.",
-      "close": "Schließen"
-    },
     "template": {
       "label": "E-Mail-Vorlage ansehen",
       "download": "Leere Vorlage herunterladen",

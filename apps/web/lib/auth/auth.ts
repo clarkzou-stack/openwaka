@@ -30,9 +30,10 @@ import { isOrgAdminRole } from "../api/org-role";
 import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
-import { bindDubTeam, createDubClient, dubPlugin } from "../analytics/dub";
+import { createDubClient, dubPlugin, qualifyDubLead } from "../analytics/dub";
 import { captureConversion } from "../analytics/server";
-import { isPublicMetaPixelRegistration, META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
+import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
+import { isPublicRegistration } from "../analytics/private-links";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
@@ -286,7 +287,7 @@ function buildAuth(passwordSignIn: boolean) {
             if (
               ctx
               && metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID)
-              && isPublicMetaPixelRegistration(ctx.headers ?? ctx.request?.headers)
+              && isPublicRegistration(ctx.headers ?? ctx.request?.headers)
             ) {
               ctx.setCookie(META_PIXEL_REGISTRATION_COOKIE, "1", {
                 path: "/",
@@ -409,7 +410,7 @@ function buildAuth(passwordSignIn: boolean) {
         },
         organizationHooks: {
           afterCreateOrganization: async ({ organization, user }) => {
-            if (dub) await bindDubTeam(dub, currentAuthTransaction(), user.id, organization.id);
+            if (dub) await qualifyDubLead(dub, currentAuthTransaction(), user.id, organization.id);
             captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id });
           },
           beforeCreateInvitation: async ({ invitation }) => assertOrgRole(invitation.role),

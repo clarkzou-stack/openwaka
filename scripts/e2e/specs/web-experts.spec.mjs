@@ -4,12 +4,12 @@ import { test } from "../harness.mjs";
 test("web: partner estimates use real Team tiers and distinguish the payout threshold from accrued commission", async (t) => {
   const page = await t.page(null, { locale: "en", viewport: { width: 1440, height: 900 } });
   await page.goto("/experts");
-  const result = page.locator(".commission-result");
+  const result = page.locator("#commission-estimate");
   await result.waitFor({ timeout: 60_000 });
   t.assert.equal(await page.locator('meta[name="robots"][content*="noindex"]').count(), 0);
   t.assert.equal(await result.locator("output").innerText(), "$180");
   t.assert.match(await result.innerText(), /Month 4/);
-  t.assert.match(await page.locator(".partner-example").innerText(), /\$75.*\$180/);
+  t.assert.match(await page.locator("#partner-example").innerText(), /\$75.*\$180/);
   await page.getByRole("link", { name: "Estimate commission" }).click();
   await page.locator("#partner-months").press("Home");
   t.assert.equal(await result.locator("output").innerText(), "$15");
@@ -57,16 +57,17 @@ test("web: all application links lead to the OpenWaka channel in all four langua
   await page.route(channel, route => route.fulfill({ contentType: "text/plain", body: "Dub" }));
   for (const prefix of ["/zh", "", "/pt-br", "/de"]) {
     if (prefix !== "/zh") await page.goto(prefix + "/experts");
-    await page.locator(".commission-result").waitFor();
-    t.assert.equal(await page.locator(".partner-hero a[href^=https]").getAttribute("href"), channel);
-    t.assert.equal(await page.locator(".partner-process h3 a").getAttribute("href"), channel);
-    t.assert.equal(await page.locator(".partner-closing-button").getAttribute("href"), channel);
-    t.assert.equal(await page.locator("#partner-application").count(), 0);
-    t.assert.equal(await page.locator(".partner-hero img").getAttribute("src"), "/editorial/experts.webp");
-    t.assert.equal(await page.locator(".partner-support img").getAttribute("src"), "/editorial/partner-kit.webp");
-    const example = await page.locator(".partner-example").innerText();
-    t.assert.ok(example.includes(await page.locator(".commission-result output").innerText()));
-    t.assert.deepEqual(await page.locator(".partner-demos a").evaluateAll(links => links.map(a => a.getAttribute("href"))), [
+    await page.locator("#commission-estimate").waitFor();
+    const hero = page.locator('section[aria-labelledby="partner-title"]');
+    const referrals = page.locator('section[aria-labelledby="referrals-title"]');
+    t.assert.equal(await hero.locator("a[href^=https]").getAttribute("href"), channel);
+    t.assert.equal(await referrals.locator("h3 a").getAttribute("href"), channel);
+    t.assert.equal(await page.locator('section[aria-labelledby="partner-close"] a').getAttribute("href"), channel);
+    t.assert.equal(await hero.locator("img").getAttribute("src"), "/editorial/experts.webp");
+    t.assert.equal(await referrals.locator("img").getAttribute("src"), "/editorial/partner-kit.webp");
+    const example = await page.locator("#partner-example").innerText();
+    t.assert.ok(example.includes(await page.locator("#commission-estimate output").innerText()));
+    t.assert.deepEqual(await page.locator('section[aria-labelledby="demos-title"] a').evaluateAll(links => links.map(a => a.getAttribute("href"))), [
       (prefix || "/") + "#demo-slack", prefix + "/solutions/b2b-lead-finder",
     ]);
     if (prefix === "/zh") {
@@ -75,7 +76,7 @@ test("web: all application links lead to the OpenWaka channel in all four langua
     t.assert.equal(await page.locator("footer a[href$='/experts']").first().getAttribute("href"), prefix + "/experts");
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), prefix);
   }
-  await page.locator(".partner-closing-button").click();
+  await page.locator('section[aria-labelledby="partner-close"] a').click();
   await page.waitForURL(channel);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
@@ -113,35 +114,22 @@ test("web: email referrals use a local blank template and confirmed pilot terms 
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
-test("web: disabling hosted intake keeps an unindexed local application draft in development", async (t) => {
+test("web: disabling hosted intake hides the partner page and its links", async (t) => {
   const web = await t.stack.startWeb("web-experts", { WAKA_PARTNER_APPLICATION_URL: "" });
   try {
     const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
-    await page.goto(web.url + "/zh/experts");
-    t.assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex");
-    t.assert.equal(await page.locator('main a[href*="partners.dub.co"]').count(), 0);
-    const open = page.getByRole("button", { name: "准备申请材料" }).first();
-    await open.click();
-    const dialog = page.getByRole("dialog");
-    await dialog.waitFor();
-    await dialog.locator("#draft-name").fill("Example");
-    await dialog.locator("#draft-email").fill("test@example.com");
-    await dialog.locator("#draft-company").fill("Example Studio");
-    await dialog.locator("#draft-plan").fill("演示每周销售报告");
-    await t.screenshot(page, "partner-application", { caption: "Explicit opt-out in development keeps a local draft.", fullPage: false });
-    const downloaded = page.waitForEvent("download");
-    await dialog.getByRole("button", { name: "下载草稿" }).click();
-    t.assert.equal((await downloaded).suggestedFilename(), "waka-partner-draft.txt");
-    await dialog.getByRole("status").waitFor();
-    await page.keyboard.press("Escape");
-    t.assert.ok(await open.evaluate((el) => el === document.activeElement));
-    t.assert.deepEqual(page.errors, []);
+    t.assert.equal((await page.goto(web.url + "/zh/experts")).status(), 404);
+    // Referral attribution belongs to the hosted program and turns off with it.
+    await page.goto(web.url + "/zh?dub_id=hiddenClick");
+    await page.locator("footer").waitFor({ timeout: 60_000 });
+    t.assert.equal(await page.locator("a[href$='/experts']").count(), 0);
+    t.assert.equal(await page.locator('script[data-sdkn="@dub/analytics"]').count(), 0);
   } finally {
     await web.stop();
   }
 }, { timeout: 120_000 });
 
-test("web: Dub referral survives navigation and signup, then belongs to the paying team", async (t) => {
+test("web: Dub referral survives navigation and signup, then qualifies on the first team", async (t) => {
   const page = await t.page(null, { locale: "en" });
   // Replace only the external browser script. The React wrapper, auth plugin and Node SDK run as shipped.
   await page.route("https://www.dubcdn.com/analytics/script.js", (route) => route.fulfill({
@@ -151,17 +139,22 @@ test("web: Dub referral survives navigation and signup, then belongs to the payi
   }));
   await page.goto("/zh/experts?dub_id=firstClick");
   await page.waitForFunction(() => document.cookie.includes("dub_id=firstClick"));
+  // The product Docs are a separate root layout and record clicks too.
+  await page.goto("/docs?dub_id=docsClick");
+  await page.waitForFunction(() => document.cookie.includes("dub_id=docsClick"));
   await page.goto("/pricing?dub_id=lastClick");
   await page.waitForFunction(() => document.cookie.includes("dub_id=lastClick"));
   t.assert.equal(await page.locator('script[data-sdkn="@dub/analytics"]').count(), 1);
   t.assert.ok(!(await page.content()).includes("dub_test_local"));
   const email = await t.signInInBrowser(page);
-  const [team] = await t.query('SELECT m."organizationId" AS id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
-  await t.waitFor(() => t.dub.leads.some((lead) => lead.customerExternalId === team.id));
-  const leads = t.dub.leads.filter((lead) => lead.customerExternalId === team.id);
-  t.assert.equal(leads.length, 1);
-  t.assert.equal(leads[0].clickId, "lastClick");
-  t.assert.equal(leads[0].eventName, "Sign Up");
+  const [creator] = await t.query('SELECT u.id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
+  // Sign-up stores the click on a deferred Dub customer; the first team turns it into the lead.
+  await t.waitFor(() => t.dub.leads.filter((lead) => lead.customerExternalId === creator.id).length === 2);
+  const leads = t.dub.leads.filter((lead) => lead.customerExternalId === creator.id);
+  t.assert.deepEqual(leads.map(({ clickId, eventName, mode }) => ({ clickId, eventName, deferred: mode === "deferred" })), [
+    { clickId: "lastClick", eventName: "Sign Up", deferred: true },
+    { clickId: "", eventName: "Sign Up", deferred: false },
+  ]);
   t.assert.ok(!JSON.stringify(leads).includes(email));
-  t.assert.ok(!(await page.context().cookies()).some((cookie) => cookie.name === "dub_id"));
+  t.assert.ok(!(await page.context().cookies()).some((cookie) => ["dub_id", "waka_dub_signup"].includes(cookie.name)));
 }, { timeout: 120_000 });

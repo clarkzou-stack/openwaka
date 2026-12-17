@@ -6,7 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import type { Dub } from "dub";
 import type Stripe from "stripe";
 
-import { deliverDubLead } from "../analytics/dub";
+import { firstTeamCreator } from "../analytics/dub";
 import { isOrgAdminRole } from "../api/org-role";
 import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
@@ -35,13 +35,16 @@ export function stripePlugins(dub?: Dub) {
       plans: getStripePluginPlans,
       authorizeReference: ({ user, referenceId }, ctx) =>
         authorizeStripeReference(user.id, referenceId, ctx.body?.customerType ?? ctx.query?.customerType),
-      getCheckoutSessionParams: async ({ subscription }, request, ctx) => ({
-        params: {
-          ...await stripeCheckoutParams(requestCurrency(ctx.headers ?? request?.headers)),
-          // Dub links this Stripe customer to the team, then handles all invoices and reversals itself.
-          ...(dub && { metadata: { dubCustomerExternalId: subscription.referenceId } }),
-        },
-      }),
+      getCheckoutSessionParams: async ({ subscription }, request, ctx) => {
+        // Dub links this Stripe customer to the creator's customer from sign-up, then handles all invoices and reversals itself.
+        const creator = dub && await firstTeamCreator(db, subscription.referenceId);
+        return {
+          params: {
+            ...await stripeCheckoutParams(requestCurrency(ctx.headers ?? request?.headers)),
+            ...(creator && { metadata: { dubCustomerExternalId: creator } }),
+          },
+        };
+      },
     },
     onEvent: async (event) => {
       if (event.type === "invoice.paid" || event.type === "invoice.finalized" || event.type === "invoice.payment_failed") {
@@ -161,7 +164,6 @@ export function stripePlugins(dub?: Dub) {
             subscriptionId: current?.stripeSubscriptionId ?? undefined,
           };
           if (!subscription) {
-            if (dub) await deliverDubLead(dub, referenceId);
             const result = await transaction(async (db) => {
               await lockTeamBilling(db, referenceId);
               const org = await db.query.organization.findFirst({ where: { id: referenceId }, columns: { stripeCustomerId: true } }).then(requireRow);

@@ -1408,7 +1408,6 @@
     "pilot": "Pilot · Jan 1 – Jun 30, 2027",
     "headline": "Bring your clients",
     "accent": "to Waka.",
-    "prepare": "Prepare an application",
     "apply": "Apply to join",
     "estimate": "Estimate commission",
     "example": "One client spending {spend} a month could earn you <amount>{total} in a year</amount>.",
@@ -1503,18 +1502,6 @@
     },
     "closing": "Who would you introduce to Waka?",
     "closingBody": "Tell us who you work with and what you’d demo first. A public example helps. Keep confidential client details out of your application.",
-    "draft": {
-      "title": "Partner application",
-      "note": "Applications haven’t opened yet. Save a draft on this device. Nothing is sent to Waka. Leave out client details.",
-      "name": "Your name",
-      "email": "Work email",
-      "company": "Company or community",
-      "plan": "How would you introduce Waka?",
-      "hint": "Describe the teams you work with and a task Waka could help them with.",
-      "save": "Download draft",
-      "saved": "Draft prepared on this device. No application was submitted.",
-      "close": "Close"
-    },
     "template": {
       "label": "View referral email template",
       "download": "Download blank template",
