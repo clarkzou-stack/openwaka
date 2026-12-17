@@ -6,7 +6,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { roundRatio } from "@waka/db/credits";
 import type Stripe from "stripe";
 
-import { emailBillingAdmins } from "./billing-email";
+import { emailBillingAdmins, notifyCreditsAdded } from "./billing-email";
+import { notifyTeamAdmins } from "../notification-emails";
 import { voidPixUpgrades } from "./pix-upgrades";
 import { isBillingCurrency, planValueMicros, priceAmount, stripeId, stripeRequest } from "./stripe";
 import { invoiceTopUpSource, lockTeamBilling, teamBillingTransaction, tryVoidInvoice, updateAutoTopUp } from "./top-ups";
@@ -120,6 +121,7 @@ export async function handleSubscriptionInvoice(
   }
   const deadline = new Date((eventCreated + GRACE_SECONDS) * 1_000);
 
+  let credited = BigInt(0);
   const notify = await transaction(async (db) => {
     await lockTeamBilling(db, organization.id);
     const subscription = await db.query.subscription
@@ -142,12 +144,12 @@ export async function handleSubscriptionInvoice(
       if (!paid) {
         const latest = await stripe.invoices.retrieve(invoice.id, {}, stripeRequest);
         if (latest.status === "paid") {
-          await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
+          if (await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
             source: "subscription",
             expiresAt: normalExpiry,
             createdAt: new Date(value.periodStart * 1_000),
             unpaidGrace: false,
-          }, db);
+          }, db)) credited = value.amountMicros;
           return false;
         }
         if (latest.status !== "open" || !allowUnpaidGrace) return false;
@@ -171,12 +173,12 @@ export async function handleSubscriptionInvoice(
         }, db);
         return failed && deadline < normalExpiry;
       }
-      await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
+      if (await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
         source: "subscription",
         expiresAt: normalExpiry,
         createdAt: new Date(value.periodStart * 1_000),
         unpaidGrace: false,
-      }, db);
+      }, db)) credited = value.amountMicros;
       return false;
     }
     if (grant.organizationId !== organization.id || grant.source !== "subscription") return false;
@@ -195,7 +197,7 @@ export async function handleSubscriptionInvoice(
           })
           .where(and(eq(tables.creditGrant.id, grant.id), eq(tables.creditGrant.unpaidGrace, true)))
           .returning()
-          .then(([row]) => row);
+          .then(([row]) => { if (row) credited = fullAmount; return row; });
         return false;
       }
       if (grant.remainingMicros === BigInt(0)) return false;
@@ -232,6 +234,7 @@ export async function handleSubscriptionInvoice(
     }
     return false;
   }, teamBillingTransaction);
+  if (credited > BigInt(0)) await notifyCreditsAdded(organization.id, credited, "plan");
   if (finalized && live && invoice.currency === "brl") {
     const start = value?.periodStart ?? live.items.data[0]?.current_period_start;
     if (start != null) {
@@ -254,6 +257,24 @@ export async function grantPaidSubscriptionInvoice(stripe: Stripe, invoice: Stri
   await handleSubscriptionInvoice(stripe, invoice, "invoice.paid", invoice.created);
 }
 
+/** True for the first caller per subscription. The record outlives Stripe's three days of retries. */
+async function claimEndedNotice(subscriptionId: string): Promise<boolean> {
+  const prefix = "openwaka:subscription-ended";
+  try {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${prefix} AND expires_at <= now()`);
+    const rows = await db.execute<{ cache_key: string }>(sql`
+      INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+      VALUES (${prefix}, ${subscriptionId}, '1', now() + interval '30 days')
+      ON CONFLICT (key_prefix, cache_key) DO NOTHING
+      RETURNING cache_key
+    `, "objects");
+    return rows.length === 1;
+  } catch {
+    console.warn("[billing] Could not record the subscription end notice", subscriptionId);
+    return false;
+  }
+}
+
 export async function endSubscription(stripe: Stripe, subscription: Stripe.Subscription, eventCreated: number) {
   const stripeCustomerId = stripeId(subscription.customer);
   if (!stripeCustomerId) return;
@@ -261,7 +282,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
   if (!org) return;
   const purchasesToVoid: string[] = [];
   const endedAt = new Date((subscription.ended_at ?? eventCreated) * 1_000);
-  await transaction(async (db) => {
+  const ended = await transaction(async (db) => {
     await lockTeamBilling(db, org.id);
     // A late deletion for a previous subscription should leave a replacement in place.
     let replacement = await db.query.subscription
@@ -289,7 +310,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
         if (invoiceTopUpSource(invoice)) purchasesToVoid.push(invoice.id);
       }
     }
-    if (replacement && !replacement.periodStart) return;
+    if (replacement && !replacement.periodStart) return false;
     await db
       .update(tables.creditGrant)
       .set({ expiresAt: endedAt })
@@ -301,6 +322,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
           ...(replacement?.periodStart ? { createdAt: { lt: replacement.periodStart } } : {}),
         }),
       );
+    return !replacement;
   }, teamBillingTransaction);
 
   // Keep the open-invoice pagination cursor valid until the listing is complete.
@@ -319,6 +341,8 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
       .catch(() => console.warn("[billing] Could not list Pix upgrade invoices after subscription end", subscription.id));
   }
   for (const id of purchasesToVoid) await stripe.invoices.voidInvoice(id, {}, stripeRequest);
+  // Last, after every step whose failure makes Stripe retry the event, and once per subscription for repeated events.
+  if (ended && await claimEndedNotice(subscription.id)) await notifyTeamAdmins(org.id, (team) => ({ kind: "subscription_ended", team }));
 }
 
 type ReclaimCreditsResult =

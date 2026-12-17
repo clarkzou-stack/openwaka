@@ -163,6 +163,35 @@ describe("organization members through Better Auth", () => {
     assert.equal(await db.query.member.findFirst({ where: { id: bobMember.id } }).then((row) => row ?? null), null);
   });
 
+  it("emails the right person about an accepted invitation, a role change and a removal", async t => {
+    const auth = await getAuth();
+    const admin = await signUp("notice-admin");
+    const person = await signUp("notice-person");
+    const organizationId = await createOrg(admin.headers);
+    const invitation = await auth.api.createInvitation({ body: { email: person.email, role: "member", organizationId }, headers: admin.headers });
+    t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test" });
+    const sent: Array<[string, string]> = [];
+    let failing = false;
+    t.mock.method(console, "warn", () => {});
+    t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      sent.push([body.to[0], body.subject]);
+      return failing ? new Response(null, { status: 500 }) : Response.json({ id: "email" });
+    });
+
+    await auth.api.acceptInvitation({ body: { invitationId: invitation.id }, headers: person.headers });
+    const { id: memberId } = await db.query.member.findFirst({ where: { organizationId, userId: person.userId } }).then(requireRow);
+    await auth.api.updateMemberRole({ body: { memberId, role: "admin", organizationId }, headers: admin.headers });
+    // A failed email does not undo or block the removal.
+    failing = true;
+    await auth.api.removeMember({ body: { memberIdOrEmail: memberId, organizationId }, headers: admin.headers });
+    assert.equal(await db.query.member.findFirst({ where: { id: memberId } }).then((row) => row ?? null), null);
+    assert.equal(sent.length, 3, JSON.stringify(sent));
+    assert.deepEqual(sent.map(([to]) => to), [admin.email, person.email, person.email]);
+    assert.match(sent[0]![1], / joined Members Org$/);
+    assert.deepEqual(sent.slice(1).map(([, subject]) => subject), ["You are now an admin of Members Org", "You were removed from Members Org"]);
+  });
+
   it("blocks Slack auto-join after removal or departure until the member rejoins explicitly", async t => {
     const auth = await getAuth();
     const admin = await signUp("admin");
@@ -313,6 +342,8 @@ describe("organization members through Better Auth", () => {
     const otherTeam = await createOrg(admin.headers);
     const identifier = `openwaka-invite-email:${organizationId}`;
     identifiers.push(identifier, `openwaka-invite-email:${otherTeam}`);
+    // Sign-up sends a welcome email; count only invitation deliveries from here on.
+    deliveries.mock.resetCalls();
 
     function invite(email: string, resend = false, team = organizationId) {
       const headers = new Headers(admin.headers);
@@ -596,6 +627,9 @@ describe("batch member invitations", () => {
     const organizationId = await createOrg(admin.headers);
     identifiers.push(`openwaka-invite-email:${organizationId}`);
     await auth.api.addMember({ body: { organizationId, userId: member.userId, role: "member" } });
+    // Sign-up sends welcome emails; count only invitation deliveries from here on.
+    deliveries.mock.resetCalls();
+    sentBodies.length = 0;
 
     const postBatch = (body: unknown, headers: Headers = admin.headers) => {
       const reqHeaders = new Headers(headers);

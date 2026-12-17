@@ -456,11 +456,13 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: limit });
   const { calls } = stubPayment(t, org, "auto_top_up");
   const subjects: string[] = [];
+  let receipts = 0;
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     const mail = JSON.parse(String(init.body));
     assert.deepEqual(mail.to, [admin + "@example.test"]);
     assert.match(mail.text, /Top-up team/);
-    subjects.push(mail.subject);
+    if (mail.subject === "Payment received: Waka credits added") receipts++;
+    else subjects.push(mail.subject);
     return new Response();
   });
   for (let n = 1; n <= 6; n++) {
@@ -470,6 +472,7 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   }
   assert.deepEqual(subjects, ["80% of your automatic top-up budget used", "Automatic top-up has reached its billing-period limit"]);
   assert.equal(calls.filter(call => call === "pay").length, 5);
+  assert.equal(receipts, 5, "each paid automatic top-up tells the admins once");
 
   // A lower budget can already be exhausted without another paid invoice.
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: limit - BigInt(1_000_000) });
@@ -488,7 +491,7 @@ it("pauses before the first unaffordable pack and prefers the pause notice when 
   assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "capped", limitLevel: 100 });
   assert.ok(!calls.includes("pay"));
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: price });
-  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100 });
+  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100, credited: BigInt(10_000_000) });
 });
 
 it("resets the automatic top-up limit at renewal and serializes concurrent triggers", async (t) => {
@@ -531,7 +534,7 @@ it("voids old automatic invoices in another currency before charging a card and 
   assert.equal(await tryAutoTopUp(stripe, org.organizationId), undefined);
   assert.deepEqual(calls, ["subscription", "void"]);
   paymentInProgress = false;
-  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100 });
+  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100, credited: BigInt(10_000_000) });
   assert.equal(voidInvoice.mock.callCount(), 2);
   assert.equal(reminder.status, "void");
   assert.deepEqual(calls.slice(2), ["subscription", "void", "invoice", "line", "finalize", "pay"]);
@@ -581,9 +584,12 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
     assert.equal(response.status, 200, await response.text());
   }
   assert.deepEqual(events.map(e => e.attributes), [{ event: "billing.failed", org_id: org.organizationId, reason: "auto_top_up_failed" }]);
-  assert.equal(sends.length, 2, "each admin gets one period-limit notice when the hosted card invoice is paid");
-  assert.match(sends.find(({ to }) => to[0]!.startsWith("zh"))!.subject, /本账单周期上限/);
-  assert.match(sends.find(({ to }) => to[0]!.startsWith("pt-BR"))!.subject, /Limite de recargas automáticas/);
+  const receipts = sends.filter(({ subject }) => /^(Payment received|已收到付款|Pagamento recebido)/.test(subject));
+  assert.equal(receipts.length, 2, "each admin is told once that the credits arrived, even when invoice.paid is delivered twice");
+  const notices = sends.filter((send) => !receipts.includes(send));
+  assert.equal(notices.length, 2, "each admin gets one period-limit notice when the hosted card invoice is paid");
+  assert.match(notices.find(({ to }) => to[0]!.startsWith("zh"))!.subject, /本账单周期上限/);
+  assert.match(notices.find(({ to }) => to[0]!.startsWith("pt-BR"))!.subject, /Limite de recargas automáticas/);
   const { periodStart } = await db.query.subscription.findFirst({ where: { id: org.subscriptionId } }).then(requireRow);
   invoices.push(invoiceAt("paid"), { ...invoiceAt("paid"), currency: "brl" });
   const period = await readPeriodTopUpPaid(stripe, org.customerId, periodStart, "usd");
@@ -595,6 +601,13 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
 it("clears automatic top-ups on a signed subscription deletion event", async (t) => {
   t.mock.method(getStripeConnection()!.stripe.subscriptions, "list", async function* () {});
   const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return Response.json({ id: "email" });
+  });
   await configure(org.organizationId);
   const expiry = new Date(Date.now() + 86_400_000);
   await Promise.all([
@@ -610,6 +623,12 @@ it("clears automatic top-ups on a signed subscription deletion event", async (t)
   assert.equal(response.status, 200, await response.text());
   assert.equal(await readAutoTopUpSettings(org.organizationId, await getAutoTopUpPacks("usd")), null);
   assert.equal(await readCreditBalance(org.organizationId), BigInt(70));
+  // Stripe can deliver the event again; admins hear about the end once.
+  const again = await webhook(getStripeConnection()!.stripe, "customer.subscription.deleted", {
+    id: org.subscriptionId, customer: org.customerId, status: "canceled", items: { data: [] },
+  });
+  assert.equal(again.status, 200, await again.text());
+  assert.deepEqual(subjects, ["Your Waka plan has ended"]);
 });
 
 it("rejects automatic card settings for Pix and sends one reminder while its invoice is open", async (t) => {

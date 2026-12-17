@@ -1,11 +1,11 @@
-import { db } from "@waka/db";
 import { readCreditUsd, type CreditUsageAlert } from "@waka/db/credits";
 
 import { appBaseURL } from "../auth/origin";
-import { isPlaceholderEmail } from "../auth/placeholder-email";
 import { formatCredits } from "../credits";
-import { emailSenderFromEnv, escapeHtml } from "../email";
-import { emailLocale } from "../locale";
+import { emailSenderFromEnv } from "../email";
+import { renderEmailHtml } from "../email-layout";
+import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
+import { emailLocale, type Locale } from "../locale";
 
 const messages = {
   en: {
@@ -21,11 +21,12 @@ const messages = {
     reminderBody: (team: string) => `${team} is low on Waka credits. Pay the Pix invoice to add credits.`,
     renewalSubject: "Waka plan payment failed",
     renewalBody: (team: string) => `The renewal payment for ${team} failed. Pay the invoice within 7 days to keep your new plan credits.`,
-    autoSubject: "Waka automatic top-up paused",
+    autoSubject: "Waka automatic top-up turned off",
     autoBody: (team: string) => `The automatic top-up for ${team} could not be charged and has been turned off.`,
     invoice: "Pay the Stripe invoice",
     askSubject: (name: string) => `${name} asks for more Waka credits`,
     askBody: (name: string, team: string) => `${name} asked an admin of ${team} to add Waka credits.`,
+    reason: (team: string) => `You received this because you are an admin of ${team}.`,
   },
   zh: {
     subjects: { 70: "Waka 积分已使用 70%", 90: "Waka 积分已使用 90%", 100: "你的团队已用完 Waka 积分" },
@@ -45,6 +46,7 @@ const messages = {
     invoice: "支付 Stripe 发票",
     askSubject: (name: string) => `${name} 请你补充 Waka 积分`,
     askBody: (name: string, team: string) => `${name} 请 ${team} 的管理员补充 Waka 积分。`,
+    reason: (team: string) => `你收到这封邮件，是因为你是 ${team} 的管理员。`,
   },
   "pt-BR": {
     subjects: { 70: "Créditos Waka: 70% usados", 90: "Créditos Waka: 90% usados", 100: "Sua equipe está sem créditos Waka" },
@@ -59,11 +61,12 @@ const messages = {
     reminderBody: (team: string) => `Os créditos Waka de ${team} estão acabando. Pague a fatura via Pix para adicionar créditos.`,
     renewalSubject: "Falha no pagamento do plano do Waka",
     renewalBody: (team: string) => `A renovação do plano de ${team} falhou. Pague a fatura em até 7 dias para manter os créditos do novo período.`,
-    autoSubject: "Recarga automática do Waka pausada",
+    autoSubject: "Recarga automática do Waka desativada",
     autoBody: (team: string) => `O pagamento da recarga automática de ${team} falhou e a recarga automática foi desativada.`,
     invoice: "Pagar a fatura da Stripe",
     askSubject: (name: string) => `${name} pediu mais créditos Waka`,
     askBody: (name: string, team: string) => `${name} pediu a um administrador de ${team} para adicionar créditos Waka.`,
+    reason: (team: string) => `Você recebeu este e-mail porque é administrador de ${team}.`,
   },
   de: {
     subjects: { 70: "Waka-Guthaben: 70 % verbraucht", 90: "Waka-Guthaben: 90 % verbraucht", 100: "Ihrem Waka-Team ist das Guthaben ausgegangen" },
@@ -78,44 +81,28 @@ const messages = {
     reminderBody: (team: string) => `${team} hat nur noch wenig Waka-Guthaben. Bezahlen Sie die Pix-Rechnung, um Guthaben aufzuladen.`,
     renewalSubject: "Zahlung für den Waka-Tarif fehlgeschlagen",
     renewalBody: (team: string) => `Die Verlängerungszahlung für ${team} ist fehlgeschlagen. Bezahlen Sie die Rechnung innerhalb von 7 Tagen, um Ihre neuen Tarif-Credits für diesen Abrechnungszeitraum zu behalten.`,
-    autoSubject: "Automatisches Aufladen bei Waka pausiert",
+    autoSubject: "Automatisches Aufladen bei Waka ausgeschaltet",
     autoBody: (team: string) => `Die Abbuchung für das automatische Aufladen von ${team} ist fehlgeschlagen. Das automatische Aufladen wurde ausgeschaltet.`,
     invoice: "Stripe-Rechnung bezahlen",
     askSubject: (name: string) => `${name} bittet um weiteres Waka-Guthaben`,
     askBody: (name: string, team: string) => `${name} hat einen Admin von ${team} gebeten, Waka-Guthaben aufzuladen.`,
+    reason: (team: string) => `Sie erhalten diese E-Mail, weil Sie Admin von ${team} sind.`,
   },
 } as const;
 
-const MAX_BILLING_EMAIL_ADMINS = 5;
-
-async function billingAdminRecipients(organizationId: string) {
-  const org = await db.query.organization
-    .findFirst({
-      where: { id: organizationId },
-      columns: { name: true },
-      with: {
-        members: {
-          where: { role: "admin", user: { emailVerified: true } },
-          orderBy: { createdAt: "asc", id: "asc" },
-          columns: {},
-          with: { user: { columns: { name: true, email: true, locale: true } } },
-        },
-      },
-    })
-    .then((row) => row ?? null);
-  if (!org) return null;
-  const recipients = org.members
-    .filter(({ user }) => !isPlaceholderEmail(user.email))
-    .slice(0, MAX_BILLING_EMAIL_ADMINS);
-  return { name: org.name, recipients };
+/** Billing emails use their subject as the heading, one line of detail and a button. */
+function billingHtml(locale: Locale, subject: string, line: string, action: { label: string; url: string }, reason: string) {
+  return renderEmailHtml({ locale, subject, preheader: line, title: [subject], paragraphs: [line], action, reason });
 }
+
+const billingAdminRecipients = teamAdminRecipients;
 
 export async function emailBillingAdmins(organizationId: string, notice: CreditUsageAlert | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" }) {
   const send = await emailSenderFromEnv();
   if (!send) return;
   const org = await billingAdminRecipients(organizationId);
   if (!org) return;
-  await Promise.all(org.recipients.map(async ({ user }) => {
+  await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
     const copy = messages[locale];
     const { subject, line, url, label } = "invoiceUrl" in notice ? {
@@ -132,7 +119,7 @@ export async function emailBillingAdmins(organizationId: string, notice: CreditU
     try {
       await send({
         to: user.email, subject, text: `${line}\n\n${label}: ${url}`,
-        html: `<p>${escapeHtml(line)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></p>`,
+        html: billingHtml(locale, subject, line, { label, url }, copy.reason(org.name)),
       });
     } catch {
       console.error("[billing] Failed to send billing email", organizationId);
@@ -150,13 +137,15 @@ export async function emailCreditRequest(organizationId: string, requester: stri
   const org = await billingAdminRecipients(organizationId);
   if (!org) return { recipients: 0, admins: [] };
   const url = new URL("/billing", appBaseURL()).href;
-  const sent = await Promise.all(org.recipients.map(async ({ user }) => {
-    const copy = messages[emailLocale(user.locale)];
+  const sent = await Promise.all(org.recipients.map(async (user) => {
+    const locale = emailLocale(user.locale);
+    const copy = messages[locale];
     const line = copy.askBody(requester, org.name);
+    const subject = copy.askSubject(requester);
     try {
       await send({
-        to: user.email, subject: copy.askSubject(requester), text: `${line}\n\n${copy.billing}: ${url}`,
-        html: `<p>${escapeHtml(line)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(copy.billing)}</a></p>`,
+        to: user.email, subject, text: `${line}\n\n${copy.billing}: ${url}`,
+        html: billingHtml(locale, subject, line, { label: copy.billing, url }, copy.reason(org.name)),
       });
       return user.name.trim() || user.email;
     } catch {
@@ -165,4 +154,11 @@ export async function emailCreditRequest(organizationId: string, requester: stri
     }
   }));
   return { recipients: org.recipients.length, admins: sent.filter((name): name is string => name !== null) };
+}
+
+/** Tell admins that a paid plan or top-up invoice added credits. */
+export async function notifyCreditsAdded(organizationId: string, micros: bigint, source: "plan" | "top_up") {
+  await notifyTeamAdmins(organizationId, (team, locale) => ({
+    kind: "credits_added", team, source, credits: formatCredits(micros, locale, readCreditUsd()),
+  }));
 }

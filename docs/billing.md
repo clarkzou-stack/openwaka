@@ -45,7 +45,7 @@ At the start of every member turn the agent reads the balance and cancels the tu
 
 When a team's balance is positive but at or below US$0.50 and card automatic top-up is not enabled, paid turns serialize on a single organization-scoped lease (`chat_state_locks`, prefix `credit-turn-hold`, 10-minute TTL, renewed before paid steps and released on pause or settlement). A concurrent turn is cancelled with a low-balance busy notice (`low_balance_busy`) rather than an out-of-credits error. Above US$0.50 or with card automatic top-up enabled, turns run concurrently without acquiring this lease.
 
-Each running turn can overshoot by at most one model step: one model call plus the `aisa_run` batches that response started (each batch checks its quote against the balance, and the default automatic AIsa limit is $0.30 per turn unless a [separate data budget](agent.md#tools) applies). Deductions stop at zero and excess spend creates no debt.
+Each running turn can overshoot by at most one model step: one model call plus the `aisa_run` batches that response started (each batch checks its quote against the balance, and the automatic AIsa limit is `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30) unless a [separate data budget](agent.md#tools) applies). Deductions stop at zero and excess spend creates no debt.
 
 New turns can run as soon as a grant raises the balance above zero.
 
@@ -139,6 +139,12 @@ Teams billed in BRL can subscribe with Pix Automático or a card. Pix subscripti
 ## Emails
 
 When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)), billing mail goes to up to five of the team's earliest verified admins, in their saved language: a failed renewal, an automatic top-up or Pix reminder invoice, a card-budget notice, or a member's credit request. Spending also emails the highest newly crossed usage level (70%, 90% or 100%). Usage compares the total remaining balance with the current period’s plan credits, or starter credits without a current plan grant. Teams with a configured, available auto top-up pack receive only the 100% usage alert. Without email, none are sent, and the credit request returns 503 `email_unavailable`.
+
+The same admins also get:
+
+- **Payment received** when credits arrive: a paid plan grant (including a promoted grace grant and a paid Pix upgrade) or a paid top-up. Only the handler that writes the grant sends it, so a payment response racing `invoice.paid`, or a repeated delivery, sends one email.
+- **Unpaid renewal reminder** about a day before the 7-day grace period ends. The daily [`billing-reminders`](../apps/web/agent/schedules/billing-reminders.ts) schedule (09:00 UTC) picks grace grants that expire 24 to 48 hours after that day's 09:00 UTC, so each team is reminded once even when a run starts late. A day without a run sends no reminder for its window.
+- **Subscription ended** when a subscription ends without a replacement, once per subscription even when Stripe repeats the event.
 
 ## Environment variables
 
