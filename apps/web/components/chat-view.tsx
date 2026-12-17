@@ -37,6 +37,7 @@ import {
   scheduledReply,
   splitLeadingSkillCommand,
   webReplyPrefix,
+  withoutNarration,
   type ChatPromptOption,
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
@@ -763,5 +764,6 @@ function isIntro(part: UIMessage["parts"][number]) {
 }
 
 function textOf(message: UIMessage) {
-  return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+  return message.role === "assistant" ? withoutNarration(text) : text;
 }
