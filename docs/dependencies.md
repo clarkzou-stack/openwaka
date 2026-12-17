@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**101 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,166 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**103 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,175 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-16 08:36 UTC · Stale after 2026-12-17 08:36 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-16 10:49 UTC · Stale after 2026-12-17 10:49 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (877) | All (1,284) |
+| Severity | Production (888) | All (1,295) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -76,6 +76,8 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | [chat](https://www.npmjs.com/package/chat/v/4.45.0) | 4.45.0 | Coordinates chat conversations, subscriptions and thread state | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:chat+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=chat@4.45.0) | — |
 | [@chat-adapter/web](https://www.npmjs.com/package/@chat-adapter/web/v/4.45.0) | 4.45.0 | Connects browser chat to the Chat SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/web+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/web@4.45.0) | — |
 | [@chat-adapter/whatsapp](https://www.npmjs.com/package/@chat-adapter/whatsapp/v/4.45.0) | 4.45.0 + [patch](../patches/@chat-adapter__whatsapp@4.45.0.patch) | Connects WhatsApp events and replies to the Chat SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/whatsapp+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/whatsapp@4.45.0) | — |
+| [@linqapp/chat-sdk-adapter](https://www.npmjs.com/package/@linqapp/chat-sdk-adapter/v/0.6.0) | 0.6.0 | Connects iMessage events and replies through Linq to the Chat SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@linqapp/chat-sdk-adapter+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@linqapp/chat-sdk-adapter@0.6.0) | — |
+| [@photon-ai/chat-adapter](https://www.npmjs.com/package/@photon-ai/chat-adapter/v/0.5.1) | 0.5.1 | Connects iMessage events and replies through Photon to the Chat SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@photon-ai/chat-adapter+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@photon-ai/chat-adapter@0.5.1) | — |
 | [@chat-adapter/slack](https://www.npmjs.com/package/@chat-adapter/slack/v/4.45.0) | 4.45.0 | Provides Slack adapter support for file delivery | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/slack+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/slack@4.45.0) | — |
 | [@chat-adapter/telegram](https://www.npmjs.com/package/@chat-adapter/telegram/v/4.45.0) | 4.45.0 | Provides Telegram adapter support for file delivery | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/telegram+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/telegram@4.45.0) | — |
 | [@chat-adapter/state-pg](https://www.npmjs.com/package/@chat-adapter/state-pg/v/4.45.0) | 4.45.0 | Stores Chat SDK state and locks in PostgreSQL | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/state-pg+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/state-pg@4.45.0) | — |
@@ -311,7 +313,7 @@ The first lockfile document records pnpm and its platform executables.
 
 Each package and version appears once, even when different peer combinations use it. Platform binaries include targets beyond the current host.
 
-**Scoped**  [A](#scoped-a) · [B](#scoped-b) · [C](#scoped-c) · [E](#scoped-e) · [F](#scoped-f) · [H](#scoped-h) · [I](#scoped-i) · [J](#scoped-j) · [K](#scoped-k) · [M](#scoped-m) · [N](#scoped-n) · [O](#scoped-o) · [P](#scoped-p) · [R](#scoped-r) · [S](#scoped-s) · [T](#scoped-t) · [U](#scoped-u) · [V](#scoped-v) · [W](#scoped-w)
+**Scoped**  [A](#scoped-a) · [B](#scoped-b) · [C](#scoped-c) · [E](#scoped-e) · [F](#scoped-f) · [H](#scoped-h) · [I](#scoped-i) · [J](#scoped-j) · [K](#scoped-k) · [L](#scoped-l) · [M](#scoped-m) · [N](#scoped-n) · [O](#scoped-o) · [P](#scoped-p) · [R](#scoped-r) · [S](#scoped-s) · [T](#scoped-t) · [U](#scoped-u) · [V](#scoped-v) · [W](#scoped-w)
 
 **Unscoped**  [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [G](#g) · [H](#h) · [I](#i) · [J](#j) · [K](#k) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [Q](#q) · [R](#r) · [S](#s) · [T](#t) · [U](#u) · [V](#v) · [W](#w) · [X](#x) · [Y](#y) · [Z](#z)
 
@@ -540,6 +542,14 @@ Each package and version appears once, even when different peer combinations use
 
 [Back to transitive index](#transitive-dependencies)
 
+### Scoped L
+
+| Package | Version | What it does | Security | Patched range |
+| --- | --- | --- | --- | --- |
+| [@linqapp/sdk](https://www.npmjs.com/package/@linqapp/sdk/v/0.47.1) | 0.47.1 | Client for the Linq messaging API | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@linqapp/sdk+sort:updated-desc) | — |
+
+[Back to transitive index](#transitive-dependencies)
+
 ### Scoped M
 
 | Package | Version | What it does | Security | Patched range |
@@ -641,6 +651,7 @@ Each package and version appears once, even when different peer combinations use
 | [@parcel/watcher-win32-arm64](https://www.npmjs.com/package/@parcel/watcher-win32-arm64/v/2.6.0) | 2.6.0 | Parcel file watcher for win32-arm64 | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@parcel/watcher-win32-arm64+sort:updated-desc) | — |
 | [@parcel/watcher-win32-x64](https://www.npmjs.com/package/@parcel/watcher-win32-x64/v/2.6.0) | 2.6.0 | Parcel file watcher for win32-x64 | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@parcel/watcher-win32-x64+sort:updated-desc) | — |
 | [@parcel/watcher](https://www.npmjs.com/package/@parcel/watcher/v/2.6.0) | 2.6.0 | A native C++ Node module for querying and subscribing to filesystem events | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@parcel/watcher+sort:updated-desc) | — |
+| [@photon-ai/api](https://www.npmjs.com/package/@photon-ai/api/v/0.12.0) | 0.12.0 | Client for Photon's API and its webhook signatures | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@photon-ai/api+sort:updated-desc) | — |
 | [@posthog/browser-common](https://www.npmjs.com/package/@posthog/browser-common/v/0.12.0) | 0.12.0 | Internal shared browser utilities and extension primitives for PostHog Browser SDKs | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@posthog/browser-common+sort:updated-desc) | — |
 | [@posthog/core](https://www.npmjs.com/package/@posthog/core/v/1.68.0) | 1.68.0 | Shared PostHog analytics client code | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@posthog/core+sort:updated-desc) | — |
 | [@posthog/core](https://www.npmjs.com/package/@posthog/core/v/1.69.9) | 1.69.9 | Shared PostHog analytics client code | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@posthog/core+sort:updated-desc) | — |
@@ -729,6 +740,7 @@ Each package and version appears once, even when different peer combinations use
 | [@smithy/node-http-handler](https://www.npmjs.com/package/@smithy/node-http-handler/v/4.14.2) | 4.14.2 | Provides a way to make requests | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@smithy/node-http-handler+sort:updated-desc) | — |
 | [@smithy/signature-v4](https://www.npmjs.com/package/@smithy/signature-v4/v/5.7.5) | 5.7.5 | A standalone implementation of the AWS Signature V4 request signing algorithm | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@smithy/signature-v4+sort:updated-desc) | — |
 | [@smithy/types](https://www.npmjs.com/package/@smithy/types/v/4.20.0) | 4.20.0 | Type definitions for Smithy-generated clients | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@smithy/types+sort:updated-desc) | — |
+| [@socket.io/component-emitter](https://www.npmjs.com/package/@socket.io/component-emitter/v/3.1.2) | 3.1.2 | Event emitter used by the Socket.IO client | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@socket.io/component-emitter+sort:updated-desc) | — |
 | [@standard-schema/spec](https://www.npmjs.com/package/@standard-schema/spec/v/1.1.0) | 1.1.0 | A family of specs for interoperable TypeScript | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@standard-schema/spec+sort:updated-desc) | — |
 | [@swc/core-darwin-arm64](https://www.npmjs.com/package/@swc/core-darwin-arm64/v/1.16.22) | 1.16.22 | SWC compiler binary for darwin-arm64 | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@swc/core-darwin-arm64+sort:updated-desc) | — |
 | [@swc/core-darwin-x64](https://www.npmjs.com/package/@swc/core-darwin-x64/v/1.16.22) | 1.16.22 | SWC compiler binary for darwin-x64 | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@swc/core-darwin-x64+sort:updated-desc) | — |
@@ -1094,6 +1106,8 @@ Each package and version appears once, even when different peer combinations use
 | [emoji-regex](https://www.npmjs.com/package/emoji-regex/v/9.2.2) | 9.2.2 | A regular expression to match all Emoji-only symbols as per the Unicode Standard | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:emoji-regex+sort:updated-desc) | — |
 | [encodeurl](https://www.npmjs.com/package/encodeurl/v/2.0.0) | 2.0.0 | Encode a URL to a percent-encoded form, excluding already-encoded sequences | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:encodeurl+sort:updated-desc) | — |
 | [end-of-stream](https://www.npmjs.com/package/end-of-stream/v/1.4.5) | 1.4.5 | Call a callback when a readable/writable/duplex stream has completed or failed | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:end-of-stream+sort:updated-desc) | — |
+| [engine.io-client](https://www.npmjs.com/package/engine.io-client/v/6.6.9) | 6.6.9 | Connection layer under the Socket.IO client | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:engine.io-client+sort:updated-desc) | — |
+| [engine.io-parser](https://www.npmjs.com/package/engine.io-parser/v/5.2.3) | 5.2.3 | Encodes and decodes Engine.IO packets | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:engine.io-parser+sort:updated-desc) | — |
 | [enhanced-resolve](https://www.npmjs.com/package/enhanced-resolve/v/5.26.0) | 5.26.0 | Offers a async require.resolve function | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:enhanced-resolve+sort:updated-desc) | — |
 | [entities](https://www.npmjs.com/package/entities/v/9.0.0) | 9.0.0 | Encode & decode XML and HTML entities with ease & speed | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:entities+sort:updated-desc) | — |
 | [env-runner](https://www.npmjs.com/package/env-runner/v/0.3.11) | 0.3.11 | Generic environment runner for JavaScript runtimes | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:env-runner+sort:updated-desc) | — |
@@ -1642,11 +1656,14 @@ Each package and version appears once, even when different peer combinations use
 | [side-channel](https://www.npmjs.com/package/side-channel/v/1.1.1) | 1.1.1 | Store information about any JS value in a side channel | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:side-channel+sort:updated-desc) | — |
 | [signal-exit](https://www.npmjs.com/package/signal-exit/v/3.0.7) | 3.0.7 | when you want to fire an event no matter how a process exits | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:signal-exit+sort:updated-desc) | — |
 | [smol-toml](https://www.npmjs.com/package/smol-toml/v/1.9.1) | 1.9.1 | A small, fast, and correct TOML parser/serializer | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:smol-toml+sort:updated-desc) | — |
+| [socket.io-client](https://www.npmjs.com/package/socket.io-client/v/4.8.4) | 4.8.4 | Socket.IO client for the Photon adapter's event websocket, which Waka does not use | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:socket.io-client+sort:updated-desc) | — |
+| [socket.io-parser](https://www.npmjs.com/package/socket.io-parser/v/4.2.7) | 4.2.7 | Encodes and decodes Socket.IO packets | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:socket.io-parser+sort:updated-desc) | — |
 | [source-map-js](https://www.npmjs.com/package/source-map-js/v/1.2.2) | 1.2.2 | Generates and consumes source maps | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:source-map-js+sort:updated-desc) | — |
 | [space-separated-tokens](https://www.npmjs.com/package/space-separated-tokens/v/2.0.2) | 2.0.2 | Parse and stringify space separated tokens | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:space-separated-tokens+sort:updated-desc) | — |
 | [split2](https://www.npmjs.com/package/split2/v/4.2.0) | 4.2.0 | split a Text Stream into a Line Stream, using Stream 3 | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:split2+sort:updated-desc) | — |
 | [srvx](https://www.npmjs.com/package/srvx/v/1.0.8) | 1.0.8 | Exposes a common HTTP server interface across runtimes | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:srvx+sort:updated-desc) | — |
 | [stable-hash](https://www.npmjs.com/package/stable-hash/v/0.0.5) | 0.0.5 | Stable JS value hash | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:stable-hash+sort:updated-desc) | — |
+| [standardwebhooks](https://www.npmjs.com/package/standardwebhooks/v/1.4.2) | 1.4.2 | Verifies Standard Webhooks signatures | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:standardwebhooks+sort:updated-desc) | — |
 | [statuses](https://www.npmjs.com/package/statuses/v/2.0.2) | 2.0.2 | HTTP status utility | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:statuses+sort:updated-desc) | — |
 | [stop-iteration-iterator](https://www.npmjs.com/package/stop-iteration-iterator/v/1.1.0) | 1.1.0 | Firefox 17-26 iterators throw a StopIteration object to indicate "done" | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:stop-iteration-iterator+sort:updated-desc) | — |
 | [streamx](https://www.npmjs.com/package/streamx/v/2.28.1) | 2.28.1 | An iteration of the Node.js core streams with a series of improvements | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:streamx+sort:updated-desc) | — |
@@ -1769,6 +1786,7 @@ Each package and version appears once, even when different peer combinations use
 | [xdg-app-paths](https://www.npmjs.com/package/xdg-app-paths/v/5.1.0) | 5.1.0 | Generate portable (and XDG-compatible) paths for storing cache, config, data, etc | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:xdg-app-paths+sort:updated-desc) | — |
 | [xdg-app-paths](https://www.npmjs.com/package/xdg-app-paths/v/5.5.1) | 5.5.1 | Generate portable (and XDG-compatible) paths for storing cache, config, data, etc | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:xdg-app-paths+sort:updated-desc) | — |
 | [xdg-portable](https://www.npmjs.com/package/xdg-portable/v/7.3.0) | 7.3.0 | Generate portable XDG Base Directory paths | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:xdg-portable+sort:updated-desc) | — |
+| [xmlhttprequest-ssl](https://www.npmjs.com/package/xmlhttprequest-ssl/v/2.1.3) | 2.1.3 | XMLHttpRequest for Node.js, the Engine.IO client's polling transport | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:xmlhttprequest-ssl+sort:updated-desc) | — |
 | [xtend](https://www.npmjs.com/package/xtend/v/4.0.2) | 4.0.2 | extend like a boss | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:xtend+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)
