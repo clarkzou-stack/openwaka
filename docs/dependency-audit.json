@@ -1,8 +1,8 @@
 {
-  "checkedAt": "2026-12-16T11:42:31.540Z",
-  "lockSha256": "798ac4325bffc63592eecc3a07d1c8a84a098aaa48638fc0eb45e0cb934e7f87",
-  "production": 882,
-  "all": 1289,
+  "checkedAt": "2026-12-17T07:25:32.015Z",
+  "lockSha256": "a6e670bd52ac7fca77177ef3c14f417f10051ae94e437708a172c4023b0d44dc",
+  "production": 893,
+  "all": 1300,
   "findings": [
     {
       "name": "@hono/node-server",

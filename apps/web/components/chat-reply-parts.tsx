@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowUpRight, BookOpenText, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { WakaDocIcon } from "@/components/waka-doc-icon";
 import { DICTIONARY, useOptionalLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -45,10 +46,10 @@ export function ChatFileCard({ href, filename, ext }: { href: string; filename: 
   const t = useReplyCopy();
   const kind = FILE_KINDS[ext];
   const label = kind?.label ?? (kind?.labelKey ? t(kind.labelKey) : ext ? ext.toUpperCase() : t("chatFileGeneric"));
-  const Icon = kind?.Icon ?? File;
+  const { tone, Icon } = chatFileKind(ext);
   return (
     <a className={cn(CARD, "group transition-colors hover:border-input-hover")} data-chat-card="file" download={filename} href={href} title={filename}>
-      <span aria-hidden className={cn(TILE, kind?.tone ?? "bg-muted text-muted-foreground")}>
+      <span aria-hidden className={cn(TILE, tone)}>
         <Icon className="size-5" strokeWidth={1.7} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -60,19 +61,52 @@ export function ChatFileCard({ href, filename, ext }: { href: string; filename: 
   );
 }
 
+/** The type tile's colours and icon for a file extension; also used by the conversation's file list. */
+function chatFileKind(ext: string): { tone: string; Icon: LucideIcon } {
+  const kind = FILE_KINDS[ext];
+  return { tone: kind?.tone ?? "bg-muted text-muted-foreground", Icon: kind?.Icon ?? File };
+}
+
 /** A Waka Doc: its title as the reply named it, opening the reader in a new tab. */
 export function ChatDocCard({ href, children }: { href: string; children?: ReactNode }) {
   const t = useReplyCopy();
   return (
     <a className={cn(CARD, "group transition-colors hover:border-input-hover")} data-chat-card="doc" href={href} rel="noopener" target="_blank">
       <span aria-hidden className={cn(TILE, "bg-primary/10 text-primary")}>
-        <BookOpenText className="size-5" strokeWidth={1.7} />
+        <WakaDocIcon className="size-5" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm leading-5 font-medium text-foreground">{children}</span>
         <span className="text-xs leading-5 text-muted-foreground">{t("chatDocCard")}</span>
       </span>
       <ArrowUpRight aria-hidden className="mr-1.5 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+    </a>
+  );
+}
+
+/**
+ * A Doc or file linked inside the text of a reply: the link with the icon its card carries, so it reads as a file.
+ * It opens or downloads the same way as the card at the end of the reply.
+ */
+export function ChatFileLink({ href, kind, ext = "", filename, className, children }: {
+  href: string;
+  kind: "doc" | "file";
+  ext?: string;
+  filename?: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const Icon = kind === "file" ? chatFileKind(ext).Icon : null;
+  return (
+    <a
+      className={cn("chat-file-link wrap-anywhere text-primary underline", className)}
+      data-chat-link={kind}
+      data-streamdown="link"
+      href={href}
+      {...(kind === "doc" ? { rel: "noopener", target: "_blank" } : { download: filename ?? true })}
+    >
+      {Icon ? <Icon aria-hidden className="chat-file-link-icon" strokeWidth={1.8} /> : <WakaDocIcon className="chat-file-link-icon" />}
+      {children}
     </a>
   );
 }
